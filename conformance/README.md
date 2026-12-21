@@ -1,8 +1,7 @@
 # Conformance tests
 
-Board files that say what a compiler should make of them, and a small program
-that checks whether it does. It knows nothing about the compiler but its
-command, so it can judge any version of it.
+Board files with their expected results, and a program that runs them. It only uses
+the compiler's command line, so it works with any version.
 
 ```sh
 cd conformance && cargo build --release
@@ -10,7 +9,7 @@ R="target/release/conformance --compiler ../compiler/target/release/pcbl"
 $R                                  # all cases, a second or two
 $R --kicad /usr/bin/kicad-cli       # with KiCad as a second judge
 $R --only copper/via                # some of them
-$R fuzz garbage --seconds 60        # broken files, which must not crash it
+$R fuzz garbage --seconds 60        # broken files, which must not cause a crash
 $R fuzz math                        # exact arithmetic, true and false claims
 $R fuzz solve --kicad kicad-cli     # random boards for the placer and router
 $R fuzz duel --opponent ./old.sh    # nudged numbers, against another compiler

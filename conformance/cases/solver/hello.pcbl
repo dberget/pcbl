@@ -4,7 +4,7 @@
 // check: distance D1 R1.2 <= 5
 // check: value R1 330_Ohm
 
-// An LED, its resistor and a connector. Nobody has to say where the copper goes.
+// An LED, its resistor and a connector, with automatic placement and routing.
 fab Cheap {
     min_trace_width: 0.15 mm;
     min_clearance: 0.15 mm;

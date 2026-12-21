@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Runs board files through a compiler and compares the outcome with what each
-//! file says should happen. It knows nothing about the compiler but its command.
+//! file expects. It only uses the compiler's command line.
 mod board;
 mod cases;
 mod fuzz;

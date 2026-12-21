@@ -1,5 +1,5 @@
 // expect: fail clearance | TPC1 | spacing | part
-// The program is fine and the copper is not.
+// The program is valid, but the generated copper is too close.
 
 fab P {
     min_trace_width: 0.15 mm;

@@ -17,7 +17,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// xorshift64*, which is plenty for choosing tests.
+/// xorshift64*
 pub struct Dice(u64);
 impl Dice {
     fn new(seed: u64) -> Self {

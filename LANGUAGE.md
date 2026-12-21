@@ -1,32 +1,29 @@
 # The PCBL language
 
 A `.pcbl` file describes a circuit board as text: the parts, the wiring, the
-layout and the rules it must obey. Compiling it either says what is wrong or
-gives a checked board, a page to look at and a KiCad file.
+layout and the rules it must obey. The compiler checks it and
+writes a KiCad file and an HTML view of the board.
 
 ```sh
 pcbl build board.pcbl --out board                             # one file
 pcbl build contract.pcbl --layout layout.pcbl --out board     # or two
 ```
 
-It returns 0 for a board and 1 for a mistake, and then writes nothing. Start with
+It returns 0 on success. On an error it returns 1 and writes no files. Start with
 [hello.pcbl](compiler/examples/hello.pcbl) or the larger
 [blinker.pcbl](compiler/examples/blinker.pcbl).
 
-This page is about boards. [Functions, loops and units](compiler/PROGRAMMING.md)
-and [placing and routing by intent](compiler/INTENT.md) have their own.
+See also [functions, loops and units](compiler/PROGRAMMING.md) and
+[placement and routing requests](compiler/INTENT.md).
 
 ## Principles
 
-1. **Nothing is ignored.** A clause that the compiler does not know is an error.
-   A board never passes with a rule left out.
-2. **Every pin is used exactly once.** Each pin of each part goes on one net or is
-   marked `unused` with a reason. Forgetting one, or using one twice, does not
-   compile.
-3. **Exact numbers.** Every length has a unit and must be a whole number of
-   nanometres. No pass or fail depends on floating point.
-4. **Logic and copper are separate.** A `net` says what should be joined, a `route`
-   draws copper, and the checker compares the two.
+1. Unknown clauses are errors.
+2. Every pin is on exactly one net, or marked `unused` with a reason.
+3. Every length has a unit and is a whole number of nanometres. Checks use integer
+   arithmetic.
+4. A `net` states what is connected. A `route` draws copper. The checker compares
+   them.
 
 ## A file
 
@@ -37,12 +34,11 @@ Comments start with `//`. Lengths are in `mm`, `um` or `µm`, `nm` and `mil`.
 `board` is a shorthand for a circuit and its layout in one block. It has no
 `size` or `edge_clearance`.
 
-### Two files, for boards that others draw
+### Separate contract and layout
 
-The circuit, its parts, limits and rules can be in one file, the contract, and the
-layout in another. A layout may only place parts and draw copper. It cannot add a
-net, change a value or touch a rule, so whoever writes it, a person or an agent,
-has to meet the contract as it is. Keep the contract where they cannot change it.
+The circuit, parts, limits and rules can be in one file (the contract) and the layout
+in another. A layout file can only place parts and draw copper. It cannot change nets,
+values, limits or rules.
 
 ```pcbl
 circuit Blinker {
@@ -63,8 +59,8 @@ layout Blinker 26 x 20 mm {
 }
 ```
 
-Without `size` and `edge_clearance`, nothing limits them. Say how close copper may
-come to the edge. The router uses all the room that it is given.
+`size` and `edge_clearance` are optional. Without `edge_clearance`, the router can
+place copper at the edge of the board.
 
 ## fab: the factory's limits
 
@@ -154,8 +150,8 @@ Whatever drives a net has to be understood by every input on it, in the worst ca
 An input that always reads the same, such as one tied to a supply, needs no levels.
 Levels do not pass through a resistor, so say them on the net behind it.
 
-Pins without limits are not checked, and nothing says so. Not checked at all are
-current, pull-up resistors and rise times.
+Pins without limits are not checked, and the compiler does not list them. Current,
+pull-up resistors and rise times are not checked.
 
 ## Placement and copper
 
@@ -186,16 +182,14 @@ point every plain number needs its own unit.
 
 Layers are `F.Cu`, `B.Cu` and between them `In1.Cu`, `In2.Cu` and so on. A route
 stays on one layer. To change, end it, put a `via` there and start another. Tracks
-and vias of one net can meet anywhere, but they have to meet properly: the middle
-line of a track, or the center of a via or pad, has to reach the other copper. A
-track that only grazes a pad is refused.
+and vias of one net can meet anywhere. The center line of a track, or the center of a
+via or pad, has to reach the other copper. Contact at the rim only is an error.
 
 A `pour` fills the rest of a layer with one net. Pads are joined to it by four
 spokes, or fully with `pour GND on B.Cu solid;`. A layer can have one. The KiCad
 file has the copper that was checked, so do not refill it there.
 
-Instead of coordinates you can say what you want, and the compiler finds them. See
-[INTENT.md](compiler/INTENT.md).
+The compiler can also choose coordinates. See [INTENT.md](compiler/INTENT.md).
 
 ```pcbl
 place C2 near U1.VCC within 3 mm;
@@ -247,8 +241,8 @@ layout Supplies 34 x 22 mm {
 }
 ```
 
-- Its parts are ordinary parts, named `A.U1` and `A.CIN`. Blocks are written out in
-  full before anything is checked, so a block cannot hide anything.
+- Its parts are named `A.U1` and `A.CIN`. Blocks are expanded before checking, so all
+  checks apply to them.
 - In the circuit a block is wired through its ports only. Each port goes on one net
   or is `unused` with a reason. Voltages follow the net through the port.
 - If a port names a net class, the net outside must have the same one.
@@ -258,7 +252,7 @@ layout Supplies 34 x 22 mm {
   [function](compiler/PROGRAMMING.md) that writes the declarations.
 - Blocks have fixed coordinates. A module cannot contain blocks of another.
 
-## rule: conditions of your own
+## rule: custom conditions
 
 ```pcbl
 rule decoupling {
@@ -287,7 +281,7 @@ Operators are `!`, `&&`, `||`, `==`, `!=`, `<`, `<=`, `>`, `>=` and brackets. A 
 holds one condition. If it fails, the message names each case and the distance that
 was measured.
 
-## What is checked, and by what
+## Checks
 
 | Check | Decided by |
 |---|---|
@@ -301,10 +295,9 @@ was measured.
 | Voltages, logic levels, ratings and rules | Compiler, tested |
 | Turning the text into shapes, and writing the KiCad file | Compiler, tested |
 
-The proofs are about lists of whole numbers. [PROOFS.md](compiler/PROOFS.md) says
-what those lists hold, and where each proof stops.
+[PROOFS.md](compiler/PROOFS.md) describes the proofs and their limits.
 
-## Not in the language yet
+## Not supported yet
 
 - Curved tracks, slots, custom pad shapes and mounting holes.
 - Pours over part of a layer.
