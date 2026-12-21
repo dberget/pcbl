@@ -151,6 +151,11 @@ pub fn kicad(cli: &Path, folder: &Path, pcb: &Path, source: &str) -> Result<Vec<
         rules.join(",")
     );
     fs::write(pcb.with_extension("kicad_pro"), project).map_err(|e| e.to_string())?;
+    drc(cli, folder, pcb)
+}
+
+/// The same, with the project file that is beside the board.
+pub fn drc(cli: &Path, folder: &Path, pcb: &Path) -> Result<Vec<String>, String> {
     let report = folder.join("kicad.json");
     let _ = fs::remove_file(&report);
     let mut cmd = Command::new(cli);

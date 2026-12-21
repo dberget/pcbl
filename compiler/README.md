@@ -65,6 +65,7 @@ Open the optional HTML file in a browser. It is self-contained.
 | board.tpr | TPR2 internal and end-to-end connectivity and isolation |
 | board.tpi | [TPI1](INTENT.md#verified-layout-acceptance) placement, proximity, class and routing obligations on the same TPR2 records |
 | board.kicad_pcb | KiCad layout with the generated geometry |
+| board.kicad_pro | KiCad settings: the board's limits and net classes. KiCad rewrites it, so replay does not compare it |
 | board.html, board.svg | Interactive inspection and static drawing |
 
 Feature indices, proof vertices and record indices are distinct, zero-based

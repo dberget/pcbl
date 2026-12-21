@@ -18,6 +18,54 @@ fn rect(a: Pt, c: Pt) -> String {
     }
     format!("(pts{pts})")
 }
+/// KiCad's settings for the board. Without them it checks against its own
+/// defaults, such as 0.5 mm from copper to the edge.
+pub fn kicad_project(b: &Board) -> String {
+    use serde_json::{json, Map, Value};
+    let mm = |n: i64| n as f64 / 1e6;
+    let fab = |k: &str| b.d.fab.get(k).copied().unwrap_or(0);
+    let (width, gap) = (fab("min_trace_width"), fab("min_clearance"));
+    let (drill, ring) = (fab("min_via_drill"), fab("min_annular_ring"));
+    let class = |name: &str, width: i64, gap: i64, priority: i64| {
+        json!({"name": name, "clearance": mm(gap), "track_width": mm(width),
+            "via_diameter": mm(drill + 2 * ring), "via_drill": mm(drill),
+            "priority": priority})
+    };
+    // KiCad has a class called Default, which holds every other net.
+    let title = |name: &str| match name {
+        "Default" => "Default (PCBL)".to_string(),
+        _ => name.to_string(),
+    };
+    let mut classes = vec![class("Default", width, gap, i64::from(i32::MAX))];
+    let mut nets = Map::new();
+    for (i, n) in b.d.top.nets.iter().enumerate() {
+        if n.class.is_empty() {
+            continue;
+        }
+        let name = title(&n.class);
+        if !classes.iter().any(|c| c["name"] == name.as_str()) {
+            let (width, gap) = b.limits[i];
+            classes.push(class(&name, width, gap, classes.len() as i64 - 1));
+        }
+        nets.insert(n.name.clone(), json!([name]));
+    }
+    let project: Value = json!({
+        "board": {"design_settings": {"rules": {
+            "min_clearance": mm(gap),
+            "min_copper_edge_clearance": mm(b.d.edge.unwrap_or(0)),
+            "min_hole_clearance": mm(gap),
+            "min_hole_to_hole": mm(fab("min_hole_spacing")),
+            "min_through_hole_diameter": mm(drill),
+            "min_track_width": mm(width),
+            "min_via_annular_width": mm(ring),
+            "min_via_diameter": mm(drill + 2 * ring),
+        }}},
+        "meta": {"filename": "board.kicad_pro", "version": 3},
+        "net_settings": {"classes": classes, "meta": {"version": 4},
+            "netclass_assignments": nets, "netclass_patterns": []},
+    });
+    format!("{project:#}\n")
+}
 pub fn kicad(b: &Board) -> String {
     let mut seq = 0u64;
     let mut uid = || {

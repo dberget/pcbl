@@ -133,3 +133,23 @@ fn layout_cannot_change_contract() {
         "unsupported layout clause",
     )
 }
+#[test]
+fn kicad_gets_the_limits() {
+    let c = Case::new("project");
+    let src = "examples/blinker.contract.pcbl";
+    let layout = Some("examples/blinker.layout.pcbl");
+    c.run("build", src, layout, "");
+    let p = c.0.join("out/board.kicad_pro");
+    let v: serde_json::Value = serde_json::from_slice(&fs::read(&p).unwrap()).unwrap();
+    let rules = &v["board"]["design_settings"]["rules"];
+    assert_eq!(rules["min_clearance"], 0.127);
+    assert_eq!(rules["min_hole_clearance"], 0.127);
+    assert_eq!(rules["min_copper_edge_clearance"], 0.3);
+    let nets = &v["net_settings"];
+    assert_eq!(nets["classes"][1]["name"], "Power");
+    assert_eq!(nets["classes"][1]["clearance"], 0.2);
+    assert_eq!(nets["netclass_assignments"]["VCC"][0], "Power");
+    // KiCad saves its own settings here.
+    fs::write(&p, "{}").unwrap();
+    c.run("replay", src, layout, "");
+}

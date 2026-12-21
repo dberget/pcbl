@@ -16,7 +16,7 @@ Each list is saved next to the board and can be checked separately:
 ```
 
 `replay` compiles the source again, compares every file byte for byte and runs the
-checker again. It does not authenticate the source or the files.
+checker again. `board.kicad_pro` is not compared, because KiCad rewrites it. It does not authenticate the source or the files.
 
 All fields are decimal numbers separated by white space, unsigned and of 32 bits.
 Lengths are in nanometres and indices start at 0, except for layers, which start at 1.

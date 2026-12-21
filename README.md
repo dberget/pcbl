@@ -115,7 +115,8 @@ compiler/target/release/pcbl build compiler/examples/hello.pcbl --out hello
 ```
 
 `hello/board.html` shows the board and the source line of each track.
-`hello/board.kicad_pcb` opens in KiCad, which can export manufacturing files.
+`hello/board.kicad_pcb` opens in KiCad with the board's own limits set. KiCad can
+export manufacturing files.
 
 ## Status
 

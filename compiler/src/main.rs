@@ -25,6 +25,9 @@ const USAGE: &str = "PCBL — native board compiler
 Build verifies normalized copper before publishing the board, preview and proof files.
 Replay recompiles the sources, compares all artifacts and reruns the Rattle checker.";
 
+/// KiCad rewrites this file when it opens the board, so replay does not compare it.
+const PROJECT: &str = "board.kicad_pro";
+
 fn compile(src: &str, layout: Option<&str>) -> Result<(String, proof::Files, proof::Notes)> {
     let mut d = lang::parse(src, layout)?;
     ensure!(d.size.0 > 0, "a circuit needs --layout");
@@ -58,6 +61,7 @@ fn compile(src: &str, layout: Option<&str>) -> Result<(String, proof::Files, pro
     files.insert("board.html".into(), html);
     files.insert("board.svg".into(), svg);
     files.insert("board.kicad_pcb".into(), export::kicad(&b));
+    files.insert(PROJECT.into(), export::kicad_project(&b));
     Ok((
         format!(
             "{} · {} components · {} nets · {} features",
@@ -142,7 +146,7 @@ fn main() -> Result<()> {
     if mode == "build" {
         build(&dir, &files, &notes)?
     } else {
-        for (name, text) in &files {
+        for (name, text) in files.iter().filter(|(name, _)| *name != PROJECT) {
             ensure!(
                 fs::read(dir.join(name)).with_context(|| format!("missing {name}"))?
                     == text.as_bytes(),

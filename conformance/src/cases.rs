@@ -10,7 +10,7 @@
 //! In a folder called later, a case that is refused is not a failure yet.
 use crate::{
     board,
-    run::{compile, kicad, End, Folder},
+    run::{compile, drc, kicad, End, Folder},
     Options,
 };
 use std::{
@@ -226,11 +226,19 @@ fn judge(o: &Options, c: &Case) -> (Verdict, String) {
             Some(_) => alike(o, c, "its expanded form", &c.source, Some(&x.text), &copper)?,
         }
         if let Some(cli) = &o.kicad {
-            let found = kicad(cli, &f.0, &pcb, &c.source)?;
-            if !found.is_empty() {
-                let mut n = BTreeMap::new();
-                found.iter().for_each(|k| *n.entry(k).or_insert(0) += 1);
-                return Err(format!("KiCad finds {n:?}"));
+            if !pcb.with_extension("kicad_pro").exists() {
+                return Err("no board.kicad_pro".into());
+            }
+            // First with the compiler's settings, then with the test's own.
+            for (whose, found) in [
+                ("the board's settings", drc(cli, &f.0, &pcb)?),
+                ("the test's settings", kicad(cli, &f.0, &pcb, &c.source)?),
+            ] {
+                if !found.is_empty() {
+                    let mut n = BTreeMap::new();
+                    found.iter().for_each(|k| *n.entry(k).or_insert(0) += 1);
+                    return Err(format!("KiCad finds {n:?} with {whose}"));
+                }
             }
         }
         Ok(())
