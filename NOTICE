@@ -4,7 +4,7 @@ Copyright 2026 David Berget
 Licensed under the Apache License, Version 2.0. See LICENSE.
 
 The pins and pads of some parts in conformance/cases/boards/agent-*.pcbl and in
-sim/examples/logger come
+sim/examples come
 from KiCad's symbol and footprint libraries, https://gitlab.com/kicad/libraries,
 which are under CC-BY-SA 4.0 with an exception for their use in designs.
 

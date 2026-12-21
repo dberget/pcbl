@@ -1,0 +1,9 @@
+# The text " PCBL " and a heart run through the matrix.
+expect V5 4.4 to 5.5 V
+expect leds "...####./...#...#/...#...#/...####./...#..../...#..../...#..../........" within 1 s
+show leds
+# The L is about to leave, with a space behind it.
+expect leds "#......./#......./#......./#......./#......./#......./#####.../........" within 2 s
+expect leds "..#.#.../.#####../.#####../.#####../..###.../...#..../......../........" within 2 s
+show leds
+wait 200 ms

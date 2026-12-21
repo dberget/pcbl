@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Sensirion SHTC3, as seen from its two I2C lines.
-//! Commands as in Sensirion's own driver, times from the datasheet.
+//! Sensirion SHTC3. Commands as in Sensirion's own driver, times from the datasheet.
+use crate::wire::Target;
 
 pub const ADDRESS: u8 = 0x70;
 /// The longest that a measurement takes.
@@ -8,32 +8,16 @@ const NORMAL: u64 = 12_100_000;
 const QUICK: u64 = 800_000;
 const WAKE: u64 = 240_000;
 
-#[derive(Clone, Copy, PartialEq, Debug)]
-enum State {
-    Idle,
-    Address,
-    Listen,
-    Talk,
-}
 pub struct Shtc3 {
     pub temperature: f64,
     pub humidity: f64,
-    pub asleep: bool,
     pub measured: u32,
-    state: State,
-    bit: u8,
-    shift: u8,
-    slot: bool,
+    asleep: bool,
     ready: u64,
     command: Vec<u8>,
     answer: Vec<u8>,
     said: usize,
     hold: bool,
-    scl: bool,
-    sda: bool,
-    /// True while it pulls a line low.
-    pub low: bool,
-    pub stretch: bool,
 }
 
 pub fn crc(v: &[u8]) -> u8 {
@@ -50,30 +34,13 @@ impl Shtc3 {
         Self {
             temperature: 23.5,
             humidity: 41.0,
-            asleep: false,
             measured: 0,
-            state: State::Idle,
-            bit: 0,
-            shift: 0,
-            slot: false,
+            asleep: false,
             ready: now + WAKE,
             command: vec![],
             answer: vec![],
             said: 0,
             hold: false,
-            scl: true,
-            sda: true,
-            low: false,
-            stretch: false,
-        }
-    }
-    /// When it changes a line by itself, if it will.
-    pub fn next(&self) -> Option<u64> {
-        self.stretch.then_some(self.ready)
-    }
-    pub fn wake(&mut self, now: u64) {
-        if self.stretch && now >= self.ready {
-            self.stretch = false
         }
     }
     fn words(&mut self, v: &[u16]) {
@@ -118,84 +85,25 @@ impl Shtc3 {
         }
         true
     }
-    fn speak(&mut self) {
-        let v = self.answer.get(self.said).copied().unwrap_or(0xff);
-        self.low = v >> (7 - self.bit) & 1 == 0
+}
+impl Target for Shtc3 {
+    fn address(&mut self, byte: u8, now: u64) -> bool {
+        let reads = byte & 1 == 1;
+        self.command.clear();
+        // It does not answer while it measures or wakes up.
+        let free = now >= self.ready || reads && self.hold;
+        byte >> 1 == ADDRESS && free && !(reads && self.answer.is_empty())
     }
-    pub fn lines(&mut self, scl: bool, sda: bool, now: u64) {
-        let (was_scl, was_sda) = (self.scl, self.sda);
-        (self.scl, self.sda) = (scl, sda);
-        if scl && was_scl && sda != was_sda {
-            self.low = false;
-            self.slot = false;
-            self.bit = 0;
-            self.command.clear();
-            self.state = if sda { State::Idle } else { State::Address };
-            return;
-        }
-        if self.state == State::Idle || scl == was_scl {
-            return;
-        }
-        if scl {
-            if self.state == State::Talk {
-                if self.slot && sda {
-                    // The host has had enough.
-                    self.state = State::Idle
-                }
-            } else if !self.slot {
-                self.shift = self.shift << 1 | u8::from(sda);
-                self.bit += 1
-            }
-            return;
-        }
-        // The clock has fallen: time to change the data line.
-        if self.state == State::Talk {
-            if self.slot {
-                self.slot = false;
-                self.bit = 0;
-                self.said += 1;
-                self.speak()
-            } else if self.bit == 7 {
-                self.low = false;
-                self.slot = true
-            } else {
-                self.bit += 1;
-                self.speak()
-            }
-            return;
-        }
-        if self.slot {
-            self.slot = false;
-            self.low = false;
-            self.bit = 0;
-            if self.state == State::Address {
-                self.state = State::Listen;
-                if self.shift & 1 == 1 {
-                    self.state = State::Talk;
-                    self.speak();
-                    self.stretch = now < self.ready
-                }
-            }
-            return;
-        }
-        if self.bit < 8 {
-            return;
-        }
-        let yes = if self.state == State::Address {
-            let reads = self.shift & 1 == 1;
-            // It does not answer while it measures or wakes up.
-            let free = now >= self.ready || reads && self.hold;
-            self.shift >> 1 == ADDRESS && free && !(reads && self.answer.is_empty())
-        } else {
-            self.command.push(self.shift);
-            self.command.len() == 1 || self.command.len() == 2 && self.run(now)
-        };
-        if yes {
-            self.slot = true;
-            self.low = true
-        } else {
-            self.state = State::Idle
-        }
+    fn take(&mut self, byte: u8, _: bool, now: u64) -> bool {
+        self.command.push(byte);
+        self.command.len() == 1 || self.command.len() == 2 && self.run(now)
+    }
+    fn give(&mut self) -> u8 {
+        self.said += 1;
+        self.answer.get(self.said - 1).copied().unwrap_or(0xff)
+    }
+    fn hold(&self) -> u64 {
+        self.ready
     }
 }
 

@@ -86,6 +86,10 @@ The first four were designed by AI agents. Red is the front copper, blue is the 
   [simulator](sim/README.md) that runs the compiled firmware on the board. It knows
   one chip so far, the ATtiny1614.
 
+![Three boards running their firmware in the simulator](docs/simulation.jpg)
+
+*An LED matrix, the game Simon and a weather station, [simulated](sim/README.md#running-firmware-on-a-board).*
+
 ## Verification
 
 Every board is checked by a separate program written in

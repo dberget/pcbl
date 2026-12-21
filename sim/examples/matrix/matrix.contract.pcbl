@@ -1,0 +1,239 @@
+// An 8 x 8 LED matrix on USB power. The ATtiny1614 sends rows and columns to
+// two shift registers over SPI. The 64 LEDs are made by a loop.
+
+fab Cheap_2L {
+    min_trace_width:  0.150 mm;
+    min_clearance:    0.150 mm;
+    min_via_drill:    0.300 mm;
+    min_annular_ring: 0.150 mm;
+    copper_layers:    2;
+    min_hole_spacing: 0.300 mm;
+    min_part_spacing: 0.250 mm;
+}
+
+netclass Power {
+    trace_width       >= 0.300 mm;
+    clearance_to(any) >= 0.200 mm;
+}
+netclass Signal {
+    trace_width       >= 0.200 mm;
+}
+
+// USB_C_Receptacle_PowerOnly_6P from KiCad's libraries: symbol Connector:USB_C_Receptacle_PowerOnly_6P, footprint Connector_USB:USB_C_Receptacle_GCT_USB4135-GF-A_6P_TopMnt_Horizontal
+// USB Power-Only 6P Type-C Receptacle connector
+// Datasheet: https://www.usb.org/sites/default/files/documents/usb_type-c.zip
+part UsbC {
+    kind: connector;
+    body 8.94 x 6.905 mm;
+    pin A5 CC1: Bidirectional;
+    pin A9 VBUS: Passive;
+    pin A12 GND: Passive;
+    pin B5 CC2: Bidirectional;
+    pin B9 VBUS: Passive;
+    pin B12 GND: Passive;
+    pin SH SHIELD: Passive;
+    pad A5 at (-0.5, -3.0325) mm roundrect 0.7 x 1.2 mm radius 0.175 mm;
+    pad A9 at (1.52, -3.0325) mm roundrect 0.76 x 1.2 mm radius 0.19 mm;
+    pad A12 at (2.75, -3.0325) mm roundrect 0.8 x 1.2 mm radius 0.2 mm;
+    pad B5 at (0.5, -3.0325) mm roundrect 0.7 x 1.2 mm radius 0.175 mm;
+    pad B9 at (-1.52, -3.0325) mm roundrect 0.76 x 1.2 mm radius 0.19 mm;
+    pad B12 at (-2.75, -3.0325) mm roundrect 0.8 x 1.2 mm radius 0.2 mm;
+    pad SH at (-5.125, -2.9775) mm roundrect 1.8 x 1.35 mm radius 0.25 mm;
+    pad SH at (-5.125, 0.6025) mm roundrect 1.8 x 1.5 mm radius 0.25 mm;
+    pad SH at (5.125, -2.9775) mm roundrect 1.8 x 1.35 mm radius 0.25 mm;
+    pad SH at (5.125, 0.6025) mm roundrect 1.8 x 1.5 mm radius 0.25 mm;
+}
+// ATtiny1614-SS from KiCad's libraries: symbol MCU_Microchip_ATtiny:ATtiny1614-SS, footprint Package_SO:SOIC-14_3.9x8.7mm_P1.27mm
+// 20MHz, 16kB Flash, 2kB SRAM, 256B EEPROM, SOIC-14
+// Datasheet: http://ww1.microchip.com/downloads/en/DeviceDoc/ATtiny1614-data-sheet-40001995A.pdf
+part Mcu {
+    kind: ic;
+    body 3.9 x 8.65 mm;
+    pin 1 VCC: Power accepts 1.8 to 5.5 V;
+    pin 2 PA4: Bidirectional drives 0 V to VCC low 0.6 V high VCC - 0.6 V;
+    pin 3 PA5: Bidirectional;
+    pin 4 PA6: Bidirectional;
+    pin 5 PA7: Bidirectional;
+    pin 6 PB3: Bidirectional;
+    pin 7 PB2: Bidirectional;
+    pin 8 PB1: Bidirectional;
+    pin 9 PB0: Bidirectional;
+    pin 10 RESET_N_PA0: Bidirectional accepts -0.3 V to VCC + 0.3 V low 0.3 x VCC high 0.7 x VCC;
+    pin 11 PA1: Bidirectional drives 0 V to VCC low 0.6 V high VCC - 0.6 V;
+    pin 12 PA2: Bidirectional;
+    pin 13 PA3: Bidirectional drives 0 V to VCC low 0.6 V high VCC - 0.6 V;
+    pin 14 GND: Power;
+    pad 1 at (-2.475, -3.81) mm roundrect 1.95 x 0.6 mm radius 0.15 mm;
+    pad 2 at (-2.475, -2.54) mm roundrect 1.95 x 0.6 mm radius 0.15 mm;
+    pad 3 at (-2.475, -1.27) mm roundrect 1.95 x 0.6 mm radius 0.15 mm;
+    pad 4 at (-2.475, 0) mm roundrect 1.95 x 0.6 mm radius 0.15 mm;
+    pad 5 at (-2.475, 1.27) mm roundrect 1.95 x 0.6 mm radius 0.15 mm;
+    pad 6 at (-2.475, 2.54) mm roundrect 1.95 x 0.6 mm radius 0.15 mm;
+    pad 7 at (-2.475, 3.81) mm roundrect 1.95 x 0.6 mm radius 0.15 mm;
+    pad 8 at (2.475, 3.81) mm roundrect 1.95 x 0.6 mm radius 0.15 mm;
+    pad 9 at (2.475, 2.54) mm roundrect 1.95 x 0.6 mm radius 0.15 mm;
+    pad 10 at (2.475, 1.27) mm roundrect 1.95 x 0.6 mm radius 0.15 mm;
+    pad 11 at (2.475, 0) mm roundrect 1.95 x 0.6 mm radius 0.15 mm;
+    pad 12 at (2.475, -1.27) mm roundrect 1.95 x 0.6 mm radius 0.15 mm;
+    pad 13 at (2.475, -2.54) mm roundrect 1.95 x 0.6 mm radius 0.15 mm;
+    pad 14 at (2.475, -3.81) mm roundrect 1.95 x 0.6 mm radius 0.15 mm;
+}
+// 74HC595 in SO-16: eight outputs from three wires. Pins as in the TI datasheet.
+part Shift595 {
+    kind: ic;
+    body 3.9 x 9.9 mm;
+    pin 15 QA: Output drives 0 V to VCC;
+    pin 1 QB: Output drives 0 V to VCC;
+    pin 2 QC: Output drives 0 V to VCC;
+    pin 3 QD: Output drives 0 V to VCC;
+    pin 4 QE: Output drives 0 V to VCC;
+    pin 5 QF: Output drives 0 V to VCC;
+    pin 6 QG: Output drives 0 V to VCC;
+    pin 7 QH: Output drives 0 V to VCC;
+    pin 8 GND: Power;
+    pin 9 QH_OUT: Output drives 0 V to VCC low 0.5 V high VCC - 0.6 V;
+    pin 10 SRCLR_N: Input accepts 0 V to VCC low 0.3 x VCC high 0.7 x VCC;
+    pin 11 SRCLK: Input accepts 0 V to VCC low 0.3 x VCC high 0.7 x VCC;
+    pin 12 RCLK: Input accepts 0 V to VCC low 0.3 x VCC high 0.7 x VCC;
+    pin 13 OE_N: Input accepts 0 V to VCC low 0.3 x VCC high 0.7 x VCC;
+    pin 14 SER: Input accepts 0 V to VCC low 0.3 x VCC high 0.7 x VCC;
+    pin 16 VCC: Power accepts 2 to 6 V;
+    pad 1 at (-2.475, -4.445) mm roundrect 1.95 x 0.6 mm radius 0.15 mm;
+    pad 2 at (-2.475, -3.175) mm roundrect 1.95 x 0.6 mm radius 0.15 mm;
+    pad 3 at (-2.475, -1.905) mm roundrect 1.95 x 0.6 mm radius 0.15 mm;
+    pad 4 at (-2.475, -0.635) mm roundrect 1.95 x 0.6 mm radius 0.15 mm;
+    pad 5 at (-2.475, 0.635) mm roundrect 1.95 x 0.6 mm radius 0.15 mm;
+    pad 6 at (-2.475, 1.905) mm roundrect 1.95 x 0.6 mm radius 0.15 mm;
+    pad 7 at (-2.475, 3.175) mm roundrect 1.95 x 0.6 mm radius 0.15 mm;
+    pad 8 at (-2.475, 4.445) mm roundrect 1.95 x 0.6 mm radius 0.15 mm;
+    pad 9 at (2.475, 4.445) mm roundrect 1.95 x 0.6 mm radius 0.15 mm;
+    pad 10 at (2.475, 3.175) mm roundrect 1.95 x 0.6 mm radius 0.15 mm;
+    pad 11 at (2.475, 1.905) mm roundrect 1.95 x 0.6 mm radius 0.15 mm;
+    pad 12 at (2.475, 0.635) mm roundrect 1.95 x 0.6 mm radius 0.15 mm;
+    pad 13 at (2.475, -0.635) mm roundrect 1.95 x 0.6 mm radius 0.15 mm;
+    pad 14 at (2.475, -1.905) mm roundrect 1.95 x 0.6 mm radius 0.15 mm;
+    pad 15 at (2.475, -3.175) mm roundrect 1.95 x 0.6 mm radius 0.15 mm;
+    pad 16 at (2.475, -4.445) mm roundrect 1.95 x 0.6 mm radius 0.15 mm;
+}
+// LED from KiCad's libraries: symbol Device:LED, footprint LED_SMD:LED_0603_1608Metric
+// Light emitting diode
+part Led0603 {
+    kind: led;
+    body 1.6 x 0.8 mm;
+    pin 1 K: Passive;
+    pin 2 A: Passive;
+    pad 1 at (-0.7875, 0) mm roundrect 0.875 x 0.95 mm radius 0.21875 mm;
+    pad 2 at (0.7875, 0) mm roundrect 0.875 x 0.95 mm radius 0.21875 mm;
+}
+// R from KiCad's libraries: symbol Device:R, footprint Resistor_SMD:R_0603_1608Metric
+// Resistor
+part R0603 {
+    kind: resistor;
+    body 1.6 x 0.825 mm;
+    pin 1: Passive;
+    pin 2: Passive;
+    pad 1 at (-0.825, 0) mm roundrect 0.8 x 0.95 mm radius 0.2 mm;
+    pad 2 at (0.825, 0) mm roundrect 0.8 x 0.95 mm radius 0.2 mm;
+}
+// C from KiCad's libraries: symbol Device:C, footprint Capacitor_SMD:C_0603_1608Metric
+// Unpolarized capacitor
+part C0603 {
+    kind: capacitor;
+    rated 16 V;
+    body 1.6 x 0.8 mm;
+    pin 1: Passive;
+    pin 2: Passive;
+    pad 1 at (-0.775, 0) mm roundrect 0.9 x 0.95 mm radius 0.225 mm;
+    pad 2 at (0.775, 0) mm roundrect 0.9 x 0.95 mm radius 0.225 mm;
+}
+// C from KiCad's libraries: symbol Device:C, footprint Capacitor_SMD:C_0805_2012Metric
+// Unpolarized capacitor
+part C0805 {
+    kind: capacitor;
+    rated 16 V;
+    body 2 x 1.25 mm;
+    pin 1: Passive;
+    pin 2: Passive;
+    pad 1 at (-0.95, 0) mm roundrect 1 x 1.45 mm radius 0.25 mm;
+    pad 2 at (0.95, 0) mm roundrect 1 x 1.45 mm radius 0.25 mm;
+}
+
+// USB-C as a 5 V input: the connector, a pull-down for each CC pin and a capacitor.
+module UsbPower {
+    use J1: UsbC "USB4135-GF-A";
+    use R1: R0603 "5k1";
+    use R2: R0603 "5k1";
+    use C1: C0805 "4u7 16V X5R";
+
+    port V5: Power { J1.A9, J1.B9, C1.1 }
+    port GND: Power { J1.A12, J1.B12, J1.SH, R1.2, R2.2, C1.2 }
+    net CC1: Signal { J1.A5, R1.1 }
+    net CC2: Signal { J1.B5, R2.1 }
+}
+
+part Pads3 {
+    kind: connector;
+    pin 1: Passive;  pad 1 at (0, 0) mm rect 1.7 x 1.7 mm drill 1 mm;
+    pin 2: Passive;  pad 2 at (0, 2.54) mm circle 1.7 mm drill 1 mm;
+    pin 3: Passive;  pad 3 at (0, 5.08) mm circle 1.7 mm drill 1 mm;
+}
+
+const size = 8;
+
+circuit Matrix {
+    size           <= 70 x 50 mm;
+    edge_clearance >= 0.300 mm;
+
+    use P: UsbPower;
+    use U1: Mcu "ATtiny1614-SS";
+    use U2: Shift595 "74HC595";    // columns
+    use U3: Shift595 "74HC595";    // rows
+    use C1: C0603 "100n 16V X7R";
+    use C2: C0603 "100n 16V X7R";
+    use C3: C0603 "100n 16V X7R";
+    use J1: Pads3 "5V UPDI GND";
+    for i in 0..size {
+        use R[i]: R0603 "1k5";     // 2 mA for each LED, 16 mA for a full row
+        for k in 0..size { use D[i * size + k]: Led0603 "red"; }
+    }
+
+    net V5: Power at 4.4 to 5.5 V { P.V5, U1.VCC, U2.VCC, U3.VCC, U2.SRCLR_N, U3.SRCLR_N, C1.1, C2.1, C3.1, J1.1 }
+    net GND: Power at 0 V {
+        P.GND, U1.GND, U2.GND, U3.GND, U2.OE_N, U3.OE_N, C1.2, C2.2, C3.2, J1.3
+    }
+    net UPDI: Signal at 0 to 4.4 V low 0.4 V high 4 V { U1.RESET_N_PA0, J1.2 }
+    net DATA: Signal { U1.PA1, U2.SER }
+    net CLOCK: Signal { U1.PA3, U2.SRCLK, U3.SRCLK }
+    net LATCH: Signal { U1.PA4, U2.RCLK, U3.RCLK }
+    net CHAIN: Signal { U2.QH_OUT, U3.SER }
+
+    // The outputs in the order that is easiest to route. Firmware puts it right.
+    net DRIVE0: Signal { U2.QH, R0.1 }
+    net DRIVE1: Signal { U2.QG, R1.1 }
+    net DRIVE2: Signal { U2.QF, R2.1 }
+    net DRIVE3: Signal { U2.QE, R3.1 }
+    net DRIVE4: Signal { U2.QD, R4.1 }
+    net DRIVE5: Signal { U2.QC, R5.1 }
+    net DRIVE6: Signal { U2.QB, R6.1 }
+    net DRIVE7: Signal { U2.QA, R7.1 }
+    net ROW0: Signal { U3.QH, for k in 0..size { D[0 * size + k].K, } }
+    net ROW1: Signal { U3.QG, for k in 0..size { D[1 * size + k].K, } }
+    net ROW2: Signal { U3.QF, for k in 0..size { D[2 * size + k].K, } }
+    net ROW3: Signal { U3.QE, for k in 0..size { D[3 * size + k].K, } }
+    net ROW4: Signal { U3.QD, for k in 0..size { D[4 * size + k].K, } }
+    net ROW5: Signal { U3.QC, for k in 0..size { D[5 * size + k].K, } }
+    net ROW6: Signal { U3.QB, for k in 0..size { D[6 * size + k].K, } }
+    net ROW7: Signal { U3.QA, for k in 0..size { D[7 * size + k].K, } }
+    for i in 0..size {
+        net COL[i]: Signal { R[i].2, for k in 0..size { D[k * size + i].A, } }
+    }
+    unused U1.PA2: "Free";
+    unused U1.PA5: "Free";
+    unused U1.PA6: "Free";
+    unused U1.PA7: "Free";
+    unused U1.PB0: "Free";
+    unused U1.PB1: "Free";
+    unused U1.PB2: "Free";
+    unused U1.PB3: "Free";
+    unused U3.QH_OUT: "End of the chain";
+}

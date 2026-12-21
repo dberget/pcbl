@@ -2,13 +2,16 @@
 //! Runs compiled firmware on a board that pcbl has built.
 mod avr;
 mod circuit;
+mod devices;
 mod json;
 mod load;
 mod page;
 mod script;
 mod shtc3;
 mod sim;
+mod ssd1306;
 mod tiny;
+mod wire;
 use std::{fs, path::PathBuf, process::exit};
 
 fn usage() -> String {
@@ -76,16 +79,20 @@ fn run() -> Result<bool, String> {
         }
     };
     sim.finish();
-    for name in sim.led_names() {
-        let (lit, n, amps) = sim.led(name).unwrap();
-        println!(
-            "{name}: lit {n} times, now {}",
-            if lit {
+    let names = sim.led_names();
+    if names.len() > 12 {
+        let used = names.iter().filter(|n| sim.led(n).unwrap().1 > 0).count();
+        println!("{used} of {} LEDs were lit", names.len())
+    } else {
+        for name in names {
+            let (lit, n, amps) = sim.led(name).unwrap();
+            let now = if lit {
                 format!("on with {:.2} mA", amps * 1e3)
             } else {
                 "off".into()
-            }
-        )
+            };
+            println!("{name}: lit {n} times, now {now}")
+        }
     }
     if let Some(p) = page {
         let svg = text(&dir.join("board.svg"))?;

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! ATtiny1614: memories, pins, clock, USART0, TWI0 host, RTC, TCB and sleep.
+//! ATtiny1614: memories, pins, clock, USART0, TWI0 and SPI0 as hosts, RTC, TCB
+//! and sleep.
 //! Behaviour is from Microchip's datasheet DS40002204A. What is missing here
 //! is reported when firmware uses it, and never passed over.
 use crate::avr::Bus;
@@ -104,6 +105,20 @@ struct Twi {
     held: u32,
     reading: bool,
 }
+#[derive(Default)]
+struct Spi {
+    a: u8,
+    b: u8,
+    inter: u8,
+    flag: bool,
+    seen: bool,
+    data: u8,
+    shift: u8,
+    /// Half clocks still to go, and cycles to the next one.
+    left: u8,
+    wait: u32,
+    clock: bool,
+}
 #[derive(Default, Clone)]
 struct Tcb {
     r: [u8; 16],
@@ -118,6 +133,7 @@ pub struct Tiny {
     port: [Port; 2],
     usart: Usart,
     twi: Twi,
+    spi: Spi,
     tcb: [Tcb; 2],
     clk: [u8; 2],
     mux: [u8; 4],
@@ -163,6 +179,7 @@ impl Tiny {
                 sda: true,
                 ..Default::default()
             },
+            spi: Spi::default(),
             tcb: Default::default(),
             // The 20 MHz oscillator divided by 6.
             clk: [0, 0x11],
@@ -227,6 +244,13 @@ impl Tiny {
         }
         if self.usart.b & 0x40 != 0 && (port, bit) == self.txd() && on(p.dir) {
             return level(self.usart.line);
+        }
+        if self.spi.a & 0x21 == 0x21 && port == 0 && on(p.dir) {
+            match bit {
+                1 => return level(self.spi.data & 0x80 != 0),
+                3 => return level(self.spi.clock),
+                _ => {}
+            }
         }
         if on(p.dir) {
             level(on(p.out))
@@ -309,6 +333,9 @@ impl Tiny {
         if self.twi.status & self.twi.a & (RIF | WIF) != 0 {
             return Some(25);
         }
+        if self.spi.flag && self.spi.inter & 1 != 0 {
+            return Some(26);
+        }
         let (u, s) = (&self.usart, self.usart_status());
         [(0x80, 27), (0x20, 28), (0x40, 29)]
             .iter()
@@ -368,6 +395,9 @@ impl Tiny {
     pub fn tick(&mut self) {
         self.send();
         self.hear();
+        if self.spi.left > 0 {
+            self.shift()
+        }
         if self.twi.wait > 0 || !self.twi.acts.is_empty() {
             self.bus()
         }
@@ -383,6 +413,91 @@ impl Tiny {
                     }
                 }
             }
+        }
+    }
+    fn half(&self) -> u32 {
+        let c = [4, 16, 64, 128][usize::from(self.spi.a >> 1 & 3)];
+        if self.spi.a & 0x10 != 0 {
+            c / 4
+        } else {
+            c / 2
+        }
+    }
+    /// SPI modes 0 and 3 take the data in on the rising edge, 1 and 2 on the falling one.
+    fn shift(&mut self) {
+        let half = self.half();
+        let miso = self.high((0, 2));
+        let s = &mut self.spi;
+        s.wait -= 1;
+        if s.wait > 0 {
+            return;
+        }
+        s.wait = half;
+        s.left -= 1;
+        let leading = s.left & 1 == 1;
+        s.clock = leading != (s.b & 2 != 0);
+        let late = s.b & 1 != 0;
+        if leading != late {
+            s.shift = s.shift << 1 | u8::from(miso)
+        }
+        // The next bit goes out on the other edge.
+        if !leading && !late && s.left > 0 || leading && late && s.left < 15 {
+            s.data <<= 1
+        }
+        if s.left == 0 {
+            s.flag = true
+        }
+        self.changed = true
+    }
+    fn spi_write(&mut self, i: u16, v: u8) {
+        match i {
+            0 => {
+                if v & 0x40 != 0 || v & 1 != 0 && v & 0x20 == 0 {
+                    self.lacks("SPI0 as a client or with the lowest bit first")
+                }
+                self.spi.a = v
+            }
+            1 => {
+                if v & 0x80 != 0 {
+                    self.lacks("SPI0 buffer mode")
+                }
+                self.spi.b = v;
+                self.spi.clock = v & 2 != 0
+            }
+            2 => self.spi.inter = v,
+            3 => {
+                if v & 0x80 != 0 {
+                    self.spi.flag = false
+                }
+            }
+            _ => {
+                if self.spi.a & 0x21 != 0x21 {
+                    self.notes
+                        .insert("SPI0 is written before it is enabled as host".into());
+                } else if self.spi.b & 4 == 0 && self.port[0].dir & 0x10 == 0 && !self.high((0, 4))
+                {
+                    self.notes.insert("SPI0 stops being host, because its SS pin PA4 is an input and low. Set SSD".into());
+                    self.spi.a &= !0x20;
+                    self.spi.flag = true
+                } else if self.spi.left > 0 {
+                    self.notes.insert(
+                        "SPI0 is written while it still sends, and that byte is lost".into(),
+                    );
+                } else {
+                    self.spi.data = v;
+                    self.spi.left = 16;
+                    self.spi.wait = self.half();
+                    self.done()
+                }
+            }
+        }
+        self.changed = true
+    }
+    /// Reading the flag and then using the data register clears it.
+    fn done(&mut self) {
+        if self.spi.seen {
+            self.spi.flag = false;
+            self.spi.seen = false
         }
     }
     /// Cycles for one bit, times 64.
@@ -570,7 +685,12 @@ impl Tiny {
                     t.data = t.shift;
                     t.status |= RIF | HOLD
                 }
-                Act::Stopped => t.status = t.status & !3 | 1,
+                Act::Stopped => {
+                    // A start that waits for this stop owns the bus already.
+                    if t.acts.is_empty() {
+                        t.status = t.status & !3 | 1
+                    }
+                }
             }
             if matches!(act, Act::Sda(_) | Act::SclLow | Act::SclHigh | Act::Mine(_)) {
                 self.changed = true
@@ -649,6 +769,10 @@ impl Tiny {
                     self.twi.status &= !(RIF | WIF | HOLD);
                     self.put(v);
                     self.twi.acts.push_back((Act::Written, 0))
+                } else {
+                    self.notes.insert(
+                        "TWI0 sends nothing: a data byte is written without a write address before it".into(),
+                    );
                 }
             }
             0 | 2 => {}
@@ -704,7 +828,6 @@ fn block(at: u16) -> &'static str {
         0x600..=0x67f => "ADC",
         0x680..=0x69f => "AC",
         0x6a0..=0x6bf => "DAC",
-        0x820..=0x82f => "SPI0",
         0xa00..=0xa3f => "TCA0",
         0xa80..=0xabf => "TCD0",
         0x1000..=0x100f => "NVMCTRL",
@@ -751,6 +874,17 @@ impl Bus for Tiny {
                 8 => self.twi.data,
                 _ => 0,
             },
+            0x820 => self.spi.a,
+            0x821 => self.spi.b,
+            0x822 => self.spi.inter,
+            0x823 => {
+                self.spi.seen = self.spi.flag;
+                u8::from(self.spi.flag) << 7
+            }
+            0x824 => {
+                self.done();
+                self.spi.shift
+            }
             0xa40..=0xa5f => {
                 let t = &self.tcb[(i - 0xa40) / 16];
                 match i % 16 {
@@ -849,6 +983,7 @@ impl Bus for Tiny {
             0x809 => self.usart.baud = self.usart.baud & 0xff | u16::from(v) << 8,
             0x80a..=0x80f if v == 0 => {}
             0x810..=0x81f => self.twi_write(at - 0x810, v),
+            0x820..=0x824 => self.spi_write(at - 0x820, v),
             0xa40..=0xa5f => {
                 let t = &mut self.tcb[(i - 0xa40) / 16];
                 match i % 16 {

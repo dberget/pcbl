@@ -41,7 +41,9 @@ pub fn netlist(b: &Board) -> String {
                 })
                 .collect();
             json!({"reference": p.name, "part": p.ty, "kind": b.d.parts[&p.ty].kind,
-                "value": p.value, "at_nm": p.at, "pins": pins})
+                "value": p.value, "at_nm": p.at, "rotation": p.rot * 90,
+                "body_nm": b.d.parts[&p.ty].body, "body_at_nm": b.d.parts[&p.ty].offset,
+                "pins": pins})
         })
         .collect();
     let v = json!({"schema": "pcbl.net.v1", "board": b.d.name, "nets": nets, "parts": parts});

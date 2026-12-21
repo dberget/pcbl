@@ -2,18 +2,25 @@
 //! A board from board.net.json with firmware running on it.
 use crate::{
     avr::{Cpu, I},
-    circuit::{ohms, solve, Part},
+    circuit::{ohms, solve, solve_from, Part},
+    devices::{colour, Button, Buzzer, Kind, Place, Shift, Slave},
     json::Json,
     load::Image,
     shtc3::Shtc3,
+    ssd1306::Ssd1306,
     tiny::{self, Drive, Tiny},
+    wire::Lines,
 };
 use std::collections::{BTreeMap, VecDeque};
 
 /// A pin's drive strength: 0.6 V at 7.5 mA is the worst in the datasheet.
 const PIN: f64 = 1.0 / 80.0;
 const PULL_UP: f64 = 1.0 / 35e3;
+/// An output of a 74HC595 at 4.5 V.
+const OUTPUT: f64 = 1.0 / 45.0;
 const FIRM: f64 = 1e3;
+/// Changes of voltage that are kept for the page.
+const MOST: usize = 400_000;
 /// A diode is lit from here.
 const LIT: f64 = 1e-4;
 
@@ -30,12 +37,6 @@ struct Led {
     lit: bool,
     amps: f64,
     pub count: u32,
-}
-struct Sensor {
-    name: String,
-    chip: Shtc3,
-    nets: [Option<usize>; 4],
-    powered: bool,
 }
 /// A serial adapter on two nets of the board.
 struct Serial {
@@ -54,6 +55,8 @@ struct Serial {
 pub enum Event {
     Text(String),
     Led(usize, f64),
+    Press(usize, bool),
+    Tone(f64),
 }
 pub struct Sim {
     pub names: Vec<String>,
@@ -61,7 +64,12 @@ pub struct Sim {
     supplies: BTreeMap<usize, f64>,
     regulators: Vec<Regulator>,
     leds: Vec<Led>,
-    sensors: Vec<Sensor>,
+    pub slaves: Vec<Slave>,
+    shifts: Vec<Shift>,
+    pub buttons: Vec<Button>,
+    pub buzzers: Vec<Buzzer>,
+    /// Which diodes conduct.
+    conducts: Vec<bool>,
     serial: Option<Serial>,
     chip: Tiny,
     cpu: Cpu,
@@ -74,6 +82,8 @@ pub struct Sim {
     event: u64,
     /// What the trace holds last for each net.
     last: Vec<f64>,
+    /// When the trace takes the next change, once it is full.
+    coarse: u64,
     pub trace: Vec<(u64, usize, f64)>,
     pub log: Vec<(u64, Event)>,
     pub problems: BTreeMap<String, u64>,
@@ -82,8 +92,8 @@ pub struct Sim {
     /// Pins on each net, and the bus speed whose rise time was checked.
     touching: Vec<usize>,
     checked: f64,
-    /// Where each LED is, in mm.
-    pub spots: Vec<(f64, f64)>,
+    /// Where each LED is, and its colour.
+    pub spots: Vec<(Place, &'static str)>,
 }
 
 fn volts(b: &Json) -> f64 {
@@ -108,7 +118,10 @@ impl Sim {
         let mut supplies = BTreeMap::new();
         let mut regulators = vec![];
         let mut leds = vec![];
-        let mut sensors = vec![];
+        let mut slaves = vec![];
+        let mut shifts = vec![];
+        let mut buttons = vec![];
+        let mut buzzers = vec![];
         let mut chips = vec![];
         let mut problems = BTreeMap::new();
         let mut plain = vec![];
@@ -119,6 +132,7 @@ impl Sim {
             let get = |k: &str| p.get(k).text().unwrap_or("").to_string();
             let (name, kind, value) = (get("reference"), get("kind"), get("value"));
             let pins = p.get("pins").list();
+            let place = Place::of(p);
             let on = |q: &Json| {
                 q.get("net")
                     .num()
@@ -157,15 +171,7 @@ impl Sim {
                     let (a, k) = (named(&["A"]), named(&["K"]));
                     if let (Some(a), Some(k)) = (a, k) {
                         if kind == "led" {
-                            let at = |i: usize| {
-                                p.get("at_nm")
-                                    .list()
-                                    .get(i)
-                                    .and_then(Json::num)
-                                    .unwrap_or(0.0)
-                                    / 1e6
-                            };
-                            spots.push((at(0), at(1)));
+                            spots.push((place, colour(&value).1));
                             leds.push(Led {
                                 name,
                                 part: fixed.len(),
@@ -174,7 +180,8 @@ impl Sim {
                                 count: 0,
                             })
                         }
-                        fixed.push(Part::Diode(a, k, if kind == "led" { 2.0 } else { 0.6 }))
+                        let drop = if kind == "led" { colour(&value).0 } else { 0.6 };
+                        fixed.push(Part::Diode(a, k, drop))
                     } else {
                         problems.insert(
                             format!("{name} is left out: its pins are not called A and K"),
@@ -204,12 +211,45 @@ impl Sim {
                     let nets = tiny::PINS.iter().map(|p| by(p.0)).collect();
                     chips.push((name, nets, (vdd, gnd)))
                 }
-                "ic" if value.starts_with("SHTC3") => sensors.push(Sensor {
+                "ic" if value.starts_with("SHTC3") => slaves.push(Slave {
                     name,
-                    chip: Shtc3::new(0),
+                    kind: Kind::Sensor(Shtc3::new(0)),
+                    lines: Lines::new(),
                     nets: [by("1"), by("2"), by("3"), by("4")],
+                    range: (1.62, 3.6),
                     powered: false,
+                    place,
                 }),
+                _ if value.starts_with("SSD1306") => slaves.push(Slave {
+                    name,
+                    kind: Kind::Screen(Box::new(Ssd1306::new(0))),
+                    lines: Lines::new(),
+                    // Modules with four pins: ground, supply, clock, data.
+                    nets: [by("2"), by("3"), by("4"), by("1")],
+                    range: (3.0, 5.5),
+                    powered: false,
+                    place,
+                }),
+                "ic" if value.starts_with("74HC595") => {
+                    let nets = std::array::from_fn(|i| by(&(i + 1).to_string()));
+                    shifts.push(Shift::new(nets))
+                }
+                _ if value.starts_with("button") || value.starts_with("buzzer") => {
+                    let (Some(a), Some(b)) = (by("1"), by("2")) else {
+                        return Err(format!("{name} needs a net on its pins 1 and 2"));
+                    };
+                    if value.starts_with("buzzer") {
+                        buzzers.push(Buzzer::new(name, (a, b)))
+                    } else {
+                        buttons.push(Button {
+                            name,
+                            nets: (a, b),
+                            closed: false,
+                            plan: VecDeque::new(),
+                            place,
+                        })
+                    }
+                }
                 "ic" => {
                     let mut found = false;
                     for q in pins {
@@ -276,7 +316,11 @@ impl Sim {
             supplies,
             regulators,
             leds,
-            sensors,
+            slaves,
+            shifts,
+            buttons,
+            buzzers,
+            conducts: vec![],
             serial: None,
             chip: Tiny::new(image.flash, &image.eeprom),
             cpu: Cpu::new(tiny::RAM_END),
@@ -287,6 +331,7 @@ impl Sim {
             now: 0,
             event: u64::MAX,
             last: vec![f64::NAN; count],
+            coarse: 0,
             trace: vec![],
             log: vec![],
             problems,
@@ -354,17 +399,101 @@ impl Sim {
         self.leds.iter().map(|l| l.name.as_str()).collect()
     }
     pub fn set(&mut self, part: &str, what: &str, v: f64) -> Result<(), String> {
-        let s = self.sensors.iter_mut().find(|s| s.name == part);
-        let s = s.ok_or(format!("{part} is not a sensor that I know"))?;
+        let s = self.slaves.iter_mut().find(|s| s.name == part);
+        let Some(Kind::Sensor(s)) = s.map(|s| &mut s.kind) else {
+            return Err(format!("{part} is not a sensor that I know"));
+        };
         match what {
-            "temperature" if (-40.0..=125.0).contains(&v) => s.chip.temperature = v,
-            "humidity" if (0.0..=100.0).contains(&v) => s.chip.humidity = v,
+            "temperature" if (-40.0..=125.0).contains(&v) => s.temperature = v,
+            "humidity" if (0.0..=100.0).contains(&v) => s.humidity = v,
             _ => return Err(format!("{part} cannot have {what} {v}")),
         }
         Ok(())
     }
+    pub fn press(&mut self, name: &str, down: bool) -> Result<(), String> {
+        let i = self.buttons.iter().position(|b| b.name == name);
+        let i = i.ok_or(format!("the board has no button {name}"))?;
+        self.buttons[i].press(down, self.now);
+        self.log.push((self.now, Event::Press(i, down)));
+        self.say(&format!(
+            "{name} is {}",
+            if down { "pressed" } else { "released" }
+        ));
+        self.event = self.now;
+        Ok(())
+    }
+    pub fn tone(&self, name: &str) -> Option<f64> {
+        self.buzzers.iter().find(|b| b.name == name).map(|b| b.hz)
+    }
+    /// Current of each LED on average over the last 20 ms, as an eye sees it.
+    pub fn seen(&self) -> Vec<f64> {
+        let from = self.now.saturating_sub(20_000_000);
+        let mut end = vec![self.now; self.leds.len()];
+        let mut sum = vec![0.0; self.leds.len()];
+        for (t, e) in self.log.iter().rev() {
+            if let Event::Led(i, a) = e {
+                let a = if *a > LIT { *a } else { 0.0 };
+                let begin = (*t).max(from);
+                sum[*i] += a * end[*i].saturating_sub(begin) as f64;
+                end[*i] = begin
+            }
+            if *t < from && end.iter().all(|e| *e <= from) {
+                break;
+            }
+        }
+        let span = (self.now - from).max(1) as f64;
+        sum.iter().map(|s| s / span).collect()
+    }
+    /// A screen, or all LEDs, as text.
+    pub fn picture(&self, name: &str) -> Result<String, String> {
+        let mut o = String::new();
+        if name == "leds" {
+            let seen = self.seen();
+            let mut rows: BTreeMap<i64, Vec<(f64, bool)>> = BTreeMap::new();
+            for ((p, _), a) in self.spots.iter().zip(seen) {
+                let y = (p.y * 2.0).round() as i64;
+                rows.entry(y).or_default().push((p.x, a > 5e-5))
+            }
+            for r in rows.values_mut() {
+                r.sort_by(|a, b| a.0.total_cmp(&b.0));
+                r.iter().for_each(|l| o += if l.1 { "# " } else { ". " });
+                o.push('\n')
+            }
+            return Ok(o);
+        }
+        let s = self.slaves.iter().find(|s| s.name == name);
+        let Some(Kind::Screen(s)) = s.map(|s| &s.kind) else {
+            return Err(format!(
+                "{name} is not a screen. For the LEDs, say show leds"
+            ));
+        };
+        for y in (0..64).step_by(2) {
+            let row: String = (0..128)
+                .map(|x| match (s.pixel(x, y), s.pixel(x, y + 1)) {
+                    (true, true) => '█',
+                    (true, false) => '▀',
+                    (false, true) => '▄',
+                    _ => ' ',
+                })
+                .collect();
+            o += row.trim_end();
+            o.push('\n')
+        }
+        Ok(o)
+    }
+    pub fn lit(&self, name: &str) -> Option<bool> {
+        let s = self.slaves.iter().find(|s| s.name == name)?;
+        match &s.kind {
+            Kind::Screen(d) => Some(s.powered && d.lit()),
+            _ => None,
+        }
+    }
     pub fn measured(&self) -> u32 {
-        self.sensors.iter().map(|s| s.chip.measured).sum()
+        let n = |s: &Slave| match &s.kind {
+            Kind::Sensor(s) => s.measured,
+            _ => 0,
+        };
+        self.slaves.iter().map(n).sum()
     }
     pub fn stamp(&self) -> String {
         format!("{:10.3} ms", self.now as f64 / 1e6)
@@ -407,21 +536,34 @@ impl Sim {
                     driven.push((port, bit))
                 }
             }
-            for s in &self.sensors {
+            for s in &self.slaves {
                 if let (true, [_, Some(scl), Some(sda), Some(ground)]) = (s.powered, s.nets) {
-                    for (net, low) in [(scl, s.chip.stretch), (sda, s.chip.low)] {
+                    for (net, low) in [(scl, s.lines.stretch), (sda, s.lines.low)] {
                         if low {
                             parts.push(Part::Wire(net, ground, 1.0 / 50.0))
                         }
                     }
                 }
             }
+            for s in &self.shifts {
+                let (Some(vcc), Some(gnd)) = (s.nets[15], s.nets[7]) else {
+                    continue;
+                };
+                for (i, high) in s.outputs() {
+                    if let Some(n) = s.nets[i] {
+                        parts.push(Part::Wire(if high { vcc } else { gnd }, n, OUTPUT))
+                    }
+                }
+            }
+            for b in self.buttons.iter().filter(|b| b.closed) {
+                parts.push(Part::Wire(b.nets.0, b.nets.1, 10.0))
+            }
             if let Some(s) = &self.serial {
                 if let Some(n) = s.talks {
                     parts.push(Part::Source(n, if s.line { 3.3 } else { 0.0 }, 0.01))
                 }
             }
-            let solved = match solve(self.names.len(), &parts) {
+            let solved = match solve_from(self.names.len(), &parts, &mut self.conducts) {
                 Ok(s) => s,
                 Err(e) => return self.problem(e),
             };
@@ -478,26 +620,36 @@ impl Sim {
                     self.chip.sense(port, bit, false)
                 }
             }
-            for s in &mut self.sensors {
+            for s in &mut self.slaves {
                 let [Some(vdd), Some(scl), Some(sda), Some(gnd)] = s.nets else {
                     continue;
                 };
                 let zero = self.volts[gnd];
                 let supply = self.volts[vdd] - zero;
-                let alive = (1.62..=3.6).contains(&supply);
+                let alive = (s.range.0..=s.range.1).contains(&supply);
                 if alive != s.powered {
                     s.powered = alive;
-                    let (t, h) = (s.chip.temperature, s.chip.humidity);
-                    s.chip = Shtc3::new(self.now);
-                    (s.chip.temperature, s.chip.humidity) = (t, h);
+                    s.start(self.now)
                 }
                 if !alive {
                     continue;
                 }
-                let before = (s.chip.low, s.chip.stretch);
                 let high = |n: usize| self.volts[n] - zero > 0.5 * supply;
-                s.chip.lines(high(scl), high(sda), self.now);
-                again |= before != (s.chip.low, s.chip.stretch)
+                let (scl, sda, now) = (high(scl), high(sda), self.now);
+                let before = (s.lines.low, s.lines.stretch);
+                let (chip, lines) = s.target();
+                lines.change(chip, scl, sda, now);
+                again |= before != (s.lines.low, s.lines.stretch)
+            }
+            for s in &mut self.shifts {
+                let (Some(vcc), Some(gnd)) = (s.nets[15], s.nets[7]) else {
+                    continue;
+                };
+                let (zero, volts, nets) = (self.volts[gnd], &self.volts, s.nets);
+                let half = (volts[vcc] - zero) / 2.0;
+                // An input that is open reads as high here, which a real one may not.
+                again |=
+                    half > 0.9 && s.sense(|p| nets[p - 1].is_none_or(|n| volts[n] - zero > half));
             }
             if let Some(s) = &mut self.serial {
                 let v = self.volts[s.hears];
@@ -519,6 +671,12 @@ impl Sim {
                     self.log.push((self.now, Event::Led(i, l.amps)))
                 }
             }
+            for b in &mut self.buzzers {
+                let v = (self.volts[b.nets.0] - self.volts[b.nets.1]).abs();
+                if b.sense(v, self.now) {
+                    self.log.push((self.now, Event::Tone(b.hz)))
+                }
+            }
             self.record();
             self.plan();
             return;
@@ -526,8 +684,16 @@ impl Sim {
         self.problem("the board does not settle: parts keep switching each other".into())
     }
     fn record(&mut self) {
-        if self.trace.len() > 400_000 {
+        // After that many, only one change per millisecond and net.
+        let full = self.trace.len() > MOST;
+        if full && self.now < self.coarse {
             return;
+        }
+        if full {
+            if self.coarse == 0 {
+                self.say("from here on, the page shows signals once per millisecond")
+            }
+            self.coarse = self.now + 1_000_000
         }
         for (i, &v) in self.volts.iter().enumerate() {
             if self.last[i].is_nan() || (self.last[i] - v).abs() > 0.05 {
@@ -539,8 +705,14 @@ impl Sim {
     /// When something other than the chip acts next.
     fn plan(&mut self) {
         let mut t = u64::MAX;
-        for s in &self.sensors {
-            t = t.min(s.chip.next().unwrap_or(u64::MAX))
+        for s in &self.slaves {
+            t = t.min(s.lines.next().unwrap_or(u64::MAX))
+        }
+        for b in &self.buttons {
+            t = t.min(b.plan.front().map_or(u64::MAX, |p| p.0))
+        }
+        for b in &self.buzzers {
+            t = t.min(b.end().unwrap_or(u64::MAX))
         }
         if let Some(s) = &self.serial {
             t = t.min(s.hearing.map_or(u64::MAX, |h| h.0));
@@ -553,8 +725,19 @@ impl Sim {
     }
     fn events(&mut self) {
         let now = self.now;
-        for s in &mut self.sensors {
-            s.chip.wake(now)
+        for s in &mut self.slaves {
+            s.lines.wake(now)
+        }
+        for b in &mut self.buttons {
+            while let Some((_, closed)) = b.plan.pop_front_if(|p| p.0 <= now) {
+                b.closed = closed
+            }
+        }
+        for b in &mut self.buzzers {
+            if b.end().is_some_and(|t| now >= t) {
+                b.hz = 0.0;
+                self.log.push((now, Event::Tone(0.0)))
+            }
         }
         let mut line = None;
         if let Some(s) = &mut self.serial {
@@ -621,6 +804,16 @@ impl Sim {
         self.gather()
     }
     fn gather(&mut self) {
+        for i in 0..self.slaves.len() {
+            if let Kind::Screen(d) = &mut self.slaves[i].kind {
+                if let Some(c) = d.odd.take() {
+                    let name = self.slaves[i].name.clone();
+                    self.problem(format!(
+                        "{name} gets {c:#04x}, which is no command that I know"
+                    ))
+                }
+            }
+        }
         for n in std::mem::take(&mut self.chip.notes) {
             self.problem(format!("{}: {n}", self.chip_name))
         }

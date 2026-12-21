@@ -5,11 +5,18 @@ use crate::sim::Sim;
 pub const HELP: &str = "  supply VBUS 5 V                  another voltage on a supply net
   serial TX RX 115200              an adapter that hears net TX and talks on RX
   set U3.temperature 23.5          what a sensor feels, also .humidity
+  ramp U3.temperature 18 to 27 over 5 s
   send \"text\"                      over the adapter
+  press SW1 for 100 ms             a button, whose contact bounces
+  hold SW1                         until release SW1
+  show DS1                         what is on a screen, or show leds
   wait 100 ms
   expect serial \"text\" within 2 s  after what was expected before
   expect D1 on within 1 s          or off
   expect D1 blinks 3 within 5 s
+  expect BZ1 440 Hz within 1 s     within 3 %, 0 Hz is silence
+  expect DS1 on within 1 s         a screen that is switched on
+  expect leds \"#.#/.#.\" within 1 s  rows of LEDs: lit, dark or ? for any
   expect V3V3 3.2 to 3.4 V";
 
 struct Words<'a> {
@@ -148,10 +155,44 @@ fn step(sim: &mut Sim, w: &mut Words, heard: &mut usize) -> Result<Option<String
             let (part, key) = what.rsplit_once('.').ok_or("say set U3.temperature 23.5")?;
             sim.set(part, key, v)?
         }
+        "ramp" => {
+            let (what, a) = (w.next()?, w.num()?);
+            w.need("to")?;
+            let z = w.num()?;
+            w.need("over")?;
+            let (time, from) = (w.time()?, sim.now);
+            let (part, key) = what
+                .rsplit_once('.')
+                .ok_or("say ramp U3.temperature 18 to 27 over 5 s")?;
+            loop {
+                let done = ((sim.now - from) as f64 / time.max(1) as f64).min(1.0);
+                sim.set(part, key, a + (z - a) * done)?;
+                if done >= 1.0 {
+                    break;
+                }
+                sim.run((from + time).min(sim.now + 20_000_000))
+            }
+        }
         "send" => {
             let t = w.next()?;
             sim.say(&format!("send    {}", t.escape_debug()));
             sim.send(&t)?
+        }
+        "press" => {
+            let b = w.next()?;
+            w.need("for")?;
+            let t = w.time()?;
+            sim.press(&b, true)?;
+            sim.run(sim.now + t);
+            sim.press(&b, false)?
+        }
+        "hold" => sim.press(&w.next()?, true)?,
+        "release" => sim.press(&w.next()?, false)?,
+        "show" => {
+            let p = sim.picture(&w.next()?)?;
+            if !sim.quiet {
+                print!("{p}")
+            }
         }
         "wait" => {
             let t = w.time()?;
@@ -193,6 +234,27 @@ fn expect(sim: &mut Sim, w: &mut Words, heard: &mut usize) -> Result<Option<Stri
             format!("only {:?} came", rest)
         }));
     }
+    if what == "leds" {
+        let (want, time) = (w.next()?, w.within()?);
+        let want: Vec<char> = want.chars().filter(|c| !c.is_whitespace()).collect();
+        if want.iter().any(|c| !"#.?/".contains(*c)) {
+            return Err("say what the LEDs show as rows of # . and ?, with / between them".into());
+        }
+        let now = |s: &Sim| -> Vec<char> {
+            let p = s.picture("leds").unwrap_or_default().replace(' ', "");
+            p.trim_end().replace('\n', "/").chars().collect()
+        };
+        let same = |s: &Sim| {
+            let got = now(s);
+            got.len() == want.len()
+                && got
+                    .iter()
+                    .zip(&want)
+                    .all(|(g, w)| g == w || *w == '?' && *g != '/')
+        };
+        let ok = until(sim, time, same);
+        return Ok((!ok).then(|| format!("they show {}", String::from_iter(now(sim)))));
+    }
     if let Some((_, before, _)) = sim.led(&what) {
         let kind = w.next()?;
         let mut count = 0;
@@ -219,6 +281,26 @@ fn expect(sim: &mut Sim, w: &mut Words, heard: &mut usize) -> Result<Option<Stri
                 n - before
             )
         }));
+    }
+    if sim.tone(&what).is_some() {
+        let hz = w.num()?;
+        w.need("Hz")?;
+        let time = w.within()?;
+        let ok = until(sim, time, |s| {
+            (s.tone(&what).unwrap() - hz).abs() <= hz * 0.03
+        });
+        let now = sim.tone(&what).unwrap();
+        return Ok((!ok).then(|| format!("it is at {now:.0} Hz")));
+    }
+    if sim.lit(&what).is_some() {
+        let on = match w.next()?.as_str() {
+            "on" => true,
+            "off" => false,
+            k => return Err(format!("{k}? Say on or off")),
+        };
+        let time = w.within()?;
+        let ok = until(sim, time, |s| s.lit(&what) == Some(on));
+        return Ok((!ok).then(|| "it is not".into()));
     }
     let n = sim.net(&what).map_err(|_| {
         format!(

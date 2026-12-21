@@ -1,0 +1,127 @@
+# Somebody plays Simon. The row depends on when the first button is pressed.
+serial TX RX 115200
+expect serial "press a button" within 100 ms
+expect D4 blinks 1 within 1 s
+wait 700 ms
+press SW2 for 120 ms
+
+expect serial "round 1" within 1 s
+expect D3 on within 700 ms
+expect BZ1 252 Hz within 20 ms
+expect D3 off within 300 ms
+wait 150 ms
+press SW3 for 170 ms
+wait 110 ms
+
+expect serial "round 2" within 1 s
+expect D3 on within 700 ms
+expect BZ1 252 Hz within 20 ms
+expect D3 off within 300 ms
+expect D4 on within 700 ms
+expect BZ1 209 Hz within 20 ms
+expect D4 off within 300 ms
+wait 150 ms
+press SW3 for 170 ms
+wait 110 ms
+press SW4 for 170 ms
+wait 110 ms
+
+expect serial "round 3" within 1 s
+expect D3 on within 700 ms
+expect BZ1 252 Hz within 20 ms
+expect D3 off within 300 ms
+expect D4 on within 700 ms
+expect BZ1 209 Hz within 20 ms
+expect D4 off within 300 ms
+expect D3 on within 700 ms
+expect BZ1 252 Hz within 20 ms
+expect D3 off within 300 ms
+wait 150 ms
+press SW3 for 170 ms
+wait 110 ms
+press SW4 for 170 ms
+wait 110 ms
+press SW3 for 170 ms
+wait 110 ms
+
+expect serial "round 4" within 1 s
+expect D3 on within 700 ms
+expect BZ1 252 Hz within 20 ms
+expect D3 off within 300 ms
+expect D4 on within 700 ms
+expect BZ1 209 Hz within 20 ms
+expect D4 off within 300 ms
+expect D3 on within 700 ms
+expect BZ1 252 Hz within 20 ms
+expect D3 off within 300 ms
+expect D1 on within 700 ms
+expect BZ1 415 Hz within 20 ms
+expect D1 off within 300 ms
+wait 150 ms
+press SW3 for 170 ms
+wait 110 ms
+press SW4 for 170 ms
+wait 110 ms
+press SW3 for 170 ms
+wait 110 ms
+press SW1 for 170 ms
+wait 110 ms
+
+expect serial "round 5" within 1 s
+expect D3 on within 700 ms
+expect BZ1 252 Hz within 20 ms
+expect D3 off within 300 ms
+expect D4 on within 700 ms
+expect BZ1 209 Hz within 20 ms
+expect D4 off within 300 ms
+expect D3 on within 700 ms
+expect BZ1 252 Hz within 20 ms
+expect D3 off within 300 ms
+expect D1 on within 700 ms
+expect BZ1 415 Hz within 20 ms
+expect D1 off within 300 ms
+expect D1 on within 700 ms
+expect BZ1 415 Hz within 20 ms
+expect D1 off within 300 ms
+wait 150 ms
+press SW3 for 170 ms
+wait 110 ms
+press SW4 for 170 ms
+wait 110 ms
+press SW3 for 170 ms
+wait 110 ms
+press SW1 for 170 ms
+wait 110 ms
+press SW1 for 170 ms
+wait 110 ms
+
+expect serial "round 6" within 1 s
+expect D3 on within 700 ms
+expect BZ1 252 Hz within 20 ms
+expect D3 off within 300 ms
+expect D4 on within 700 ms
+expect BZ1 209 Hz within 20 ms
+expect D4 off within 300 ms
+expect D3 on within 700 ms
+expect BZ1 252 Hz within 20 ms
+expect D3 off within 300 ms
+expect D1 on within 700 ms
+expect BZ1 415 Hz within 20 ms
+expect D1 off within 300 ms
+expect D1 on within 700 ms
+expect BZ1 415 Hz within 20 ms
+expect D1 off within 300 ms
+expect D3 on within 700 ms
+expect BZ1 252 Hz within 20 ms
+expect D3 off within 300 ms
+wait 150 ms
+press SW3 for 170 ms
+wait 110 ms
+press SW4 for 170 ms
+wait 110 ms
+# A mistake.
+press SW4 for 170 ms
+wait 110 ms
+expect serial "game over in round 6" within 500 ms
+expect BZ1 60 Hz within 100 ms
+expect serial "press a button" within 2 s

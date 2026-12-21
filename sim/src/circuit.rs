@@ -22,20 +22,23 @@ pub struct Solved {
 }
 
 pub fn solve(nets: usize, parts: &[Part]) -> Result<Solved, String> {
-    let mut on: Vec<bool> = parts.iter().map(|p| matches!(p, Part::Diode(..))).collect();
-    for _ in 0..100 {
-        let volts = linear(nets, parts, &on)?;
-        let mut flips = None;
-        let amps = parts
-            .iter()
-            .enumerate()
-            .map(|(i, p)| match *p {
+    solve_from(nets, parts, &mut vec![])
+}
+/// The same, beginning with the diodes that conducted before.
+pub fn solve_from(nets: usize, parts: &[Part], on: &mut Vec<bool>) -> Result<Solved, String> {
+    on.resize(parts.len(), false);
+    for round in 0..400 {
+        let volts = linear(nets, parts, on)?;
+        let mut flips = vec![];
+        let mut amps = vec![];
+        for (i, p) in parts.iter().enumerate() {
+            amps.push(match *p {
                 Part::Wire(a, b, g) => (volts[a] - volts[b]) * g,
                 Part::Source(n, v, g) => (v - volts[n]) * g,
                 Part::Diode(a, k, f) => {
                     let over = volts[a] - volts[k] - f;
-                    if on[i] != (over > 0.0) && flips.is_none() {
-                        flips = Some(i)
+                    if on[i] != (over > 0.0) {
+                        flips.push(i)
                     }
                     if on[i] {
                         over * DIODE
@@ -44,10 +47,14 @@ pub fn solve(nets: usize, parts: &[Part]) -> Result<Solved, String> {
                     }
                 }
             })
-            .collect();
-        match flips {
-            None => return Ok(Solved { volts, amps }),
-            Some(i) => on[i] = !on[i],
+        }
+        if flips.is_empty() {
+            return Ok(Solved { volts, amps });
+        }
+        // All at once is quick, and one at a time always comes to an end.
+        flips.truncate(if round < 20 { usize::MAX } else { 1 });
+        for i in flips {
+            on[i] = !on[i]
         }
     }
     Err("the diodes of this board do not settle".into())

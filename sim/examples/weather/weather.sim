@@ -1,0 +1,24 @@
+# A day in a few seconds.
+serial TX RX 115200
+set U3.temperature 18
+set U3.humidity 62
+expect V3V3 3.2 to 3.4 V
+expect DS1 on within 200 ms
+show DS1
+
+ramp U3.temperature 18 to 27.5 over 4 s
+ramp U3.humidity 62 to 38 over 1 s
+ramp U3.temperature 27.5 to 9 over 6 s
+wait 600 ms
+
+# The graph, then Fahrenheit, then back to the numbers.
+press SW1 for 90 ms
+wait 200 ms
+show DS1
+wait 2 s
+press SW2 for 90 ms
+wait 1500 ms
+press SW1 for 90 ms
+wait 200 ms
+show DS1
+expect D1 blinks 1 within 1 s

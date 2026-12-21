@@ -19,6 +19,7 @@ time{font-variant-numeric:tabular-nums;min-width:8.5em;text-align:right}
 h2{font-size:13px;font-weight:600;margin:0 0 8px;color:#9fb0c3}
 pre{margin:0;height:260px;overflow:auto;font:13px/1.5 ui-monospace,monospace;white-space:pre-wrap;color:#b7f0c1}
 canvas{display:block;width:100%;height:260px;cursor:grab;touch-action:none}
+#signals{max-height:300px;overflow:auto}
 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:14px}
 @media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}}
 .key{display:flex;align-items:center;gap:8px;color:#9fb0c3;font-size:12px}
@@ -28,13 +29,14 @@ canvas{display:block;width:100%;height:260px;cursor:grab;touch-action:none}
 <div class="card" id="board"><!--BOARD--></div>
 <div class="card bar">
 <button id="play">Play</button><button id="next">Next activity</button>
-<label>Speed <select id="speed"><option value="1">real time</option><option value=".1">1/10</option><option value=".01" selected>1/100</option><option value=".001">1/1,000</option></select></label>
+<label>Speed <select id="speed"><option value="1">real time</option><option value=".1">1/10</option><option value=".01">1/100</option><option value=".001">1/1,000</option></select></label>
+<label id="sound" hidden><input type="checkbox" id="loud" checked> Sound</label>
 <input type="range" id="at" min="0" max="1000000" value="0" aria-label="Time"><time id="time"></time>
 <span class="key">0 V <i></i> <span id="top"></span></span>
 </div>
 <div class="two">
 <div class="card"><h2>Serial</h2><pre id="text"></pre></div>
-<div class="card"><h2>Signals. Scroll to zoom, drag to move</h2><canvas id="scope"></canvas></div>
+<div class="card"><h2>Signals. Ctrl or ⌘ and scroll to zoom, drag to move</h2><div id="signals"><canvas id="scope"></canvas></div></div>
 </div>
 </main>
 <script>
@@ -48,23 +50,54 @@ const last=(a,t)=>{let l=0,h=a.length;while(l<h){const m=l+h>>1;a[m]<=t?l=m+1:h=
 const volts=(n,t)=>{const i=last(T[n],t);return i<0?0:V[n][i]};
 const svg=document.querySelector('#board svg'),nets=[];
 for(const g of svg.querySelectorAll('[data-net]')){const n=+g.dataset.net;(nets[n]??=[]).push(g)}
-const glow=D.leds.map(([name,x,y])=>{const c=document.createElementNS('http://www.w3.org/2000/svg','g');
-c.innerHTML=`<circle cx="${x}" cy="${y}" r="2.6" fill="#7dff9a" opacity=".28"/><circle cx="${x}" cy="${y}" r="1.1" fill="#d9ffe2" opacity=".95"/>`;svg.append(c);return c});
+const el=(n,a,to)=>{const e=document.createElementNS('http://www.w3.org/2000/svg',n);for(const k in a)e.setAttribute(k,a[k]);(to??svg).append(e);return e};
+// Screens lie below the light of the LEDs.
+const screens=D.screens.map(d=>{const g=el('g',{transform:`translate(${d.x} ${d.y}) rotate(${-d.turn})`});
+el('rect',{x:-d.w/2,y:-d.h/2,width:d.w,height:d.h,rx:.8,fill:'#0c2340',stroke:'#e2e7ec','stroke-width':.08},g);
+const w=Math.min(d.w-3,(d.h-6)*2),h=w/2;el('rect',{x:-w/2-.6,y:-h/2-.6,width:w+1.2,height:h+1.2,fill:'#000'},g);
+const im=el('image',{x:-w/2,y:-h/2,width:w,height:h,preserveAspectRatio:'none',style:'image-rendering:pixelated'},g);
+const c=document.createElement('canvas');c.width=128;c.height=64;return{d,im,c,ram:new Uint8Array(1024),at:0,time:-1,look:''}});
+const caps=D.buttons.map(([name,x,y,w])=>{const g=el('g',{});el('circle',{cx:x,cy:y,r:w*.29,fill:'#2a3b50',stroke:'#e2e7ec','stroke-width':.12},g);
+return el('circle',{cx:x,cy:y,r:w*.29,fill:'#ffb454'},g)});
+// The current of each LED over time, and its sum, to see it as an eye does.
+const L=D.leds.map(()=>({t:[0],a:[0],s:[0]}));for(const[t,i,a]of D.lit){const l=L[i],n=l.t.length-1;l.t.push(t);l.a.push(a);l.s.push(l.s[n]+l.a[n]*(t-l.t[n]))}
+const sum=(l,t)=>{const i=last(l.t,t);return i<0?0:l.s[i]+l.a[i]*(t-l.t[i])};
+const small=D.leds.length>12,peak=Math.max(.1,...D.lit.slice(0,1e5).map(x=>x[2]));
+const glow=D.leds.map(([name,x,y,col])=>{const g=el('g',{});el('circle',{cx:x,cy:y,r:small?1.7:2.6,fill:col,opacity:.3},g);
+el('circle',{cx:x,cy:y,r:small?1:1.1,fill:col},g);el('circle',{cx:x,cy:y,r:.5,fill:'#fff',opacity:.75},g);return g});
 const moving=[...Array(N).keys()].filter(n=>T[n].length>2),steps=[...new Set(moving.flatMap(n=>T[n]))].sort((a,b)=>a-b);
+$('scope').style.height=Math.max(260,moving.length*24+22)+'px';
 let now=0,span=2000,playing=false,then=0,shown=[];
 function board(){for(let n=0;n<N;n++){const v=volts(n,now),k=Math.round(Math.min(1,Math.max(0,v/top_))*20);
 if(shown[n]===k||!nets[n])continue;shown[n]=k;const f=k/20,c=(a,b)=>Math.round(a+(b-a)*f),s=`rgb(${c(51,255)},${c(70,180)},${c(93,84)})`;
 for(const g of nets[n]){g.style.fill=s;g.style.stroke=s}}
-glow.forEach((g,i)=>{let on=0;for(const[t,k,a]of D.lit){if(t>now)break;if(k===i)on=a>.1}g.style.display=on?'':'none'})}
+const back=20000*$('speed').value;
+glow.forEach((g,i)=>{const l=L[i],k=last(l.t,now),a=back>50?(sum(l,now)-sum(l,now-back))/back:l.a[k];
+// Rows that take turns look as bright as LEDs that are always on, only longer exposed.
+g.style.opacity=a<.002?0:Math.min(1,Math.pow(a/peak*(small?8:1),.4))});
+caps.forEach((c,i)=>{let on=0;for(const[t,k,d]of D.presses){if(t>now)break;if(k===i)on=d}c.style.opacity=on});
+for(const s of screens)paint(s)}
+function paint(s){const g=s.d.log;if(now<s.time){s.at=0;s.look=''}const from=s.at;
+while(s.at<g.length&&g[s.at]<=now){s.ram[g[s.at+1]]=g[s.at+2];s.at+=3}s.time=now;
+let k=[0,0,0,0,0];for(const l of s.d.looks){if(l[0]>now)break;k=l}const look=k.slice(1).join('');if(from===s.at&&look===s.look)return;s.look=look;
+const x=s.c.getContext('2d'),im=x.createImageData(128,64);
+for(let i=0;i<8192;i++){const u=i%128,v=i>>7,c=k[2]?127-u:u,r=k[3]?63-v:v,on=k[1]&&(s.ram[(r>>3)*128+c]>>(r&7)&1)!==k[4];
+im.data.set(on?[205,235,255,255]:[3,6,10,255],i*4)}x.putImageData(im,0,0);s.im.setAttribute('href',s.c.toDataURL())}
+// The buzzer sounds only in real time.
+let audio,tone,vol;
+function hum(){let hz=0;for(const[t,h]of D.tones){if(t>now)break;hz=h}
+const on=playing&&hz>0&&$('speed').value==1&&$('loud').checked;
+if(on&&!audio){audio=new AudioContext;tone=audio.createOscillator();tone.type='square';vol=audio.createGain();vol.gain.value=0;tone.connect(vol).connect(audio.destination);tone.start()}
+if(audio){if(hz)tone.frequency.value=hz;vol.gain.setTargetAtTime(on?.04:0,audio.currentTime,.004)}}
 function serial(){let s='';for(const[t,x]of D.text){if(t>now)break;s+=(t/1000).toFixed(1).padStart(9)+' ms  '+x.trimEnd()+'\n'}
 const e=$('text');if(e.textContent!==s){e.textContent=s;e.scrollTop=e.scrollHeight}}
 function scope(){const c=$('scope'),r=devicePixelRatio||1,w=c.clientWidth,h=c.clientHeight;
 if(c.width!==w*r|0||c.height!==h*r|0){c.width=w*r;c.height=h*r}
 const x=c.getContext('2d');x.setTransform(r,0,0,r,0,0);x.clearRect(0,0,w,h);
-const left=92,row=Math.min(48,(h-22)/Math.max(1,moving.length)),from=now-span/2,X=t=>left+(t-from)/span*(w-left);
+const left=92,row=Math.min(48,(h-22)/Math.max(1,moving.length)),tall=row-(row<30?6:14),from=now-span/2,X=t=>left+(t-from)/span*(w-left);
 x.font='12px ui-monospace,monospace';x.textBaseline='middle';
-moving.forEach((n,k)=>{const y0=k*row+row-8,y=v=>y0-Math.min(1,Math.max(0,v/top_))*(row-14);
-x.fillStyle='#9fb0c3';x.fillText(D.names[n].slice(0,11),0,y0-(row-14)/2);
+moving.forEach((n,k)=>{const y0=k*row+row-8,y=v=>y0-Math.min(1,Math.max(0,v/top_))*tall;
+x.fillStyle='#9fb0c3';x.fillText(D.names[n].slice(0,11),0,y0-tall/2);
 x.strokeStyle='#ffb454';x.lineWidth=1.4;x.beginPath();
 let i=last(T[n],from),v=i<0?0:V[n][i];x.moveTo(left,y(v));
 // No more than two points for each pixel.
@@ -73,16 +106,19 @@ x.lineTo(w,y(v));x.stroke()});
 x.strokeStyle='#8fb8ff';x.lineWidth=1;x.beginPath();x.moveTo(X(now),0);x.lineTo(X(now),h-18);x.stroke();
 const f=10**Math.floor(Math.log10(span/4)),g=[1,2,5,10].find(m=>f*m>=span/6)*f;x.fillStyle='#6f8196';x.textAlign='center';
 for(let t=Math.ceil(from/g)*g;t<from+span;t+=g)if(X(t)>left+20)x.fillText(+(t/1000).toFixed(4)+' ms',X(t),h-7);x.textAlign='left'}
-function draw(){now=Math.min(D.end,Math.max(0,now));board();serial();scope();$('at').value=now/D.end*1e6;$('time').textContent=(now/1000).toFixed(3)+' ms'}
-function set(p){playing=p;$('play').textContent=p?'Pause':'Play';if(p){if(now>=D.end)now=0;then=performance.now();requestAnimationFrame(loop)}}
+function draw(){now=Math.min(D.end,Math.max(0,now));board();serial();scope();$('at').value=now/D.end*1e6;$('time').textContent=(now/1000).toFixed(3)+' ms';hum()}
+function set(p){playing=p;hum();$('play').textContent=p?'Pause':'Play';if(p){if(now>=D.end)now=0;then=performance.now();requestAnimationFrame(loop)}}
 function loop(t){if(!playing)return;now+=(t-then)*1000*$('speed').value;then=t;if(now>=D.end)set(false);draw();if(playing)requestAnimationFrame(loop)}
 $('play').onclick=()=>set(!playing);
 $('at').oninput=e=>{now=e.target.value/1e6*D.end;draw()};
 // Past the end of what goes on now, to the first change after 1 ms of rest.
 $('next').onclick=()=>{for(let i=last(steps,now)+1;i<steps.length;i++)if(steps[i]-(steps[i-1]??-1e9)>1000&&steps[i]>now){now=steps[i];break}draw()};
-const c=$('scope');c.addEventListener('wheel',e=>{e.preventDefault();span=Math.min(D.end*2,Math.max(20,span*1.0015**e.deltaY));draw()},{passive:false});
+const c=$('scope');c.addEventListener('wheel',e=>{if(!e.ctrlKey&&!e.metaKey)return;e.preventDefault();span=Math.min(D.end*2,Math.max(20,span*1.0015**e.deltaY));draw()},{passive:false});
 let grip=null;c.onpointerdown=e=>{grip=[e.clientX,now];c.setPointerCapture(e.pointerId)};c.onpointerup=()=>grip=null;
 c.onpointermove=e=>{if(grip){now=grip[1]-(e.clientX-grip[0])/(c.clientWidth-92)*span;draw()}};
-addEventListener('resize',draw);draw();
+addEventListener('resize',draw);$('speed').onchange=draw;
+$('sound').hidden=!D.buzzers;
+// Things for people are best at their own speed.
+const alive=D.buzzers||screens.length||small;$('speed').value=alive?'1':'.01';if(alive)span=40000;draw();
 </script>
 </html>

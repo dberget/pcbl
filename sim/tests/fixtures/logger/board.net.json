@@ -106,6 +106,14 @@
         3000000,
         8000000
       ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        8940000,
+        6905000
+      ],
       "kind": "connector",
       "part": "UsbC",
       "pins": [
@@ -174,12 +182,21 @@
         }
       ],
       "reference": "J1",
+      "rotation": 270,
       "value": "USB4135-GF-A"
     },
     {
       "at_nm": [
         16000000,
         8000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        2900000
       ],
       "kind": "ic",
       "part": "Ldo",
@@ -275,12 +292,21 @@
         }
       ],
       "reference": "U1",
+      "rotation": 0,
       "value": "AP2112K-3.3"
     },
     {
       "at_nm": [
         26000000,
         7000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        3900000,
+        8650000
       ],
       "kind": "ic",
       "part": "Mcu",
@@ -556,12 +582,21 @@
         }
       ],
       "reference": "U2",
+      "rotation": 0,
       "value": "ATtiny1614-SS"
     },
     {
       "at_nm": [
         36500000,
         9040000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        2000000,
+        2000000
       ],
       "kind": "ic",
       "part": "Sensor",
@@ -668,12 +703,21 @@
         }
       ],
       "reference": "U3",
+      "rotation": 0,
       "value": "SHTC3"
     },
     {
       "at_nm": [
         18900000,
         16500000
+      ],
+      "body_at_nm": [
+        0,
+        5080000
+      ],
+      "body_nm": [
+        2540000,
+        12700000
       ],
       "kind": "connector",
       "part": "Header5",
@@ -725,12 +769,21 @@
         }
       ],
       "reference": "J2",
+      "rotation": 90,
       "value": "3V3 RX TX UPDI GND"
     },
     {
       "at_nm": [
         35200000,
         4460000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
       ],
       "kind": "led",
       "part": "Led0603",
@@ -755,12 +808,21 @@
         }
       ],
       "reference": "D1",
+      "rotation": 180,
       "value": "green"
     },
     {
       "at_nm": [
         8600000,
         7200000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        825000
       ],
       "kind": "resistor",
       "part": "R0603",
@@ -785,12 +847,21 @@
         }
       ],
       "reference": "R1",
+      "rotation": 0,
       "value": "5k1"
     },
     {
       "at_nm": [
         8600000,
         8800000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        825000
       ],
       "kind": "resistor",
       "part": "R0603",
@@ -815,12 +886,21 @@
         }
       ],
       "reference": "R2",
+      "rotation": 0,
       "value": "5k1"
     },
     {
       "at_nm": [
         30900000,
         8715000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        825000
       ],
       "kind": "resistor",
       "part": "R0603",
@@ -845,12 +925,21 @@
         }
       ],
       "reference": "R3",
+      "rotation": 270,
       "value": "4k7"
     },
     {
       "at_nm": [
         33000000,
         9540000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        825000
       ],
       "kind": "resistor",
       "part": "R0603",
@@ -875,12 +964,21 @@
         }
       ],
       "reference": "R4",
+      "rotation": 270,
       "value": "4k7"
     },
     {
       "at_nm": [
         31500000,
         4460000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        825000
       ],
       "kind": "resistor",
       "part": "R0603",
@@ -905,12 +1003,21 @@
         }
       ],
       "reference": "R5",
+      "rotation": 0,
       "value": "1k"
     },
     {
       "at_nm": [
         12300000,
         8000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        2000000,
+        1250000
       ],
       "kind": "capacitor",
       "part": "C0805",
@@ -935,12 +1042,21 @@
         }
       ],
       "reference": "C1",
+      "rotation": 270,
       "value": "4u7 16V X5R"
     },
     {
       "at_nm": [
         19800000,
         8000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        2000000,
+        1250000
       ],
       "kind": "capacitor",
       "part": "C0805",
@@ -965,12 +1081,21 @@
         }
       ],
       "reference": "C2",
+      "rotation": 270,
       "value": "4u7 16V X5R"
     },
     {
       "at_nm": [
         21600000,
         3965000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
       ],
       "kind": "capacitor",
       "part": "C0603",
@@ -995,12 +1120,21 @@
         }
       ],
       "reference": "C3",
+      "rotation": 270,
       "value": "100n 16V X7R"
     },
     {
       "at_nm": [
         36500000,
         7000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
       ],
       "kind": "capacitor",
       "part": "C0603",
@@ -1025,6 +1159,7 @@
         }
       ],
       "reference": "C4",
+      "rotation": 0,
       "value": "100n 16V X7R"
     }
   ],

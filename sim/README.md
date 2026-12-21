@@ -18,6 +18,17 @@ cd examples/logger && make          # needs avr-gcc and a built pcbl
 `build/sim.html` plays the run again, with the voltages on the board, the serial text
 and the signals.
 
+![An LED matrix, the game Simon and a weather station, running](../docs/simulation.jpg)
+
+| Example | |
+|---|---|
+| [logger](examples/logger) | Measures once a second, prints and sleeps |
+| [matrix](examples/matrix) | 64 LEDs in a loop, two shift registers on SPI, scrolling text |
+| [simon](examples/simon) | The game: four buttons, four colours and a buzzer. The page plays its tones |
+| [weather](examples/weather) | Sensor and 128 x 64 screen on one I2C bus, with a graph and two buttons |
+
+Each has the board, the firmware in C, and a script that uses it.
+
 ## Pins come from the board
 
 For each AVR chip, `pcbl build` writes a header with its pins by the name of their net:
@@ -52,7 +63,9 @@ supply VBUS 4.4 V
 expect V3V3 3.2 to 3.4 V
 ```
 
-`pcbl-sim --help` lists all lines.
+Buttons are pressed with `press SW1 for 100 ms`, and their contacts bounce. `show DS1`
+prints what is on a screen and `show leds` what the LEDs show. `expect leds "#.#/.#."`
+checks it. `pcbl-sim --help` lists all lines.
 
 ## What it reports
 
@@ -68,15 +81,18 @@ expect V3V3 3.2 to 3.4 V
 
 | | |
 |---|---|
-| Chip | ATtiny1614: processor, pins, clock, USART0, TWI0 as host, RTC and PIT, TCB as a timer, sleep |
+| Chip | ATtiny1614: processor, pins, clock, USART0, TWI0 and SPI0 as hosts, RTC and PIT, TCB as a timer, sleep |
 | Sensor | SHTC3 |
+| Screen | Modules with an SSD1306, 128 x 64 pixels, on I2C. The value begins with `SSD1306` |
+| Logic | 74HC595 |
+| For people | Buttons and buzzers without electronics. The value begins with `button` or `buzzer` |
 | Others | Resistors, LEDs, diodes, inductors as wires, and regulators, from the voltages in their `part` |
 
-Not simulated: ADC, SPI, TCA, the watchdog, writing to EEPROM, other chips, and
+Not simulated: ADC, TCA, the watchdog, writing to EEPROM, other chips, and
 everything that takes time in the circuit, such as capacitors charging, noise and ringing.
-A supply is ideal and has no current limit. An LED drops 2 V.
+A supply is ideal and has no current limit. An LED drops 2 to 3 V, depending on its colour.
 
 The chip follows Microchip's datasheet DS40002204A and the cycle counts in the AVR
 Instruction Set Manual. It has not been compared with a real ATtiny1614. The tests
-compare its arithmetic with that of the computer they run on, and check that 17 broken
+compare its arithmetic with that of the computer they run on, and check that 20 broken
 boards and programs are found. `tests/fixtures/build.sh` makes their files again.

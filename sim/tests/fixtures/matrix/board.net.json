@@ -1,0 +1,4394 @@
+{
+  "board": "Matrix",
+  "nets": [
+    {
+      "name": "V5",
+      "volts_uv": [
+        4400000,
+        5500000
+      ]
+    },
+    {
+      "name": "GND",
+      "volts_uv": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "UPDI",
+      "volts_uv": [
+        0,
+        4400000
+      ]
+    },
+    {
+      "name": "DATA",
+      "volts_uv": null
+    },
+    {
+      "name": "CLOCK",
+      "volts_uv": null
+    },
+    {
+      "name": "LATCH",
+      "volts_uv": null
+    },
+    {
+      "name": "CHAIN",
+      "volts_uv": null
+    },
+    {
+      "name": "DRIVE0",
+      "volts_uv": null
+    },
+    {
+      "name": "DRIVE1",
+      "volts_uv": null
+    },
+    {
+      "name": "DRIVE2",
+      "volts_uv": null
+    },
+    {
+      "name": "DRIVE3",
+      "volts_uv": null
+    },
+    {
+      "name": "DRIVE4",
+      "volts_uv": null
+    },
+    {
+      "name": "DRIVE5",
+      "volts_uv": null
+    },
+    {
+      "name": "DRIVE6",
+      "volts_uv": null
+    },
+    {
+      "name": "DRIVE7",
+      "volts_uv": null
+    },
+    {
+      "name": "ROW0",
+      "volts_uv": null
+    },
+    {
+      "name": "ROW1",
+      "volts_uv": null
+    },
+    {
+      "name": "ROW2",
+      "volts_uv": null
+    },
+    {
+      "name": "ROW3",
+      "volts_uv": null
+    },
+    {
+      "name": "ROW4",
+      "volts_uv": null
+    },
+    {
+      "name": "ROW5",
+      "volts_uv": null
+    },
+    {
+      "name": "ROW6",
+      "volts_uv": null
+    },
+    {
+      "name": "ROW7",
+      "volts_uv": null
+    },
+    {
+      "name": "COL0",
+      "volts_uv": null
+    },
+    {
+      "name": "COL1",
+      "volts_uv": null
+    },
+    {
+      "name": "COL2",
+      "volts_uv": null
+    },
+    {
+      "name": "COL3",
+      "volts_uv": null
+    },
+    {
+      "name": "COL4",
+      "volts_uv": null
+    },
+    {
+      "name": "COL5",
+      "volts_uv": null
+    },
+    {
+      "name": "COL6",
+      "volts_uv": null
+    },
+    {
+      "name": "COL7",
+      "volts_uv": null
+    },
+    {
+      "name": "P.CC1",
+      "volts_uv": null
+    },
+    {
+      "name": "P.CC2",
+      "volts_uv": null
+    },
+    {
+      "name": "unused U1.PA2",
+      "volts_uv": null
+    },
+    {
+      "name": "unused U1.PA5",
+      "volts_uv": null
+    },
+    {
+      "name": "unused U1.PA6",
+      "volts_uv": null
+    },
+    {
+      "name": "unused U1.PA7",
+      "volts_uv": null
+    },
+    {
+      "name": "unused U1.PB0",
+      "volts_uv": null
+    },
+    {
+      "name": "unused U1.PB1",
+      "volts_uv": null
+    },
+    {
+      "name": "unused U1.PB2",
+      "volts_uv": null
+    },
+    {
+      "name": "unused U1.PB3",
+      "volts_uv": null
+    },
+    {
+      "name": "unused U3.QH_OUT",
+      "volts_uv": null
+    }
+  ],
+  "parts": [
+    {
+      "at_nm": [
+        10000000,
+        28000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        3900000,
+        8650000
+      ],
+      "kind": "ic",
+      "part": "Mcu",
+      "pins": [
+        {
+          "accepts": [
+            {
+              "factor_ppm": 0,
+              "offset_uv": 1800000,
+              "pin": null
+            },
+            {
+              "factor_ppm": 0,
+              "offset_uv": 5500000,
+              "pin": null
+            }
+          ],
+          "drives": null,
+          "kind": "Power",
+          "levels": null,
+          "name": "VCC",
+          "net": 0,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": [
+            {
+              "factor_ppm": 0,
+              "offset_uv": 0,
+              "pin": null
+            },
+            {
+              "factor_ppm": 1000000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            }
+          ],
+          "kind": "Bidirectional",
+          "levels": [
+            {
+              "factor_ppm": 0,
+              "offset_uv": 600000,
+              "pin": null
+            },
+            {
+              "factor_ppm": 1000000,
+              "offset_uv": -600000,
+              "pin": "VCC"
+            }
+          ],
+          "name": "PA4",
+          "net": 5,
+          "number": "2"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Bidirectional",
+          "levels": null,
+          "name": "PA5",
+          "net": null,
+          "number": "3"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Bidirectional",
+          "levels": null,
+          "name": "PA6",
+          "net": null,
+          "number": "4"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Bidirectional",
+          "levels": null,
+          "name": "PA7",
+          "net": null,
+          "number": "5"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Bidirectional",
+          "levels": null,
+          "name": "PB3",
+          "net": null,
+          "number": "6"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Bidirectional",
+          "levels": null,
+          "name": "PB2",
+          "net": null,
+          "number": "7"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Bidirectional",
+          "levels": null,
+          "name": "PB1",
+          "net": null,
+          "number": "8"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Bidirectional",
+          "levels": null,
+          "name": "PB0",
+          "net": null,
+          "number": "9"
+        },
+        {
+          "accepts": [
+            {
+              "factor_ppm": 0,
+              "offset_uv": -300000,
+              "pin": null
+            },
+            {
+              "factor_ppm": 1000000,
+              "offset_uv": 300000,
+              "pin": "VCC"
+            }
+          ],
+          "drives": null,
+          "kind": "Bidirectional",
+          "levels": [
+            {
+              "factor_ppm": 300000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            },
+            {
+              "factor_ppm": 700000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            }
+          ],
+          "name": "RESET_N_PA0",
+          "net": 2,
+          "number": "10"
+        },
+        {
+          "accepts": null,
+          "drives": [
+            {
+              "factor_ppm": 0,
+              "offset_uv": 0,
+              "pin": null
+            },
+            {
+              "factor_ppm": 1000000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            }
+          ],
+          "kind": "Bidirectional",
+          "levels": [
+            {
+              "factor_ppm": 0,
+              "offset_uv": 600000,
+              "pin": null
+            },
+            {
+              "factor_ppm": 1000000,
+              "offset_uv": -600000,
+              "pin": "VCC"
+            }
+          ],
+          "name": "PA1",
+          "net": 3,
+          "number": "11"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Bidirectional",
+          "levels": null,
+          "name": "PA2",
+          "net": null,
+          "number": "12"
+        },
+        {
+          "accepts": null,
+          "drives": [
+            {
+              "factor_ppm": 0,
+              "offset_uv": 0,
+              "pin": null
+            },
+            {
+              "factor_ppm": 1000000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            }
+          ],
+          "kind": "Bidirectional",
+          "levels": [
+            {
+              "factor_ppm": 0,
+              "offset_uv": 600000,
+              "pin": null
+            },
+            {
+              "factor_ppm": 1000000,
+              "offset_uv": -600000,
+              "pin": "VCC"
+            }
+          ],
+          "name": "PA3",
+          "net": 4,
+          "number": "13"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Power",
+          "levels": null,
+          "name": "GND",
+          "net": 1,
+          "number": "14"
+        }
+      ],
+      "reference": "U1",
+      "rotation": 0,
+      "value": "ATtiny1614-SS"
+    },
+    {
+      "at_nm": [
+        46000000,
+        43800000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        3900000,
+        9900000
+      ],
+      "kind": "ic",
+      "part": "Shift595",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": [
+            {
+              "factor_ppm": 0,
+              "offset_uv": 0,
+              "pin": null
+            },
+            {
+              "factor_ppm": 1000000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            }
+          ],
+          "kind": "Output",
+          "levels": null,
+          "name": "QA",
+          "net": 14,
+          "number": "15"
+        },
+        {
+          "accepts": null,
+          "drives": [
+            {
+              "factor_ppm": 0,
+              "offset_uv": 0,
+              "pin": null
+            },
+            {
+              "factor_ppm": 1000000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            }
+          ],
+          "kind": "Output",
+          "levels": null,
+          "name": "QB",
+          "net": 13,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": [
+            {
+              "factor_ppm": 0,
+              "offset_uv": 0,
+              "pin": null
+            },
+            {
+              "factor_ppm": 1000000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            }
+          ],
+          "kind": "Output",
+          "levels": null,
+          "name": "QC",
+          "net": 12,
+          "number": "2"
+        },
+        {
+          "accepts": null,
+          "drives": [
+            {
+              "factor_ppm": 0,
+              "offset_uv": 0,
+              "pin": null
+            },
+            {
+              "factor_ppm": 1000000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            }
+          ],
+          "kind": "Output",
+          "levels": null,
+          "name": "QD",
+          "net": 11,
+          "number": "3"
+        },
+        {
+          "accepts": null,
+          "drives": [
+            {
+              "factor_ppm": 0,
+              "offset_uv": 0,
+              "pin": null
+            },
+            {
+              "factor_ppm": 1000000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            }
+          ],
+          "kind": "Output",
+          "levels": null,
+          "name": "QE",
+          "net": 10,
+          "number": "4"
+        },
+        {
+          "accepts": null,
+          "drives": [
+            {
+              "factor_ppm": 0,
+              "offset_uv": 0,
+              "pin": null
+            },
+            {
+              "factor_ppm": 1000000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            }
+          ],
+          "kind": "Output",
+          "levels": null,
+          "name": "QF",
+          "net": 9,
+          "number": "5"
+        },
+        {
+          "accepts": null,
+          "drives": [
+            {
+              "factor_ppm": 0,
+              "offset_uv": 0,
+              "pin": null
+            },
+            {
+              "factor_ppm": 1000000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            }
+          ],
+          "kind": "Output",
+          "levels": null,
+          "name": "QG",
+          "net": 8,
+          "number": "6"
+        },
+        {
+          "accepts": null,
+          "drives": [
+            {
+              "factor_ppm": 0,
+              "offset_uv": 0,
+              "pin": null
+            },
+            {
+              "factor_ppm": 1000000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            }
+          ],
+          "kind": "Output",
+          "levels": null,
+          "name": "QH",
+          "net": 7,
+          "number": "7"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Power",
+          "levels": null,
+          "name": "GND",
+          "net": 1,
+          "number": "8"
+        },
+        {
+          "accepts": null,
+          "drives": [
+            {
+              "factor_ppm": 0,
+              "offset_uv": 0,
+              "pin": null
+            },
+            {
+              "factor_ppm": 1000000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            }
+          ],
+          "kind": "Output",
+          "levels": [
+            {
+              "factor_ppm": 0,
+              "offset_uv": 500000,
+              "pin": null
+            },
+            {
+              "factor_ppm": 1000000,
+              "offset_uv": -600000,
+              "pin": "VCC"
+            }
+          ],
+          "name": "QH_OUT",
+          "net": 6,
+          "number": "9"
+        },
+        {
+          "accepts": [
+            {
+              "factor_ppm": 0,
+              "offset_uv": 0,
+              "pin": null
+            },
+            {
+              "factor_ppm": 1000000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            }
+          ],
+          "drives": null,
+          "kind": "Input",
+          "levels": [
+            {
+              "factor_ppm": 300000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            },
+            {
+              "factor_ppm": 700000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            }
+          ],
+          "name": "SRCLR_N",
+          "net": 0,
+          "number": "10"
+        },
+        {
+          "accepts": [
+            {
+              "factor_ppm": 0,
+              "offset_uv": 0,
+              "pin": null
+            },
+            {
+              "factor_ppm": 1000000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            }
+          ],
+          "drives": null,
+          "kind": "Input",
+          "levels": [
+            {
+              "factor_ppm": 300000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            },
+            {
+              "factor_ppm": 700000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            }
+          ],
+          "name": "SRCLK",
+          "net": 4,
+          "number": "11"
+        },
+        {
+          "accepts": [
+            {
+              "factor_ppm": 0,
+              "offset_uv": 0,
+              "pin": null
+            },
+            {
+              "factor_ppm": 1000000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            }
+          ],
+          "drives": null,
+          "kind": "Input",
+          "levels": [
+            {
+              "factor_ppm": 300000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            },
+            {
+              "factor_ppm": 700000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            }
+          ],
+          "name": "RCLK",
+          "net": 5,
+          "number": "12"
+        },
+        {
+          "accepts": [
+            {
+              "factor_ppm": 0,
+              "offset_uv": 0,
+              "pin": null
+            },
+            {
+              "factor_ppm": 1000000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            }
+          ],
+          "drives": null,
+          "kind": "Input",
+          "levels": [
+            {
+              "factor_ppm": 300000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            },
+            {
+              "factor_ppm": 700000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            }
+          ],
+          "name": "OE_N",
+          "net": 1,
+          "number": "13"
+        },
+        {
+          "accepts": [
+            {
+              "factor_ppm": 0,
+              "offset_uv": 0,
+              "pin": null
+            },
+            {
+              "factor_ppm": 1000000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            }
+          ],
+          "drives": null,
+          "kind": "Input",
+          "levels": [
+            {
+              "factor_ppm": 300000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            },
+            {
+              "factor_ppm": 700000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            }
+          ],
+          "name": "SER",
+          "net": 3,
+          "number": "14"
+        },
+        {
+          "accepts": [
+            {
+              "factor_ppm": 0,
+              "offset_uv": 2000000,
+              "pin": null
+            },
+            {
+              "factor_ppm": 0,
+              "offset_uv": 6000000,
+              "pin": null
+            }
+          ],
+          "drives": null,
+          "kind": "Power",
+          "levels": null,
+          "name": "VCC",
+          "net": 0,
+          "number": "16"
+        }
+      ],
+      "reference": "U2",
+      "rotation": 270,
+      "value": "74HC595"
+    },
+    {
+      "at_nm": [
+        22000000,
+        19000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        3900000,
+        9900000
+      ],
+      "kind": "ic",
+      "part": "Shift595",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": [
+            {
+              "factor_ppm": 0,
+              "offset_uv": 0,
+              "pin": null
+            },
+            {
+              "factor_ppm": 1000000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            }
+          ],
+          "kind": "Output",
+          "levels": null,
+          "name": "QA",
+          "net": 22,
+          "number": "15"
+        },
+        {
+          "accepts": null,
+          "drives": [
+            {
+              "factor_ppm": 0,
+              "offset_uv": 0,
+              "pin": null
+            },
+            {
+              "factor_ppm": 1000000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            }
+          ],
+          "kind": "Output",
+          "levels": null,
+          "name": "QB",
+          "net": 21,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": [
+            {
+              "factor_ppm": 0,
+              "offset_uv": 0,
+              "pin": null
+            },
+            {
+              "factor_ppm": 1000000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            }
+          ],
+          "kind": "Output",
+          "levels": null,
+          "name": "QC",
+          "net": 20,
+          "number": "2"
+        },
+        {
+          "accepts": null,
+          "drives": [
+            {
+              "factor_ppm": 0,
+              "offset_uv": 0,
+              "pin": null
+            },
+            {
+              "factor_ppm": 1000000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            }
+          ],
+          "kind": "Output",
+          "levels": null,
+          "name": "QD",
+          "net": 19,
+          "number": "3"
+        },
+        {
+          "accepts": null,
+          "drives": [
+            {
+              "factor_ppm": 0,
+              "offset_uv": 0,
+              "pin": null
+            },
+            {
+              "factor_ppm": 1000000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            }
+          ],
+          "kind": "Output",
+          "levels": null,
+          "name": "QE",
+          "net": 18,
+          "number": "4"
+        },
+        {
+          "accepts": null,
+          "drives": [
+            {
+              "factor_ppm": 0,
+              "offset_uv": 0,
+              "pin": null
+            },
+            {
+              "factor_ppm": 1000000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            }
+          ],
+          "kind": "Output",
+          "levels": null,
+          "name": "QF",
+          "net": 17,
+          "number": "5"
+        },
+        {
+          "accepts": null,
+          "drives": [
+            {
+              "factor_ppm": 0,
+              "offset_uv": 0,
+              "pin": null
+            },
+            {
+              "factor_ppm": 1000000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            }
+          ],
+          "kind": "Output",
+          "levels": null,
+          "name": "QG",
+          "net": 16,
+          "number": "6"
+        },
+        {
+          "accepts": null,
+          "drives": [
+            {
+              "factor_ppm": 0,
+              "offset_uv": 0,
+              "pin": null
+            },
+            {
+              "factor_ppm": 1000000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            }
+          ],
+          "kind": "Output",
+          "levels": null,
+          "name": "QH",
+          "net": 15,
+          "number": "7"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Power",
+          "levels": null,
+          "name": "GND",
+          "net": 1,
+          "number": "8"
+        },
+        {
+          "accepts": null,
+          "drives": [
+            {
+              "factor_ppm": 0,
+              "offset_uv": 0,
+              "pin": null
+            },
+            {
+              "factor_ppm": 1000000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            }
+          ],
+          "kind": "Output",
+          "levels": [
+            {
+              "factor_ppm": 0,
+              "offset_uv": 500000,
+              "pin": null
+            },
+            {
+              "factor_ppm": 1000000,
+              "offset_uv": -600000,
+              "pin": "VCC"
+            }
+          ],
+          "name": "QH_OUT",
+          "net": null,
+          "number": "9"
+        },
+        {
+          "accepts": [
+            {
+              "factor_ppm": 0,
+              "offset_uv": 0,
+              "pin": null
+            },
+            {
+              "factor_ppm": 1000000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            }
+          ],
+          "drives": null,
+          "kind": "Input",
+          "levels": [
+            {
+              "factor_ppm": 300000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            },
+            {
+              "factor_ppm": 700000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            }
+          ],
+          "name": "SRCLR_N",
+          "net": 0,
+          "number": "10"
+        },
+        {
+          "accepts": [
+            {
+              "factor_ppm": 0,
+              "offset_uv": 0,
+              "pin": null
+            },
+            {
+              "factor_ppm": 1000000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            }
+          ],
+          "drives": null,
+          "kind": "Input",
+          "levels": [
+            {
+              "factor_ppm": 300000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            },
+            {
+              "factor_ppm": 700000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            }
+          ],
+          "name": "SRCLK",
+          "net": 4,
+          "number": "11"
+        },
+        {
+          "accepts": [
+            {
+              "factor_ppm": 0,
+              "offset_uv": 0,
+              "pin": null
+            },
+            {
+              "factor_ppm": 1000000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            }
+          ],
+          "drives": null,
+          "kind": "Input",
+          "levels": [
+            {
+              "factor_ppm": 300000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            },
+            {
+              "factor_ppm": 700000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            }
+          ],
+          "name": "RCLK",
+          "net": 5,
+          "number": "12"
+        },
+        {
+          "accepts": [
+            {
+              "factor_ppm": 0,
+              "offset_uv": 0,
+              "pin": null
+            },
+            {
+              "factor_ppm": 1000000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            }
+          ],
+          "drives": null,
+          "kind": "Input",
+          "levels": [
+            {
+              "factor_ppm": 300000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            },
+            {
+              "factor_ppm": 700000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            }
+          ],
+          "name": "OE_N",
+          "net": 1,
+          "number": "13"
+        },
+        {
+          "accepts": [
+            {
+              "factor_ppm": 0,
+              "offset_uv": 0,
+              "pin": null
+            },
+            {
+              "factor_ppm": 1000000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            }
+          ],
+          "drives": null,
+          "kind": "Input",
+          "levels": [
+            {
+              "factor_ppm": 300000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            },
+            {
+              "factor_ppm": 700000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            }
+          ],
+          "name": "SER",
+          "net": 6,
+          "number": "14"
+        },
+        {
+          "accepts": [
+            {
+              "factor_ppm": 0,
+              "offset_uv": 2000000,
+              "pin": null
+            },
+            {
+              "factor_ppm": 0,
+              "offset_uv": 6000000,
+              "pin": null
+            }
+          ],
+          "drives": null,
+          "kind": "Power",
+          "levels": null,
+          "name": "VCC",
+          "net": 0,
+          "number": "16"
+        }
+      ],
+      "reference": "U3",
+      "rotation": 180,
+      "value": "74HC595"
+    },
+    {
+      "at_nm": [
+        5900000,
+        22600000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "capacitor",
+      "part": "C0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "1",
+          "net": 0,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "2",
+          "net": 1,
+          "number": "2"
+        }
+      ],
+      "reference": "C1",
+      "rotation": 0,
+      "value": "100n 16V X7R"
+    },
+    {
+      "at_nm": [
+        38500000,
+        45500000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "capacitor",
+      "part": "C0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "1",
+          "net": 0,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "2",
+          "net": 1,
+          "number": "2"
+        }
+      ],
+      "reference": "C2",
+      "rotation": 90,
+      "value": "100n 16V X7R"
+    },
+    {
+      "at_nm": [
+        18000000,
+        26200000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "capacitor",
+      "part": "C0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "1",
+          "net": 0,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "2",
+          "net": 1,
+          "number": "2"
+        }
+      ],
+      "reference": "C3",
+      "rotation": 0,
+      "value": "100n 16V X7R"
+    },
+    {
+      "at_nm": [
+        3000000,
+        40000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": null,
+      "kind": "connector",
+      "part": "Pads3",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "1",
+          "net": 0,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "2",
+          "net": 2,
+          "number": "2"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "3",
+          "net": 1,
+          "number": "3"
+        }
+      ],
+      "reference": "J1",
+      "rotation": 0,
+      "value": "5V UPDI GND"
+    },
+    {
+      "at_nm": [
+        32787500,
+        38000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        825000
+      ],
+      "kind": "resistor",
+      "part": "R0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "1",
+          "net": 7,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "2",
+          "net": 23,
+          "number": "2"
+        }
+      ],
+      "reference": "R0",
+      "rotation": 90,
+      "value": "1k5"
+    },
+    {
+      "at_nm": [
+        32000000,
+        5000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 15,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 23,
+          "number": "2"
+        }
+      ],
+      "reference": "D0",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        36000000,
+        5000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 15,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 24,
+          "number": "2"
+        }
+      ],
+      "reference": "D1",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        40000000,
+        5000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 15,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 25,
+          "number": "2"
+        }
+      ],
+      "reference": "D2",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        44000000,
+        5000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 15,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 26,
+          "number": "2"
+        }
+      ],
+      "reference": "D3",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        48000000,
+        5000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 15,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 27,
+          "number": "2"
+        }
+      ],
+      "reference": "D4",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        52000000,
+        5000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 15,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 28,
+          "number": "2"
+        }
+      ],
+      "reference": "D5",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        56000000,
+        5000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 15,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 29,
+          "number": "2"
+        }
+      ],
+      "reference": "D6",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        60000000,
+        5000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 15,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 30,
+          "number": "2"
+        }
+      ],
+      "reference": "D7",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        36787500,
+        38000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        825000
+      ],
+      "kind": "resistor",
+      "part": "R0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "1",
+          "net": 8,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "2",
+          "net": 24,
+          "number": "2"
+        }
+      ],
+      "reference": "R1",
+      "rotation": 90,
+      "value": "1k5"
+    },
+    {
+      "at_nm": [
+        32000000,
+        9000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 16,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 23,
+          "number": "2"
+        }
+      ],
+      "reference": "D8",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        36000000,
+        9000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 16,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 24,
+          "number": "2"
+        }
+      ],
+      "reference": "D9",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        40000000,
+        9000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 16,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 25,
+          "number": "2"
+        }
+      ],
+      "reference": "D10",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        44000000,
+        9000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 16,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 26,
+          "number": "2"
+        }
+      ],
+      "reference": "D11",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        48000000,
+        9000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 16,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 27,
+          "number": "2"
+        }
+      ],
+      "reference": "D12",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        52000000,
+        9000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 16,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 28,
+          "number": "2"
+        }
+      ],
+      "reference": "D13",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        56000000,
+        9000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 16,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 29,
+          "number": "2"
+        }
+      ],
+      "reference": "D14",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        60000000,
+        9000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 16,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 30,
+          "number": "2"
+        }
+      ],
+      "reference": "D15",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        40787500,
+        38000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        825000
+      ],
+      "kind": "resistor",
+      "part": "R0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "1",
+          "net": 9,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "2",
+          "net": 25,
+          "number": "2"
+        }
+      ],
+      "reference": "R2",
+      "rotation": 90,
+      "value": "1k5"
+    },
+    {
+      "at_nm": [
+        32000000,
+        13000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 17,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 23,
+          "number": "2"
+        }
+      ],
+      "reference": "D16",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        36000000,
+        13000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 17,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 24,
+          "number": "2"
+        }
+      ],
+      "reference": "D17",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        40000000,
+        13000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 17,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 25,
+          "number": "2"
+        }
+      ],
+      "reference": "D18",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        44000000,
+        13000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 17,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 26,
+          "number": "2"
+        }
+      ],
+      "reference": "D19",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        48000000,
+        13000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 17,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 27,
+          "number": "2"
+        }
+      ],
+      "reference": "D20",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        52000000,
+        13000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 17,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 28,
+          "number": "2"
+        }
+      ],
+      "reference": "D21",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        56000000,
+        13000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 17,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 29,
+          "number": "2"
+        }
+      ],
+      "reference": "D22",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        60000000,
+        13000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 17,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 30,
+          "number": "2"
+        }
+      ],
+      "reference": "D23",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        44787500,
+        38000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        825000
+      ],
+      "kind": "resistor",
+      "part": "R0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "1",
+          "net": 10,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "2",
+          "net": 26,
+          "number": "2"
+        }
+      ],
+      "reference": "R3",
+      "rotation": 90,
+      "value": "1k5"
+    },
+    {
+      "at_nm": [
+        32000000,
+        17000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 18,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 23,
+          "number": "2"
+        }
+      ],
+      "reference": "D24",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        36000000,
+        17000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 18,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 24,
+          "number": "2"
+        }
+      ],
+      "reference": "D25",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        40000000,
+        17000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 18,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 25,
+          "number": "2"
+        }
+      ],
+      "reference": "D26",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        44000000,
+        17000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 18,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 26,
+          "number": "2"
+        }
+      ],
+      "reference": "D27",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        48000000,
+        17000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 18,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 27,
+          "number": "2"
+        }
+      ],
+      "reference": "D28",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        52000000,
+        17000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 18,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 28,
+          "number": "2"
+        }
+      ],
+      "reference": "D29",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        56000000,
+        17000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 18,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 29,
+          "number": "2"
+        }
+      ],
+      "reference": "D30",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        60000000,
+        17000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 18,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 30,
+          "number": "2"
+        }
+      ],
+      "reference": "D31",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        48787500,
+        38000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        825000
+      ],
+      "kind": "resistor",
+      "part": "R0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "1",
+          "net": 11,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "2",
+          "net": 27,
+          "number": "2"
+        }
+      ],
+      "reference": "R4",
+      "rotation": 90,
+      "value": "1k5"
+    },
+    {
+      "at_nm": [
+        32000000,
+        21000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 19,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 23,
+          "number": "2"
+        }
+      ],
+      "reference": "D32",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        36000000,
+        21000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 19,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 24,
+          "number": "2"
+        }
+      ],
+      "reference": "D33",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        40000000,
+        21000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 19,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 25,
+          "number": "2"
+        }
+      ],
+      "reference": "D34",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        44000000,
+        21000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 19,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 26,
+          "number": "2"
+        }
+      ],
+      "reference": "D35",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        48000000,
+        21000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 19,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 27,
+          "number": "2"
+        }
+      ],
+      "reference": "D36",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        52000000,
+        21000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 19,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 28,
+          "number": "2"
+        }
+      ],
+      "reference": "D37",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        56000000,
+        21000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 19,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 29,
+          "number": "2"
+        }
+      ],
+      "reference": "D38",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        60000000,
+        21000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 19,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 30,
+          "number": "2"
+        }
+      ],
+      "reference": "D39",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        52787500,
+        38000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        825000
+      ],
+      "kind": "resistor",
+      "part": "R0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "1",
+          "net": 12,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "2",
+          "net": 28,
+          "number": "2"
+        }
+      ],
+      "reference": "R5",
+      "rotation": 90,
+      "value": "1k5"
+    },
+    {
+      "at_nm": [
+        32000000,
+        25000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 20,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 23,
+          "number": "2"
+        }
+      ],
+      "reference": "D40",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        36000000,
+        25000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 20,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 24,
+          "number": "2"
+        }
+      ],
+      "reference": "D41",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        40000000,
+        25000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 20,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 25,
+          "number": "2"
+        }
+      ],
+      "reference": "D42",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        44000000,
+        25000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 20,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 26,
+          "number": "2"
+        }
+      ],
+      "reference": "D43",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        48000000,
+        25000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 20,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 27,
+          "number": "2"
+        }
+      ],
+      "reference": "D44",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        52000000,
+        25000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 20,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 28,
+          "number": "2"
+        }
+      ],
+      "reference": "D45",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        56000000,
+        25000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 20,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 29,
+          "number": "2"
+        }
+      ],
+      "reference": "D46",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        60000000,
+        25000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 20,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 30,
+          "number": "2"
+        }
+      ],
+      "reference": "D47",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        56787500,
+        38000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        825000
+      ],
+      "kind": "resistor",
+      "part": "R0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "1",
+          "net": 13,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "2",
+          "net": 29,
+          "number": "2"
+        }
+      ],
+      "reference": "R6",
+      "rotation": 90,
+      "value": "1k5"
+    },
+    {
+      "at_nm": [
+        32000000,
+        29000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 21,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 23,
+          "number": "2"
+        }
+      ],
+      "reference": "D48",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        36000000,
+        29000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 21,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 24,
+          "number": "2"
+        }
+      ],
+      "reference": "D49",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        40000000,
+        29000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 21,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 25,
+          "number": "2"
+        }
+      ],
+      "reference": "D50",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        44000000,
+        29000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 21,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 26,
+          "number": "2"
+        }
+      ],
+      "reference": "D51",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        48000000,
+        29000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 21,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 27,
+          "number": "2"
+        }
+      ],
+      "reference": "D52",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        52000000,
+        29000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 21,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 28,
+          "number": "2"
+        }
+      ],
+      "reference": "D53",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        56000000,
+        29000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 21,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 29,
+          "number": "2"
+        }
+      ],
+      "reference": "D54",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        60000000,
+        29000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 21,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 30,
+          "number": "2"
+        }
+      ],
+      "reference": "D55",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        60787500,
+        38000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        825000
+      ],
+      "kind": "resistor",
+      "part": "R0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "1",
+          "net": 14,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "2",
+          "net": 30,
+          "number": "2"
+        }
+      ],
+      "reference": "R7",
+      "rotation": 90,
+      "value": "1k5"
+    },
+    {
+      "at_nm": [
+        32000000,
+        33000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 22,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 23,
+          "number": "2"
+        }
+      ],
+      "reference": "D56",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        36000000,
+        33000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 22,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 24,
+          "number": "2"
+        }
+      ],
+      "reference": "D57",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        40000000,
+        33000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 22,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 25,
+          "number": "2"
+        }
+      ],
+      "reference": "D58",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        44000000,
+        33000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 22,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 26,
+          "number": "2"
+        }
+      ],
+      "reference": "D59",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        48000000,
+        33000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 22,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 27,
+          "number": "2"
+        }
+      ],
+      "reference": "D60",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        52000000,
+        33000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 22,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 28,
+          "number": "2"
+        }
+      ],
+      "reference": "D61",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        56000000,
+        33000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 22,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 29,
+          "number": "2"
+        }
+      ],
+      "reference": "D62",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        60000000,
+        33000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 22,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 30,
+          "number": "2"
+        }
+      ],
+      "reference": "D63",
+      "rotation": 0,
+      "value": "red"
+    },
+    {
+      "at_nm": [
+        3000000,
+        8000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        8940000,
+        6905000
+      ],
+      "kind": "connector",
+      "part": "UsbC",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Bidirectional",
+          "levels": null,
+          "name": "CC1",
+          "net": 31,
+          "number": "A5"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "VBUS",
+          "net": 0,
+          "number": "A9"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "GND",
+          "net": 1,
+          "number": "A12"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Bidirectional",
+          "levels": null,
+          "name": "CC2",
+          "net": 32,
+          "number": "B5"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "VBUS",
+          "net": 0,
+          "number": "B9"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "GND",
+          "net": 1,
+          "number": "B12"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "SHIELD",
+          "net": 1,
+          "number": "SH"
+        }
+      ],
+      "reference": "P.J1",
+      "rotation": 270,
+      "value": "USB4135-GF-A"
+    },
+    {
+      "at_nm": [
+        8600000,
+        7200000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        825000
+      ],
+      "kind": "resistor",
+      "part": "R0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "1",
+          "net": 31,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "2",
+          "net": 1,
+          "number": "2"
+        }
+      ],
+      "reference": "P.R1",
+      "rotation": 0,
+      "value": "5k1"
+    },
+    {
+      "at_nm": [
+        8600000,
+        8800000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        825000
+      ],
+      "kind": "resistor",
+      "part": "R0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "1",
+          "net": 32,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "2",
+          "net": 1,
+          "number": "2"
+        }
+      ],
+      "reference": "P.R2",
+      "rotation": 0,
+      "value": "5k1"
+    },
+    {
+      "at_nm": [
+        12300000,
+        8000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        2000000,
+        1250000
+      ],
+      "kind": "capacitor",
+      "part": "C0805",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "1",
+          "net": 0,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "2",
+          "net": 1,
+          "number": "2"
+        }
+      ],
+      "reference": "P.C1",
+      "rotation": 270,
+      "value": "4u7 16V X5R"
+    }
+  ],
+  "schema": "pcbl.net.v1"
+}

@@ -86,6 +86,53 @@ fn runs() {
     assert!(html.contains("<svg") && html.contains("names:[\"VBUS\""));
     assert!(!html.contains("/*DATA*/"))
 }
+fn example(name: &str, change: impl Fn(String) -> String) -> (i32, String) {
+    let net = change(fs::read_to_string(format!("{F}{name}/board.net.json")).unwrap());
+    let script = format!("examples/{name}/{name}.sim");
+    let (code, text, _) = sim(&net, &format!("{F}{name}/{name}.hex"), &script, true);
+    (code, text)
+}
+/// What the example shows, without the times.
+fn pictures(text: &str) -> String {
+    let line = |l: &&str| l.contains(['#', '█', '▀', '▄']) || l.starts_with(". ");
+    text.lines()
+        .filter(line)
+        .map(|l| format!("{}\n", l.trim_end()))
+        .collect()
+}
+fn shows(name: &str) {
+    let (code, text) = example(name, |n| n);
+    assert_eq!(code, 0, "{text}");
+    let want = fs::read_to_string(format!("{F}{name}/shown.txt")).unwrap();
+    assert!(pictures(&text) == want, "{text}")
+}
+#[test]
+fn matrix() {
+    shows("matrix")
+}
+#[test]
+fn weather() {
+    shows("weather")
+}
+#[test]
+fn simon() {
+    let (code, text) = example("simon", |n| n);
+    assert_eq!(code, 0, "{text}");
+    assert!(text.contains("game over in round 6"))
+}
+#[test]
+fn broken_examples() {
+    for (name, part, a, b, says) in [
+        ("weather", "DS1", "3", "4", "expect DS1 on"),
+        ("simon", "U1", "3", "4", "round 2"),
+        ("matrix", "U2", "11", "12", "expect leds"),
+        ("matrix", "U3", "3", "4", "expect leds"),
+    ] {
+        let (code, text) = example(name, |n| rewire(&n, part, a, b, true));
+        assert_eq!(code, 1, "{text}");
+        assert!(text.contains("FAILED") && text.contains(says), "{text}")
+    }
+}
 #[test]
 fn computes_like_another_processor() {
     let script = std::env::temp_dir().join(format!("arith-{}.sim", std::process::id()));
