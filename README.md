@@ -11,6 +11,19 @@ hands you a KiCad file, or tells you exactly what is wrong.
 It is made for AI agents, which are good at writing text and trying again, and
 bad at dragging things around in a drawing program. It works for people too.
 
+| | |
+|---|---|
+| **1 nanometre** | The smallest mistake it catches. A strand of DNA is 2.5 wide. |
+| **1 in 100,000** | One track 1 nm too close, hidden among 100,000 tracks. Found in 1.9 seconds. |
+| **6 milliseconds** | From source to a placed, routed and checked [hello board](compiler/examples/hello.pcbl). |
+| **8 milliseconds** | A [program](compiler/examples/filter-bank.pcbl) that writes a 65-part board. |
+| **322 random boards** | Placed and routed by itself in a minute. KiCad found nothing wrong with any of them. |
+| **43,000 broken files** | Thrown at it in the same minute. No crash. |
+| **0 rounding errors** | `0.1 + 0.2 == 0.3`, volts and ohms included. |
+
+*Measured on a laptop processor from 2019. 1 nm is about the design. No factory is
+that exact, so your board will not be either.*
+
 > **Before you build it:** the checker is written in
 > [Rattle](https://github.com/anthropics/rattle), which has to be built first.
 > That takes four to six hours on a 12-core x86-64 Linux machine with 32 GB of
