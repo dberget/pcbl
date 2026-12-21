@@ -25,6 +25,7 @@ and the signals.
 | [logger](examples/logger) | Measures once a second, prints and sleeps |
 | [matrix](examples/matrix) | 64 LEDs in a loop, two shift registers on SPI, scrolling text |
 | [simon](examples/simon) | The game: four buttons, four colours and a buzzer. The page plays its tones |
+| [piano](examples/piano) | Eight keys and a buzzer. The compiler chose the pins |
 | [weather](examples/weather) | Sensor and 128 x 64 screen on one I2C bus, with a graph and two buttons |
 
 Each has the board, the firmware in C, and a script that uses it.
@@ -40,7 +41,37 @@ rustup target add wasm32-unknown-unknown
 make wasm          # in the top folder
 ```
 
-[docs/play](../docs/play) has the pages of three examples. Download one and open it.
+[docs/play](../docs/play) has the pages of four examples. Download one and open it.
+
+## Test and program a real board
+
+`pcbl build` writes a test program for each ATtiny1614, such as `board.U1.test.c`, from
+the wiring of the board. It looks for pins that are stuck or joined by solder, then lets
+each light shine and each buzzer sound, and asks for each button. If the board has a net
+`TX` at PB2, it reports there at 115200 baud:
+
+```text
+test of Simon
+FAULT KEY1 is joined to KEY3
+light D1
+press SW1
+NOT OK
+```
+
+In the end all lights shine if all is well, and blink if not. It cannot know whether a
+light really shone, and it tests what is connected to the chip directly, not parts
+behind a shift register. In the simulator it names every solder bridge between two
+tested pins of the examples.
+
+```sh
+make selftest
+make flash FIRMWARE=build/selftest.elf PORT=/dev/ttyUSB0
+make flash PORT=/dev/ttyUSB0          # the firmware of the example
+```
+
+`flash` needs [avrdude](https://github.com/avrdudes/avrdude) 7 or later, and a serial
+adapter whose RX and TX go to the pin UPDI, TX through 1 kOhm. It has not been tried
+with a real board yet.
 
 ## Order
 

@@ -557,6 +557,6 @@ pub fn plan(b: &Board, start: usize) -> Option<serde_json::Value> {
         routes.push(json!({"net":n.name,"input":site.file,"line":site.line,"features":ids,"width_nm":spec.width.unwrap_or(min+min%2),"length_nm":length,"vias_nm":vias,"max_vias":spec.max_vias.unwrap_or(4),"layers":layers,"prefer":spec.prefer.as_deref().unwrap_or("F.Cu"),"avoid":spec.avoid}));
     }
     Some(
-        json!({"schema":"pcbl.plan.v1","placements":placements,"routes":routes,"keepouts_nm":s.keepouts}),
+        json!({"schema":"pcbl.plan.v1","placements":placements,"routes":routes,"keepouts_nm":s.keepouts,"pins":b.d.chosen.iter().map(|(k,q)|(k.clone(),q.alias.clone())).collect::<std::collections::BTreeMap<_,_>>()}),
     )
 }

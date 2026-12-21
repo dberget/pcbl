@@ -79,12 +79,17 @@ The first four were designed by AI agents. Red is the front copper, blue is the 
   limits and keepouts. Fixed coordinates and hand-drawn tracks also work.
 - **Separate contract and layout:** the circuit and its rules can be in one file
   and the layout in another. The layout cannot change the circuit or the rules.
+- **Pin choice:** a net can ask for any pin of a group, and the compiler takes the one
+  that is easiest to route.
+- **KiCad parts:** `pcbl part` writes a part from a KiCad symbol and footprint.
 - **Electrical checks:** voltage ranges, logic levels and ratings.
 - **Custom rules:** for example, a capacitor within 3 mm of every supply pin.
 - **Modules:** reusable circuits with their own wiring, rules and layout.
 - **Firmware:** a C header with the pins of each AVR chip, and a
   [simulator](sim/README.md) that runs the compiled firmware on the board. It knows
   one chip so far, the ATtiny1614.
+- **Board test:** a program for the chip that finds solder bridges and tries each light,
+  button and buzzer, written from the wiring.
 
 ![Three boards running their firmware in the simulator](docs/simulation.jpg)
 
@@ -103,7 +108,7 @@ proofs. These properties of an accepted board are [proved](compiler/PROOFS.md):
 
 The proofs start from a list of shapes in whole nanometres. Converting the source
 to that list, the voltage checks and most custom rules are tested, not proved. The
-[test suite](conformance/README.md) has 232 boards, including each limit at its
+[test suite](conformance/README.md) has 242 boards, including each limit at its
 exact value and 1 nm past it, plus random tests. KiCad is used as a second check.
 
 ## Build
@@ -129,7 +134,7 @@ export manufacturing files.
 
 PCBL is an experiment. No PCBL board has been manufactured yet, so review a board
 before ordering it. Current, heat and signal speed are not checked. Board text,
-mounting holes and slotted pads are not supported. Part pads have to be entered by hand.
+mounting holes and slotted pads are not supported. Parts from KiCad's libraries need their voltages added by hand.
 
 ## Documentation
 

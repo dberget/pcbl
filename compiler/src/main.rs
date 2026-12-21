@@ -7,12 +7,15 @@ mod export;
 mod firmware;
 mod geometry;
 mod gerber;
+mod import;
 mod intent;
 mod lang;
 mod order;
 mod place;
+mod pool;
 mod proof;
 mod route;
+mod selftest;
 use anyhow::{ensure, Context, Result};
 use std::{
     fs,
@@ -24,8 +27,10 @@ const USAGE: &str = "PCBL — native board compiler
   pcbl expand SOURCE.pcbl [--layout LAYOUT.pcbl]
   pcbl build SOURCE.pcbl [--layout LAYOUT.pcbl] --out NEW_DIR
   pcbl replay SOURCE.pcbl [--layout LAYOUT.pcbl] --out EXISTING_DIR
+  pcbl part [SYMBOL] [--footprint LIBRARY:NAME] [--as NAME] [--symbols DIR] [--footprints DIR]
 
 Build verifies normalized copper before publishing the board, preview and proof files.
+Part prints a part from KiCad's libraries. A footprint alone gives pins without names.
 Replay recompiles the sources, compares all artifacts and reruns the Rattle checker.";
 
 /// KiCad rewrites this file when it opens the board, so replay does not compare it.
@@ -34,7 +39,10 @@ const PROJECT: &str = "board.kicad_pro";
 fn compile(src: &str, layout: Option<&str>) -> Result<(String, proof::Files, proof::Notes)> {
     let mut d = lang::parse(src, layout)?;
     ensure!(d.size.0 > 0, "a circuit needs --layout");
+    let pools = pool::find(&d)?;
+    pools.start(&mut d)?;
     place::solve(&mut d)?;
+    pools.solve(&mut d)?;
     let mut b = board::elaborate(&d)?;
     if !d.top.routes.is_empty() {
         geometry::physical(&b)?;
@@ -82,6 +90,7 @@ fn compile(src: &str, layout: Option<&str>) -> Result<(String, proof::Files, pro
     files.insert(PROJECT.into(), export::kicad_project(&b));
     files.insert("board.net.json".into(), firmware::netlist(&b));
     files.extend(firmware::headers(&b));
+    files.extend(selftest::programs(&b));
     Ok((
         format!(
             "{} · {} components · {} nets · {} features",
@@ -89,7 +98,7 @@ fn compile(src: &str, layout: Option<&str>) -> Result<(String, proof::Files, pro
             b.instances.len(),
             d.top.nets.len(),
             b.features.len()
-        ),
+        ) + &pool::told(&d),
         files,
         notes,
     ))
@@ -131,6 +140,29 @@ fn main() -> Result<()> {
     let mode = args.next().unwrap_or_default();
     if matches!(mode.as_str(), "" | "--help" | "-h") {
         println!("{USAGE}");
+        return Ok(());
+    }
+    if mode == "part" {
+        let mut a = import::Asked {
+            name: None,
+            alias: None,
+            footprint: None,
+            symbols: None,
+            footprints: None,
+        };
+        while let Some(k) = args.next() {
+            let mut value = || args.next().with_context(|| format!("{k} needs a value"));
+            match k.as_str() {
+                "--as" => a.alias = Some(value()?),
+                "--footprint" => a.footprint = Some(value()?),
+                "--symbols" => a.symbols = Some(value()?.into()),
+                "--footprints" => a.footprints = Some(value()?.into()),
+                _ if !k.starts_with('-') && a.name.is_none() => a.name = Some(k),
+                _ => anyhow::bail!("{USAGE}"),
+            }
+        }
+        ensure!(a.name.is_some() || a.footprint.is_some(), "{USAGE}");
+        print!("{}", import::part(&a)?);
         return Ok(());
     }
     ensure!(

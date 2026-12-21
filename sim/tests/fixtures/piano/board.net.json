@@ -1,0 +1,1067 @@
+{
+  "board": "Piano",
+  "nets": [
+    {
+      "name": "V5",
+      "volts_uv": [
+        4400000,
+        5500000
+      ]
+    },
+    {
+      "name": "GND",
+      "volts_uv": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "UPDI",
+      "volts_uv": [
+        0,
+        4400000
+      ]
+    },
+    {
+      "name": "TONE",
+      "volts_uv": null
+    },
+    {
+      "name": "LAMP",
+      "volts_uv": null
+    },
+    {
+      "name": "LIGHT",
+      "volts_uv": null
+    },
+    {
+      "name": "KEY1",
+      "volts_uv": null
+    },
+    {
+      "name": "KEY2",
+      "volts_uv": null
+    },
+    {
+      "name": "KEY3",
+      "volts_uv": null
+    },
+    {
+      "name": "KEY4",
+      "volts_uv": null
+    },
+    {
+      "name": "KEY5",
+      "volts_uv": null
+    },
+    {
+      "name": "KEY6",
+      "volts_uv": null
+    },
+    {
+      "name": "KEY7",
+      "volts_uv": null
+    },
+    {
+      "name": "KEY8",
+      "volts_uv": null
+    },
+    {
+      "name": "P.CC1",
+      "volts_uv": null
+    },
+    {
+      "name": "P.CC2",
+      "volts_uv": null
+    },
+    {
+      "name": "unused U1.PB3",
+      "volts_uv": null
+    }
+  ],
+  "parts": [
+    {
+      "at_nm": [
+        49000000,
+        13000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        3900000,
+        8650000
+      ],
+      "kind": "ic",
+      "part": "Mcu",
+      "pins": [
+        {
+          "accepts": [
+            {
+              "factor_ppm": 0,
+              "offset_uv": 1800000,
+              "pin": null
+            },
+            {
+              "factor_ppm": 0,
+              "offset_uv": 5500000,
+              "pin": null
+            }
+          ],
+          "drives": null,
+          "kind": "Power",
+          "levels": null,
+          "name": "VCC",
+          "net": 0,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Bidirectional",
+          "levels": null,
+          "name": "PA4",
+          "net": 8,
+          "number": "2"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Bidirectional",
+          "levels": null,
+          "name": "PA5",
+          "net": 9,
+          "number": "3"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Bidirectional",
+          "levels": null,
+          "name": "PA6",
+          "net": 10,
+          "number": "4"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Bidirectional",
+          "levels": null,
+          "name": "PA7",
+          "net": 11,
+          "number": "5"
+        },
+        {
+          "accepts": [
+            {
+              "factor_ppm": 0,
+              "offset_uv": -300000,
+              "pin": null
+            },
+            {
+              "factor_ppm": 1000000,
+              "offset_uv": 300000,
+              "pin": "VCC"
+            }
+          ],
+          "drives": null,
+          "kind": "Bidirectional",
+          "levels": [
+            {
+              "factor_ppm": 300000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            },
+            {
+              "factor_ppm": 700000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            }
+          ],
+          "name": "PB3",
+          "net": null,
+          "number": "6"
+        },
+        {
+          "accepts": null,
+          "drives": [
+            {
+              "factor_ppm": 0,
+              "offset_uv": 0,
+              "pin": null
+            },
+            {
+              "factor_ppm": 1000000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            }
+          ],
+          "kind": "Bidirectional",
+          "levels": [
+            {
+              "factor_ppm": 0,
+              "offset_uv": 600000,
+              "pin": null
+            },
+            {
+              "factor_ppm": 1000000,
+              "offset_uv": -600000,
+              "pin": "VCC"
+            }
+          ],
+          "name": "PB2",
+          "net": 12,
+          "number": "7"
+        },
+        {
+          "accepts": null,
+          "drives": [
+            {
+              "factor_ppm": 0,
+              "offset_uv": 0,
+              "pin": null
+            },
+            {
+              "factor_ppm": 1000000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            }
+          ],
+          "kind": "Bidirectional",
+          "levels": [
+            {
+              "factor_ppm": 0,
+              "offset_uv": 600000,
+              "pin": null
+            },
+            {
+              "factor_ppm": 1000000,
+              "offset_uv": -600000,
+              "pin": "VCC"
+            }
+          ],
+          "name": "PB1",
+          "net": 4,
+          "number": "8"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Bidirectional",
+          "levels": null,
+          "name": "PB0",
+          "net": 13,
+          "number": "9"
+        },
+        {
+          "accepts": [
+            {
+              "factor_ppm": 0,
+              "offset_uv": -300000,
+              "pin": null
+            },
+            {
+              "factor_ppm": 1000000,
+              "offset_uv": 300000,
+              "pin": "VCC"
+            }
+          ],
+          "drives": null,
+          "kind": "Bidirectional",
+          "levels": [
+            {
+              "factor_ppm": 300000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            },
+            {
+              "factor_ppm": 700000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            }
+          ],
+          "name": "RESET_N_PA0",
+          "net": 2,
+          "number": "10"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Bidirectional",
+          "levels": null,
+          "name": "PA1",
+          "net": 7,
+          "number": "11"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Bidirectional",
+          "levels": null,
+          "name": "PA2",
+          "net": 6,
+          "number": "12"
+        },
+        {
+          "accepts": null,
+          "drives": [
+            {
+              "factor_ppm": 0,
+              "offset_uv": 0,
+              "pin": null
+            },
+            {
+              "factor_ppm": 1000000,
+              "offset_uv": 0,
+              "pin": "VCC"
+            }
+          ],
+          "kind": "Bidirectional",
+          "levels": [
+            {
+              "factor_ppm": 0,
+              "offset_uv": 600000,
+              "pin": null
+            },
+            {
+              "factor_ppm": 1000000,
+              "offset_uv": -600000,
+              "pin": "VCC"
+            }
+          ],
+          "name": "PA3",
+          "net": 3,
+          "number": "13"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Power",
+          "levels": null,
+          "name": "GND",
+          "net": 1,
+          "number": "14"
+        }
+      ],
+      "reference": "U1",
+      "rotation": 90,
+      "value": "ATtiny1614-SS"
+    },
+    {
+      "at_nm": [
+        41600000,
+        17000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "capacitor",
+      "part": "C0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "1",
+          "net": 0,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "2",
+          "net": 1,
+          "number": "2"
+        }
+      ],
+      "reference": "C1",
+      "rotation": 90,
+      "value": "100n 16V X7R"
+    },
+    {
+      "at_nm": [
+        88000000,
+        5000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": null,
+      "kind": "connector",
+      "part": "Pads3",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "1",
+          "net": 0,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "2",
+          "net": 2,
+          "number": "2"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "3",
+          "net": 1,
+          "number": "3"
+        }
+      ],
+      "reference": "J1",
+      "rotation": 90,
+      "value": "5V UPDI GND"
+    },
+    {
+      "at_nm": [
+        26000000,
+        9000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        12200000,
+        12200000
+      ],
+      "kind": "other",
+      "part": "Buzzer",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "1",
+          "net": 3,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "2",
+          "net": 1,
+          "number": "2"
+        }
+      ],
+      "reference": "BZ1",
+      "rotation": 0,
+      "value": "buzzer PS1240P02BT"
+    },
+    {
+      "at_nm": [
+        66000000,
+        6000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        800000
+      ],
+      "kind": "led",
+      "part": "Led0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "K",
+          "net": 1,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "A",
+          "net": 5,
+          "number": "2"
+        }
+      ],
+      "reference": "D1",
+      "rotation": 180,
+      "value": "green"
+    },
+    {
+      "at_nm": [
+        62000000,
+        6000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        825000
+      ],
+      "kind": "resistor",
+      "part": "R0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "1",
+          "net": 4,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "2",
+          "net": 5,
+          "number": "2"
+        }
+      ],
+      "reference": "R1",
+      "rotation": 0,
+      "value": "1k"
+    },
+    {
+      "at_nm": [
+        9000000,
+        34000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        6000000,
+        6000000
+      ],
+      "kind": "other",
+      "part": "Button",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "1",
+          "net": 6,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "2",
+          "net": 1,
+          "number": "2"
+        }
+      ],
+      "reference": "SW1",
+      "rotation": 0,
+      "value": "button"
+    },
+    {
+      "at_nm": [
+        20400000,
+        34000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        6000000,
+        6000000
+      ],
+      "kind": "other",
+      "part": "Button",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "1",
+          "net": 7,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "2",
+          "net": 1,
+          "number": "2"
+        }
+      ],
+      "reference": "SW2",
+      "rotation": 0,
+      "value": "button"
+    },
+    {
+      "at_nm": [
+        31800000,
+        34000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        6000000,
+        6000000
+      ],
+      "kind": "other",
+      "part": "Button",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "1",
+          "net": 8,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "2",
+          "net": 1,
+          "number": "2"
+        }
+      ],
+      "reference": "SW3",
+      "rotation": 0,
+      "value": "button"
+    },
+    {
+      "at_nm": [
+        43200000,
+        34000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        6000000,
+        6000000
+      ],
+      "kind": "other",
+      "part": "Button",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "1",
+          "net": 9,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "2",
+          "net": 1,
+          "number": "2"
+        }
+      ],
+      "reference": "SW4",
+      "rotation": 0,
+      "value": "button"
+    },
+    {
+      "at_nm": [
+        54600000,
+        34000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        6000000,
+        6000000
+      ],
+      "kind": "other",
+      "part": "Button",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "1",
+          "net": 10,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "2",
+          "net": 1,
+          "number": "2"
+        }
+      ],
+      "reference": "SW5",
+      "rotation": 0,
+      "value": "button"
+    },
+    {
+      "at_nm": [
+        66000000,
+        34000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        6000000,
+        6000000
+      ],
+      "kind": "other",
+      "part": "Button",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "1",
+          "net": 11,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "2",
+          "net": 1,
+          "number": "2"
+        }
+      ],
+      "reference": "SW6",
+      "rotation": 0,
+      "value": "button"
+    },
+    {
+      "at_nm": [
+        77400000,
+        34000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        6000000,
+        6000000
+      ],
+      "kind": "other",
+      "part": "Button",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "1",
+          "net": 12,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "2",
+          "net": 1,
+          "number": "2"
+        }
+      ],
+      "reference": "SW7",
+      "rotation": 0,
+      "value": "button"
+    },
+    {
+      "at_nm": [
+        88800000,
+        34000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        6000000,
+        6000000
+      ],
+      "kind": "other",
+      "part": "Button",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "1",
+          "net": 13,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "2",
+          "net": 1,
+          "number": "2"
+        }
+      ],
+      "reference": "SW8",
+      "rotation": 0,
+      "value": "button"
+    },
+    {
+      "at_nm": [
+        3000000,
+        8000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        8940000,
+        6905000
+      ],
+      "kind": "connector",
+      "part": "UsbC",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Bidirectional",
+          "levels": null,
+          "name": "CC1",
+          "net": 14,
+          "number": "A5"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "VBUS",
+          "net": 0,
+          "number": "A9"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "GND",
+          "net": 1,
+          "number": "A12"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Bidirectional",
+          "levels": null,
+          "name": "CC2",
+          "net": 15,
+          "number": "B5"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "VBUS",
+          "net": 0,
+          "number": "B9"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "GND",
+          "net": 1,
+          "number": "B12"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "SHIELD",
+          "net": 1,
+          "number": "SH"
+        }
+      ],
+      "reference": "P.J1",
+      "rotation": 270,
+      "value": "USB4135-GF-A"
+    },
+    {
+      "at_nm": [
+        8600000,
+        7200000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        825000
+      ],
+      "kind": "resistor",
+      "part": "R0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "1",
+          "net": 14,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "2",
+          "net": 1,
+          "number": "2"
+        }
+      ],
+      "reference": "P.R1",
+      "rotation": 0,
+      "value": "5k1"
+    },
+    {
+      "at_nm": [
+        8600000,
+        8800000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        1600000,
+        825000
+      ],
+      "kind": "resistor",
+      "part": "R0603",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "1",
+          "net": 15,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "2",
+          "net": 1,
+          "number": "2"
+        }
+      ],
+      "reference": "P.R2",
+      "rotation": 0,
+      "value": "5k1"
+    },
+    {
+      "at_nm": [
+        12300000,
+        8000000
+      ],
+      "body_at_nm": [
+        0,
+        0
+      ],
+      "body_nm": [
+        2000000,
+        1250000
+      ],
+      "kind": "capacitor",
+      "part": "C0805",
+      "pins": [
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "1",
+          "net": 0,
+          "number": "1"
+        },
+        {
+          "accepts": null,
+          "drives": null,
+          "kind": "Passive",
+          "levels": null,
+          "name": "2",
+          "net": 1,
+          "number": "2"
+        }
+      ],
+      "reference": "P.C1",
+      "rotation": 270,
+      "value": "4u7 16V X5R"
+    }
+  ],
+  "schema": "pcbl.net.v1"
+}

@@ -1,0 +1,27 @@
+// expect: fail twice
+
+fab F { min_trace_width: 0.2 mm; min_clearance: 0.2 mm; min_via_drill: 0.3 mm; min_annular_ring: 0.15 mm; copper_layers: 2; }
+part Pad { kind: connector; pin 1: Passive; pad 1 at (0, 0) mm rect 1 x 1 mm; }
+part Chip {
+    kind: ic;
+    body 3 x 9 mm;
+    pin 1 PA1: Bidirectional; pad 1 at (3, -3) mm rect 1.4 x 0.6 mm;
+    pin 2 PA2: Bidirectional; pad 2 at (3, -1) mm rect 1.4 x 0.6 mm;
+    pin 3 PA3: Bidirectional; pad 3 at (3,  1) mm rect 1.4 x 0.6 mm;
+    pin 4 PA4: Bidirectional; pad 4 at (3,  3) mm rect 1.4 x 0.6 mm;
+    pool ANY: PA1, PA2, PA1;
+}
+
+circuit Pins {
+    size <= 30 x 20 mm;
+    use U1: Chip;
+    use A: Pad; use B: Pad; use C: Pad;
+    net X { A.1, U1.ANY }
+    net Y { B.1, U1.ANY }
+    net Z { C.1, U1.ANY }
+}
+layout Pins 30 x 20 mm {
+    place U1 at (6, 10) mm;
+    place A at (24, 16) mm; place B at (24, 10) mm; place C at (24, 4) mm;
+    route all { width: 0.2 mm; max_vias: 0; }
+}

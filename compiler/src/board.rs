@@ -416,9 +416,10 @@ pub fn elaborate(d: &Design) -> Result<Board<'_>> {
                         pad: pad.clone(),
                     })
                 }
+                let key = format!("{name}.{}", pin.num);
                 b.pins.push(Terminal {
                     part: part_id,
-                    pin: pin.clone(),
+                    pin: d.chosen.get(&key).unwrap_or(pin).clone(),
                     net: usize::MAX,
                     reason: 0,
                     locations,

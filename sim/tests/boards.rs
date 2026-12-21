@@ -120,11 +120,75 @@ fn simon() {
     assert_eq!(code, 0, "{text}");
     assert!(text.contains("game over in round 6"))
 }
+/// The test that pcbl writes for a soldered board: it passes a good one, and
+/// names each solder bridge.
+#[test]
+fn selftest() {
+    let net = fs::read_to_string(format!("{F}simon/board.net.json")).unwrap();
+    let firmware = format!("{F}simon/test.hex");
+    let dir = std::env::temp_dir();
+    let run = |net: &str, name: &str, script: &str| {
+        let p = dir.join(format!("selftest-{}-{name}.sim", std::process::id()));
+        fs::write(&p, format!("serial TX RX 115200\n{script}")).unwrap();
+        let r = sim(net, &firmware, p.to_str().unwrap(), false);
+        fs::remove_file(p).unwrap();
+        r
+    };
+    let mut good = String::new();
+    for d in ["D1", "D2", "D3", "D4"] {
+        good += &format!("expect {d} blinks 1 within 3 s\n")
+    }
+    for s in ["SW1", "SW3", "SW4", "SW2"] {
+        good += &format!("expect serial \"press {s}\" within 3 s\npress {s} for 100 ms\n")
+    }
+    let (code, text, _) = run(
+        &net,
+        "good",
+        &(good + "expect serial \"ALL OK\" within 1 s\n"),
+    );
+    assert_eq!(code, 0, "{text}");
+    // Nobody presses SW1.
+    let (_, text, _) = run(&net, "button", "wait 14 s\n");
+    assert!(text.contains("FAULT SW1 was not seen"), "{text}");
+    let index = |n: &str| {
+        let nets = net.split("\"parts\"").next().unwrap();
+        let names = nets.split("\"name\": \"").skip(1);
+        names
+            .map(|x| x.split('"').next().unwrap())
+            .position(|x| x == n)
+            .unwrap()
+    };
+    for (a, b, says) in [
+        ("KEY1", "KEY3", "FAULT KEY1 is joined to KEY3"),
+        ("LED2", "LED3", "FAULT LED3 is joined to LED2"),
+        ("LED1", "KEY2", "FAULT LED1 is joined to KEY2"),
+        ("LED4", "GND", "FAULT LED4 is shorted"),
+        ("TONE", "GND", "FAULT TONE is stuck low"),
+    ] {
+        let pin = |k: &str, n: &str| {
+            format!(
+                "{{\"number\": \"{k}\", \"name\": \"{k}\", \"net\": {}}}",
+                index(n)
+            )
+        };
+        let solder = format!("\"parts\": [{{\"reference\": \"X\", \"kind\": \"resistor\", \"value\": \"0R5\", \"pins\": [{}, {}]}},", pin("1", a), pin("2", b));
+        let bad = net.replacen("\"parts\": [", &solder, 1);
+        assert_ne!(bad, net);
+        let (_, text, _) = run(&bad, a, "wait 200 ms\n");
+        assert!(text.contains(says), "{says}\n{text}")
+    }
+}
+#[test]
+fn piano() {
+    let (code, text) = example("piano", |n| n);
+    assert_eq!(code, 0, "{text}")
+}
 #[test]
 fn broken_examples() {
     for (name, part, a, b, says) in [
         ("weather", "DS1", "3", "4", "expect DS1 on"),
         ("simon", "U1", "3", "4", "round 2"),
+        ("piano", "U1", "2", "3", "expect BZ1 659"),
         ("matrix", "U2", "11", "12", "expect leds"),
         ("matrix", "U3", "3", "4", "expect leds"),
     ] {

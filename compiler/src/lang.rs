@@ -50,6 +50,8 @@ pub struct Part {
     pub offset: Pt,
     pub holes: Vec<(Pt, i64)>,
     pub rating: Option<i64>,
+    /// Pins that can stand for each other, with what they drive or accept there.
+    pub pools: Map<String, Vec<Pin>>,
 }
 #[derive(Default, Clone)]
 pub struct Net {
@@ -118,7 +120,7 @@ pub struct Scope {
     pub copper: Vec<(Site, Copper)>,
     pub rules: Vec<(String, Rule)>,
 }
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Design {
     pub expanded: Map<String, String>,
     pub constants: Map<String, quantity::Constant>,
@@ -133,6 +135,8 @@ pub struct Design {
     pub edge: Option<i64>,
     /// What to buy for a part with a value.
     pub buys: Map<(String, String), Buy>,
+    /// Pins that were chosen from pools, such as U1.13.
+    pub chosen: Map<String, Pin>,
 }
 /// The number in the catalogue of JLCPCB, that of the maker, and by how many
 /// degrees that catalogue has the part turned.
@@ -564,6 +568,44 @@ impl Parser {
                         pin.levels = self.levels()?;
                     }
                     p.pins.push(pin)
+                }
+                "pool" => {
+                    let name = self.id()?;
+                    self.need(":")?;
+                    let mut pool: Vec<Pin> = vec![];
+                    loop {
+                        let id = self.id()?;
+                        let q = p.pins.iter().find(|q| q.num == id || q.alias == id);
+                        let q = q.with_context(|| {
+                            format!("pool {name}: unknown pin {id}. Pins come before pools")
+                        })?;
+                        ensure!(
+                            pool.iter().all(|r| r.num != q.num),
+                            "pool {name} names {id} twice"
+                        );
+                        pool.push(q.clone());
+                        if !self.eat(",") {
+                            break;
+                        }
+                    }
+                    let (mut drives, mut accepts) = (None, None);
+                    if self.eat("drives") {
+                        drives = Some(self.limits()?)
+                    } else if self.eat("accepts") {
+                        accepts = Some(self.limits()?)
+                    }
+                    if drives.is_some() || accepts.is_some() {
+                        let levels = self.levels()?;
+                        for q in &mut pool {
+                            (q.drives, q.accepts) = (drives.clone(), accepts.clone());
+                            q.levels = levels.clone()
+                        }
+                    }
+                    ensure!(
+                        p.pins.iter().all(|q| q.num != name && q.alias != name)
+                            && p.pools.insert(name.clone(), pool).is_none(),
+                        "{name} is the name of a pin or of another pool"
+                    )
                 }
                 "pad" => {
                     let pad_line = self.toks[self.i - 1].line;

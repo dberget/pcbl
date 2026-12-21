@@ -111,6 +111,17 @@ pad without a pin, does not compile.
 Place a part with a value in quotes, `"555"`, or with a real one:
 `use R1: R0805 4.7 kOhm;`. A resistor in farads does not compile.
 
+`pcbl part` writes a part from KiCad's libraries, to be pasted into the source:
+
+```sh
+pcbl part ATtiny1614-SS --as Mcu
+pcbl part --footprint Button_Switch_THT:SW_PUSH_6mm --as Button
+```
+
+It finds the libraries of an installed KiCad, or takes `--symbols DIR` and
+`--footprints DIR`. KiCad has no voltages, so `drives` and `accepts` have to be added from
+the datasheet. Footprints with slots, odd angles or custom shapes are refused.
+
 ## Voltages
 
 Pins can say what they give and what they take. A net that carries more than a pin
@@ -132,6 +143,30 @@ share a supply, both see the same voltage at any time, so `0 V to VCC` drives
 Voltages come from the pin that drives a net, or from `at` on the net. They are not
 worked out through resistors or other parts. If a limit depends on a net whose
 voltage is not known, it does not compile until the net says.
+
+### Pools: let the compiler choose the pin
+
+Many pins of a chip can do the same job. A `pool` names them, and a net asks for one
+with the name of the pool.
+
+```pcbl
+part Mcu {
+    pin 2 PA4: Bidirectional;        // and so on
+    pool KEY: PA1, PA2, PA3, PA4;
+    pool OUT: PA1, PA2, PA3, PA4 drives 0 V to VCC low 0.6 V high VCC - 0.6 V;
+}
+
+net LAMP { U1.OUT, R1.1 }            // in a circuit
+net KEY1 { U1.KEY, SW1.1 }
+```
+
+After placing the parts, the compiler routes up to 24 promising choices and keeps the
+one with the shortest tracks and fewest vias. It prints the pins that it took and
+writes them to `board.plan.json` and the firmware header. A pin can be in several
+pools. What a pool `drives` or `accepts` holds for the chosen pin. Pins of a pool that
+no net gets count as unused, if the part has at least one pin from a pool. Name a pin
+instead to keep it where it is. Pools work for parts of the circuit, not inside modules,
+and tracks drawn by hand cannot name them. [piano](sim/examples/piano) uses pools.
 
 ### Logic levels
 

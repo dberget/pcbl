@@ -32,12 +32,14 @@ change too-early 3333333UL 's/_delay_ms(13)/_delay_ms(5)/'
 change adc 3333333UL 's/^int main(void) {/&\n    ADC0.CTRLA = 1;/'
 
 # The other examples: board and firmware.
-for name in matrix simon weather; do
+for name in matrix piano simon weather; do
     d=../../examples/$name
     ../../../compiler/target/release/pcbl build $d/$name.contract.pcbl --layout $d/$name.layout.pcbl --out "$work/$name" >/dev/null
     mkdir -p $name
     cp "$work/$name/board.net.json" "$work/$name/board.svg" $name/
     avr-gcc -mmcu=attiny1614 -DF_CPU=10000000UL -Os -std=gnu11 -Wall -Wextra $LDFLAGS -I"$work/$name" $d/main.c -o "$work/$name.elf"
     avr-objcopy -O ihex -R .eeprom -R .fuse "$work/$name.elf" $name/$name.hex
+    avr-gcc -mmcu=attiny1614 -Os -std=gnu11 -Wall -Wextra $LDFLAGS "$work/$name"/board.*.test.c -o "$work/test.elf"
+    avr-objcopy -O ihex -R .eeprom -R .fuse "$work/test.elf" $name/test.hex
 done
 rm -r "$work"

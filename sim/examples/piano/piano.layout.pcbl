@@ -1,0 +1,44 @@
+// Eight keys in a row. The router draws all but ground.
+layout UsbPower {
+    place J1 at (3, 8) mm rotate 270;
+    place R1 at (8.6, 7.2) mm;
+    place R2 at (8.6, 8.8) mm;
+    place C1 at (12.3, 8) mm rotate 270;
+    route CC1 0.25 mm on F.Cu: J1.A5 -> (7 mm, J1.A5.y) -> R1.1;
+    route CC2 0.25 mm on F.Cu: J1.B5 -> (7 mm, J1.B5.y) -> R2.1;
+    route GND 0.4 mm on F.Cu: R1.2 -> R2.2;
+    via GND at (R1.2.x, 8 mm) size 0.6 mm drill 0.3 mm;
+    route GND 0.4 mm on F.Cu: J1.B12 -> (7.5, 5.1) mm;
+    via GND at (7.5, 5.1) mm size 0.6 mm drill 0.3 mm;
+    route GND 0.4 mm on F.Cu: J1.A12 -> (7.5, 10.9) mm;
+    via GND at (7.5, 10.9) mm size 0.6 mm drill 0.3 mm;
+    route GND 0.4 mm on F.Cu: (2.3975, 2.875) mm -> (7.3, 2.875) mm;
+    via GND at (7.3, 2.875) mm size 0.6 mm drill 0.3 mm;
+    route GND 0.4 mm on F.Cu: (2.3975, 13.125) mm -> (7.3, 13.125) mm;
+    via GND at (7.3, 13.125) mm size 0.6 mm drill 0.3 mm;
+    route GND 0.4 mm on F.Cu: C1.2 -> (C1.2.x, 10.4 mm);
+    via GND at (C1.2.x, 10.4 mm) size 0.6 mm drill 0.3 mm;
+}
+
+layout Piano 98 x 44 mm {
+    place P at (0, 0) mm;
+    place BZ1 at (26, 9) mm;
+    place U1 at (49, 13) mm rotate 90;
+    place C1 at (41.6, 17) mm rotate 90;
+    place R1 at (62, 6) mm;
+    place D1 at (66, 6) mm rotate 180;
+    place J1 at (88, 5) mm rotate 90;
+    for i in 1..9 { place SW[i] at ($(9 mm + (i - 1) * 11.4 mm), 34 mm); }
+
+    route V5 { width: 0.4 mm; max_vias: 4; }
+    route all { width: 0.25 mm; max_vias: 6; }
+
+    // Ground is a plane on the back. Parts with holes reach it by themselves.
+    route GND 0.3 mm on F.Cu: U1.GND -> (U1.GND.x, U1.GND.y + 1.6 mm);
+    via GND at (U1.GND.x, U1.GND.y + 1.6 mm) size 0.6 mm drill 0.3 mm;
+    route GND 0.3 mm on F.Cu: C1.2 -> (C1.2.x, C1.2.y - 1.1 mm);
+    via GND at (C1.2.x, C1.2.y - 1.1 mm) size 0.6 mm drill 0.3 mm;
+    route GND 0.3 mm on F.Cu: D1.K -> (D1.K.x + 1.1 mm, D1.K.y);
+    via GND at (D1.K.x + 1.1 mm, D1.K.y) size 0.6 mm drill 0.3 mm;
+    pour GND on B.Cu;
+}

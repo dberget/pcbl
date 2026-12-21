@@ -1,0 +1,62 @@
+# The scale, then the beginning of a tune, then two keys at once.
+wait 20 ms
+hold SW1
+expect BZ1 523 Hz within 20 ms
+expect D1 on
+release SW1
+expect BZ1 0 Hz within 30 ms
+expect D1 off
+hold SW2
+expect BZ1 587 Hz within 20 ms
+release SW2
+wait 30 ms
+hold SW3
+expect BZ1 659 Hz within 20 ms
+release SW3
+wait 30 ms
+hold SW4
+expect BZ1 698 Hz within 20 ms
+release SW4
+wait 30 ms
+hold SW5
+expect BZ1 784 Hz within 20 ms
+release SW5
+wait 30 ms
+hold SW6
+expect BZ1 880 Hz within 20 ms
+release SW6
+wait 30 ms
+hold SW7
+expect BZ1 988 Hz within 20 ms
+release SW7
+wait 30 ms
+hold SW8
+expect BZ1 1047 Hz within 20 ms
+release SW8
+wait 200 ms
+
+press SW1 for 180 ms
+wait 60 ms
+press SW1 for 180 ms
+wait 60 ms
+press SW5 for 180 ms
+wait 60 ms
+press SW5 for 180 ms
+wait 60 ms
+press SW6 for 180 ms
+wait 60 ms
+press SW6 for 180 ms
+wait 60 ms
+press SW5 for 420 ms
+wait 100 ms
+
+hold SW1
+hold SW3
+expect BZ1 659 Hz within 100 ms
+expect BZ1 523 Hz within 100 ms
+expect BZ1 659 Hz within 100 ms
+release SW3
+wait 50 ms
+expect BZ1 523 Hz
+release SW1
+expect BZ1 0 Hz within 50 ms

@@ -22,6 +22,19 @@ PLAY ?= build/live.html
 live: build/$(NAME).elf
 	$(SIM) build/board --firmware $< --live $(PLAY) --wasm $(WASM)
 
+# The test that pcbl writes for a soldered board. It keeps the clock of a new chip. CHIP is its name on the board.
+CHIP ?= U1
+build/selftest.elf: build/board
+	$(CC) $(FLAGS) -UF_CPU $(LDFLAGS) build/board/board.$(CHIP).test.c -o $@
+selftest: build/selftest.elf
+
+# Load firmware through the programming pin with a serial adapter, by avrdude.
+# FIRMWARE=build/selftest.elf loads the test.
+PORT ?= /dev/ttyUSB0
+FIRMWARE ?= build/$(NAME).elf
+flash: $(FIRMWARE)
+	avrdude -c serialupdi -P $(PORT) -b 115200 -p t1614 -U flash:w:$<:e
+
 clean:
 	rm -rf build
-.PHONY: run live clean
+.PHONY: run live selftest flash clean

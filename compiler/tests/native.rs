@@ -302,3 +302,85 @@ fn refuses_bad_buys() {
         assert!(!c.0.join("out").exists());
     }
 }
+/// A part from a small library with the traps of the real one.
+#[test]
+fn part_from_kicad() {
+    let c = Case::new("library");
+    let dir = c.0.join("lib/Chips.pretty");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(
+        c.0.join("lib/Logic.kicad_sym"),
+        r#"(kicad_symbol_lib (version 20241209)
+	(symbol "BASE-1" (property "Reference" "U") (property "Footprint" "Chips:Two")
+		(symbol "BASE-1_1_1"
+			(pin input line (name "~{RESET}") (number "1"))
+			(pin power_in line (name "V+") (number "10"))
+			(pin output line (name "10") (number "2"))))
+	(symbol "CHILD" (extends "BASE-1") (property "Description" "Two  words"))
+	(symbol "BARE" (property "Reference" "U") (property "ki_fp_filters" "SOIC* DIP*")))
+"#,
+    )
+    .unwrap();
+    fs::write(dir.join("Two.kicad_mod"), r#"(footprint "Two"
+	(fp_rect (start -1 -2) (end 1 2) (layer "F.Fab"))
+	(pad "1" smd roundrect (at -1.5 0 90) (size 0.6 1) (layers "F.Cu" "F.Mask") (roundrect_rratio 0.25))
+	(pad "10" thru_hole circle (at 1.5 0) (size 1.6 1.6) (drill 0.8) (layers "*.Cu" "*.Mask"))
+	(pad "2" smd rect (at 0 1) (size 0.5 0.5) (layers "B.Cu"))
+	(pad "" np_thru_hole circle (at 0 -1) (size 0.6 0.6) (drill 0.6) (layers "*.Cu"))
+	(pad "EP" smd rect (at 0 0) (size 1 0.4) (layers "F.Cu")))
+"#).unwrap();
+    fs::write(
+        dir.join("Slot.kicad_mod"),
+        r#"(footprint "Slot"
+	(pad "1" thru_hole oval (at 0 0) (size 1 2) (drill oval 0.6 1.6) (layers "*.Cu")))
+"#,
+    )
+    .unwrap();
+    let run = |args: &[&str]| {
+        let lib = c.0.join("lib");
+        let r = Command::new(env!("CARGO_BIN_EXE_pcbl"))
+            .arg("part")
+            .args(args)
+            .arg("--symbols")
+            .arg(&lib)
+            .arg("--footprints")
+            .arg(&lib)
+            .output()
+            .unwrap();
+        (
+            r.status.success(),
+            format!(
+                "{}{}",
+                String::from_utf8_lossy(&r.stdout),
+                String::from_utf8_lossy(&r.stderr)
+            ),
+        )
+    };
+    let (ok, text) = run(&["CHILD"]);
+    assert!(ok, "{text}");
+    for line in [
+        "// Two words",
+        "body 2 x 4 mm;",
+        "pin 1 RESET_N: Input;",
+        "pin 2: Output;",
+        "pin 10 V_P: Power;",
+        "pin EP Pad: Passive;",
+        "pad 1 at (-1.5, 0) mm roundrect 1 x 0.6 mm radius 0.15 mm;",
+        "pad 2 at (0, 1) mm rect 0.5 x 0.5 mm back;",
+        "pad 10 at (1.5, 0) mm circle 1.6 mm drill 0.8 mm;",
+        "hole at (0, -1) mm diameter 0.6 mm;",
+    ] {
+        assert!(text.contains(line), "{line}\n{text}")
+    }
+    assert!(text.find("pin 2:") < text.find("pin 10 "));
+    for (args, says) in [
+        (&["BARE"][..], "suggests SOIC*, DIP*"),
+        (&["BASE"], "Similar: BASE-1"),
+        (&["--footprint", "Chips:Slot", "--as", "S"], "slot"),
+        (&["CHILD", "--footprint", "Chips:Slot"], "slot"),
+        (&["--footprint", "Chips:None"], "not in the library"),
+    ] {
+        let (ok, text) = run(args);
+        assert!(!ok && text.contains(says), "{says}: {text}")
+    }
+}

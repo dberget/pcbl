@@ -2,7 +2,7 @@
 //! What firmware and the simulator need: the netlist, and a C header with the
 //! pins of each AVR chip by the name of their net.
 use crate::{
-    board::Board,
+    board::{Board, Instance},
     lang::{Bound, Limits},
 };
 use serde_json::{json, Value};
@@ -51,7 +51,7 @@ pub fn netlist(b: &Board) -> String {
 }
 
 /// The port and bit in a pin name such as PA3 or RESET_N_PA0.
-fn port(name: &str) -> Option<(char, u32)> {
+pub fn port(name: &str) -> Option<(char, u32)> {
     let mut c = name.rsplit('_').next()?.chars();
     if c.next()? != 'P' {
         return None;
@@ -67,17 +67,26 @@ fn word(name: &str) -> String {
         .collect()
 }
 
+/// The AVR chips, and their index among the parts.
+pub fn chips<'a>(b: &'a Board) -> impl Iterator<Item = (usize, &'a Instance)> + 'a {
+    let avr = |v: &str| v.starts_with("AT") || v.starts_with("AVR");
+    b.instances
+        .iter()
+        .enumerate()
+        .filter(move |(_, p)| avr(&p.value))
+}
+
 /// A header per AVR chip: the part's value has to begin with AT or AVR.
 pub fn headers(b: &Board) -> Vec<(String, String)> {
     let mut out = vec![];
-    for (i, p) in b.instances.iter().enumerate() {
+    for (i, p) in chips(b) {
         let pins: Vec<_> = b
             .pins
             .iter()
             .filter(|q| q.part == i)
             .filter_map(|q| Some((q, port(&q.pin.alias)?)))
             .collect();
-        if pins.is_empty() || !(p.value.starts_with("AT") || p.value.starts_with("AVR")) {
+        if pins.is_empty() {
             continue;
         }
         let guard = format!("PCBL_{}_{}_H", word(&b.d.name), word(&p.name)).to_uppercase();
