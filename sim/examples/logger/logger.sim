@@ -1,0 +1,21 @@
+# The logger on USB power, with a serial adapter on its header.
+serial TX RX 115200
+set U3.temperature 23.5
+set U3.humidity 41
+
+expect V3V3 3.2 to 3.4 V
+expect serial "logger" within 100 ms
+expect serial "T 23.50 C, RH 41.00 %" within 100 ms
+expect D1 on within 10 ms
+expect D1 off within 50 ms
+
+# Somebody opens a window.
+set U3.temperature -7.25
+set U3.humidity 88
+expect serial "T -7.25 C, RH 88.00 %" within 2 s
+expect D1 blinks 2 within 3 s
+
+# The lowest voltage that USB may give.
+supply VBUS 4.4 V
+expect V3V3 3.2 to 3.4 V
+expect serial "%" within 2 s

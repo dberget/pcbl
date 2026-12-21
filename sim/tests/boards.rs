@@ -1,0 +1,186 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The logger with its firmware, whole and with one thing broken at a time.
+use std::{fs, path::PathBuf, process::Command, sync::atomic::*};
+
+const F: &str = "tests/fixtures/";
+const SCRIPT: &str = "examples/logger/logger.sim";
+static NEXT: AtomicU32 = AtomicU32::new(0);
+
+struct Dir(PathBuf);
+impl Drop for Dir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+fn sim(net: &str, firmware: &str, script: &str, page: bool) -> (i32, String, String) {
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    let d = Dir(std::env::temp_dir().join(format!("pcbl-sim-{}-{n}", std::process::id())));
+    fs::create_dir(&d.0).unwrap();
+    fs::write(d.0.join("board.net.json"), net).unwrap();
+    fs::copy(format!("{F}logger/board.svg"), d.0.join("board.svg")).unwrap();
+    let mut c = Command::new(env!("CARGO_BIN_EXE_pcbl-sim"));
+    c.arg(&d.0)
+        .args(["--firmware", firmware, "--script", script]);
+    if page {
+        c.arg("--page").arg(d.0.join("p.html"));
+    }
+    let r = c.output().unwrap();
+    let text = String::from_utf8_lossy(&r.stdout) + String::from_utf8_lossy(&r.stderr);
+    let html = fs::read_to_string(d.0.join("p.html")).unwrap_or_default();
+    (r.status.code().unwrap_or(-1), text.into(), html)
+}
+fn net() -> String {
+    fs::read_to_string(format!("{F}logger/board.net.json")).unwrap()
+}
+fn hex(name: &str) -> String {
+    format!("{F}{name}.hex")
+}
+/// The text of one part in the netlist.
+fn part(net: &str, reference: &str) -> String {
+    let all: Vec<&str> = net.split("\n    {\n").collect();
+    let key = format!("\"reference\": \"{reference}\"");
+    all.iter().find(|p| p.contains(&key)).unwrap().to_string()
+}
+/// Exchange the nets of two pins, or put both on the net of the second.
+fn rewire(net: &str, reference: &str, a: &str, b: &str, swap: bool) -> String {
+    let old = part(net, reference);
+    let line = |number: &str| {
+        let pin = old
+            .split("\"accepts\"")
+            .find(|p| p.contains(&format!("\"number\": \"{number}\"")))
+            .unwrap();
+        pin.lines()
+            .find(|l| l.contains("\"net\""))
+            .unwrap()
+            .trim()
+            .to_string()
+    };
+    let (x, y) = (line(a), line(b));
+    let new: Vec<String> = old
+        .split("\"accepts\"")
+        .map(|p| {
+            if p.contains(&format!("\"number\": \"{a}\"")) {
+                p.replacen(&x, &y, 1)
+            } else if swap && p.contains(&format!("\"number\": \"{b}\"")) {
+                p.replacen(&y, &x, 1)
+            } else {
+                p.to_string()
+            }
+        })
+        .collect();
+    let new = new.join("\"accepts\"");
+    assert_ne!(old, new);
+    net.replacen(&old, &new, 1)
+}
+fn fails(net: &str, firmware: &str, says: &str) {
+    let (code, text, _) = sim(net, &hex(firmware), SCRIPT, false);
+    assert_eq!(code, 1, "{text}");
+    assert!(text.contains(says), "expected {says:?} in\n{text}")
+}
+
+#[test]
+fn runs() {
+    let (code, text, html) = sim(&net(), &hex("logger"), SCRIPT, true);
+    assert_eq!(code, 0, "{text}");
+    assert!(text.contains("T 23.50 C, RH 41.00 %"));
+    assert!(html.contains("<svg") && html.contains("names:[\"VBUS\""));
+    assert!(!html.contains("/*DATA*/"))
+}
+#[test]
+fn computes_like_another_processor() {
+    let script = std::env::temp_dir().join(format!("arith-{}.sim", std::process::id()));
+    fs::write(
+        &script,
+        "serial TX RX 115200\nexpect serial \".\\n\" within 60 s\n",
+    )
+    .unwrap();
+    let (code, text, _) = sim(&net(), &hex("arith"), script.to_str().unwrap(), false);
+    fs::remove_file(script).unwrap();
+    assert_eq!(code, 0, "{text}");
+    let got: String = text
+        .lines()
+        .filter_map(|l| l.split_once("serial  "))
+        .map(|l| format!("{}\n", l.1))
+        .collect();
+    assert_eq!(got, fs::read_to_string(format!("{F}arith.txt")).unwrap());
+    assert!(got.lines().count() > 10)
+}
+#[test]
+fn broken_boards() {
+    let n = net();
+    fails(&rewire(&n, "U2", "13", "12", true), "logger", "D1 on");
+    fails(&rewire(&n, "D1", "1", "2", true), "logger", "D1 on");
+    fails(
+        &rewire(&n, "U3", "2", "3", true),
+        "logger",
+        "sensor error 1",
+    );
+    fails(
+        &rewire(&n, "R4", "1", "2", false),
+        "logger",
+        "SDA is low while it sends a one",
+    );
+    fails(
+        &rewire(&n, "R3", "1", "2", false),
+        "logger",
+        "SCL does not rise",
+    );
+    fails(&n.replace("\"4k7\"", "\"10M\""), "logger", "I2C allows");
+    fails(
+        &n.replacen("4400000", "3000000", 1)
+            .replacen("5500000", "3000000", 1),
+        "logger",
+        "it is at 0.000 V",
+    );
+    let names = n
+        .replace("\"PA3\"", "\"PAX\"")
+        .replace("\"PA2\"", "\"PA3\"")
+        .replace("\"PAX\"", "\"PA2\"");
+    fails(
+        &names,
+        "logger",
+        "pin 13 of U2 is PA3 on an ATtiny1614, but the board calls it PA2",
+    )
+}
+#[test]
+fn broken_firmware() {
+    let n = net();
+    for (name, says) in [
+        ("no-idle", "bus state is not idle"),
+        ("cut-off", "went to sleep while USART0 was still sending"),
+        ("tx-input", "nothing came"),
+        (
+            "too-fast",
+            "20.0 MHz, but at 3.30 V it can only do 13.3 MHz",
+        ),
+        ("locked-clock", "without unlocking it"),
+        ("no-interrupts", "never wakes up"),
+        ("too-early", "sensor error 3"),
+        ("adc", "uses ADC, which is not simulated"),
+    ] {
+        fails(&n, name, says)
+    }
+}
+#[test]
+fn says_what_is_wrong_with_its_input() {
+    let bad = |net: &str, fw: &str, script: &str, says: &str| {
+        let s = std::env::temp_dir().join(format!(
+            "s-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::write(&s, script).unwrap();
+        let (code, text, _) = sim(net, fw, s.to_str().unwrap(), false);
+        fs::remove_file(s).unwrap();
+        assert_eq!(code, 2, "{text}");
+        assert!(text.contains(says), "{text}")
+    };
+    let (n, f) = (net(), hex("logger"));
+    bad("{}", &f, "", "not a board.net.json");
+    bad(&n, "Cargo.toml", "", "not Intel HEX");
+    bad(&n, &f, "wait 1 parsec", "not a time");
+    bad(&n, &f, "expect D9 on", "neither a net nor an LED");
+    bad(&n, &f, "expect serial \"x\"", "nothing listens");
+    bad(&n, &f, "wait 1 ms now", "too much");
+    bad(&n.replace("ATtiny1614", "ATmega4809"), &f, "", "0 chips")
+}

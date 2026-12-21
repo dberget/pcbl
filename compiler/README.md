@@ -67,6 +67,7 @@ Open the optional HTML file in a browser. It is self-contained.
 | board.kicad_pcb | KiCad layout with the generated geometry |
 | board.kicad_pro | KiCad settings: the board's limits and net classes. KiCad rewrites it, so replay does not compare it |
 | board.html, board.svg | Interactive inspection and static drawing |
+| board.net.json, board.U2.h | Netlist, and the pins of each AVR chip for [firmware](../sim/README.md) |
 
 Feature indices, proof vertices and record indices are distinct, zero-based
 namespaces. A root points to itself. Every other feature records the pair

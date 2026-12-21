@@ -82,6 +82,9 @@ The first four were designed by AI agents. Red is the front copper, blue is the 
 - **Electrical checks:** voltage ranges, logic levels and ratings.
 - **Custom rules:** for example, a capacitor within 3 mm of every supply pin.
 - **Modules:** reusable circuits with their own wiring, rules and layout.
+- **Firmware:** a C header with the pins of each AVR chip, and a
+  [simulator](sim/README.md) that runs the compiled firmware on the board. It knows
+  one chip so far, the ATtiny1614.
 
 ## Verification
 
@@ -133,6 +136,7 @@ mounting holes and slotted pads are not supported. Part pads have to be entered 
 | [compiler/INTENT.md](compiler/INTENT.md) | Placing and routing by intent |
 | [compiler/README.md](compiler/README.md) | How the compiler works |
 | [compiler/PROOFS.md](compiler/PROOFS.md) | The proofs and their limits |
+| [sim/](sim/README.md) | Running firmware on a board |
 | [conformance/](conformance/README.md) | The tests |
 
 Apache 2.0.

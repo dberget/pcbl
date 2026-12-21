@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Board simulation</title>
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:#0b1118;color:#dbe4ee;font:14px/1.45 system-ui,sans-serif}
+main{max-width:1200px;margin:auto;padding:16px;display:grid;gap:14px}
+.card{background:#111924;border:1px solid #223042;border-radius:10px;padding:12px}
+#board svg{display:block;width:100%;height:auto;max-height:62vh}
+.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+button,select{font:inherit;color:inherit;background:#1b2838;border:1px solid #33465d;border-radius:7px;padding:6px 12px;cursor:pointer}
+button:hover,select:hover{background:#24354a}
+:focus-visible{outline:2px solid #8fb8ff;outline-offset:2px}
+input[type=range]{flex:1;min-width:160px;accent-color:#ffb454}
+time{font-variant-numeric:tabular-nums;min-width:8.5em;text-align:right}
+h2{font-size:13px;font-weight:600;margin:0 0 8px;color:#9fb0c3}
+pre{margin:0;height:260px;overflow:auto;font:13px/1.5 ui-monospace,monospace;white-space:pre-wrap;color:#b7f0c1}
+canvas{display:block;width:100%;height:260px;cursor:grab;touch-action:none}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:14px}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}}
+.key{display:flex;align-items:center;gap:8px;color:#9fb0c3;font-size:12px}
+.key i{width:90px;height:8px;border-radius:4px;background:linear-gradient(90deg,#33465d,#ffb454)}
+</style>
+<main>
+<div class="card" id="board"><!--BOARD--></div>
+<div class="card bar">
+<button id="play">Play</button><button id="next">Next activity</button>
+<label>Speed <select id="speed"><option value="1">real time</option><option value=".1">1/10</option><option value=".01" selected>1/100</option><option value=".001">1/1,000</option></select></label>
+<input type="range" id="at" min="0" max="1000000" value="0" aria-label="Time"><time id="time"></time>
+<span class="key">0 V <i></i> <span id="top"></span></span>
+</div>
+<div class="two">
+<div class="card"><h2>Serial</h2><pre id="text"></pre></div>
+<div class="card"><h2>Signals. Scroll to zoom, drag to move</h2><canvas id="scope"></canvas></div>
+</div>
+</main>
+<script>
+const D=/*DATA*/null;
+const $=i=>document.getElementById(i),N=D.names.length;
+// One list of times and one of volts for each net.
+const T=[],V=[];for(let i=0;i<N;i++){T.push([]);V.push([])}
+for(let i=0;i<D.trace.length;i+=3){const n=D.trace[i+1];T[n].push(D.trace[i]);V[n].push(D.trace[i+2]/100)}
+const top_=Math.max(3,...V.flat().slice(0,1e5));$('top').textContent=top_.toFixed(1)+' V';
+const last=(a,t)=>{let l=0,h=a.length;while(l<h){const m=l+h>>1;a[m]<=t?l=m+1:h=m}return l-1};
+const volts=(n,t)=>{const i=last(T[n],t);return i<0?0:V[n][i]};
+const svg=document.querySelector('#board svg'),nets=[];
+for(const g of svg.querySelectorAll('[data-net]')){const n=+g.dataset.net;(nets[n]??=[]).push(g)}
+const glow=D.leds.map(([name,x,y])=>{const c=document.createElementNS('http://www.w3.org/2000/svg','g');
+c.innerHTML=`<circle cx="${x}" cy="${y}" r="2.6" fill="#7dff9a" opacity=".28"/><circle cx="${x}" cy="${y}" r="1.1" fill="#d9ffe2" opacity=".95"/>`;svg.append(c);return c});
+const moving=[...Array(N).keys()].filter(n=>T[n].length>2),steps=[...new Set(moving.flatMap(n=>T[n]))].sort((a,b)=>a-b);
+let now=0,span=2000,playing=false,then=0,shown=[];
+function board(){for(let n=0;n<N;n++){const v=volts(n,now),k=Math.round(Math.min(1,Math.max(0,v/top_))*20);
+if(shown[n]===k||!nets[n])continue;shown[n]=k;const f=k/20,c=(a,b)=>Math.round(a+(b-a)*f),s=`rgb(${c(51,255)},${c(70,180)},${c(93,84)})`;
+for(const g of nets[n]){g.style.fill=s;g.style.stroke=s}}
+glow.forEach((g,i)=>{let on=0;for(const[t,k,a]of D.lit){if(t>now)break;if(k===i)on=a>.1}g.style.display=on?'':'none'})}
+function serial(){let s='';for(const[t,x]of D.text){if(t>now)break;s+=(t/1000).toFixed(1).padStart(9)+' ms  '+x.trimEnd()+'\n'}
+const e=$('text');if(e.textContent!==s){e.textContent=s;e.scrollTop=e.scrollHeight}}
+function scope(){const c=$('scope'),r=devicePixelRatio||1,w=c.clientWidth,h=c.clientHeight;
+if(c.width!==w*r|0||c.height!==h*r|0){c.width=w*r;c.height=h*r}
+const x=c.getContext('2d');x.setTransform(r,0,0,r,0,0);x.clearRect(0,0,w,h);
+const left=92,row=Math.min(48,(h-22)/Math.max(1,moving.length)),from=now-span/2,X=t=>left+(t-from)/span*(w-left);
+x.font='12px ui-monospace,monospace';x.textBaseline='middle';
+moving.forEach((n,k)=>{const y0=k*row+row-8,y=v=>y0-Math.min(1,Math.max(0,v/top_))*(row-14);
+x.fillStyle='#9fb0c3';x.fillText(D.names[n].slice(0,11),0,y0-(row-14)/2);
+x.strokeStyle='#ffb454';x.lineWidth=1.4;x.beginPath();
+let i=last(T[n],from),v=i<0?0:V[n][i];x.moveTo(left,y(v));
+// No more than two points for each pixel.
+for(i++;i<T[n].length&&T[n][i]<=from+span;i++){const p=X(T[n][i]);x.lineTo(p,y(v));v=V[n][i];x.lineTo(p,y(v))}
+x.lineTo(w,y(v));x.stroke()});
+x.strokeStyle='#8fb8ff';x.lineWidth=1;x.beginPath();x.moveTo(X(now),0);x.lineTo(X(now),h-18);x.stroke();
+const f=10**Math.floor(Math.log10(span/4)),g=[1,2,5,10].find(m=>f*m>=span/6)*f;x.fillStyle='#6f8196';x.textAlign='center';
+for(let t=Math.ceil(from/g)*g;t<from+span;t+=g)if(X(t)>left+20)x.fillText(+(t/1000).toFixed(4)+' ms',X(t),h-7);x.textAlign='left'}
+function draw(){now=Math.min(D.end,Math.max(0,now));board();serial();scope();$('at').value=now/D.end*1e6;$('time').textContent=(now/1000).toFixed(3)+' ms'}
+function set(p){playing=p;$('play').textContent=p?'Pause':'Play';if(p){if(now>=D.end)now=0;then=performance.now();requestAnimationFrame(loop)}}
+function loop(t){if(!playing)return;now+=(t-then)*1000*$('speed').value;then=t;if(now>=D.end)set(false);draw();if(playing)requestAnimationFrame(loop)}
+$('play').onclick=()=>set(!playing);
+$('at').oninput=e=>{now=e.target.value/1e6*D.end;draw()};
+// Past the end of what goes on now, to the first change after 1 ms of rest.
+$('next').onclick=()=>{for(let i=last(steps,now)+1;i<steps.length;i++)if(steps[i]-(steps[i-1]??-1e9)>1000&&steps[i]>now){now=steps[i];break}draw()};
+const c=$('scope');c.addEventListener('wheel',e=>{e.preventDefault();span=Math.min(D.end*2,Math.max(20,span*1.0015**e.deltaY));draw()},{passive:false});
+let grip=null;c.onpointerdown=e=>{grip=[e.clientX,now];c.setPointerCapture(e.pointerId)};c.onpointerup=()=>grip=null;
+c.onpointermove=e=>{if(grip){now=grip[1]-(e.clientX-grip[0])/(c.clientWidth-92)*span;draw()}};
+addEventListener('resize',draw);draw();
+</script>
+</html>

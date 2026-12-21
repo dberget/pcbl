@@ -4,6 +4,7 @@ mod diagnostics;
 mod electrical;
 mod explain;
 mod export;
+mod firmware;
 mod geometry;
 mod intent;
 mod lang;
@@ -65,6 +66,8 @@ fn compile(src: &str, layout: Option<&str>) -> Result<(String, proof::Files, pro
     files.insert("board.svg".into(), svg);
     files.insert("board.kicad_pcb".into(), export::kicad(&b));
     files.insert(PROJECT.into(), export::kicad_project(&b));
+    files.insert("board.net.json".into(), firmware::netlist(&b));
+    files.extend(firmware::headers(&b));
     Ok((
         format!(
             "{} · {} components · {} nets · {} features",

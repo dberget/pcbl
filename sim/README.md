@@ -1,0 +1,82 @@
+# Running firmware on a board
+
+`pcbl-sim` runs compiled firmware on a board that `pcbl build` wrote. It emulates the
+chip instruction by instruction, connects its pins as the board does, works out the
+voltage of every net and decodes what comes out of the serial port.
+
+```sh
+cd sim && cargo build --release
+cd examples/logger && make          # needs avr-gcc and a built pcbl
+```
+
+```text
+     0.000 ms  U2 starts at 3.30 V, 3.33 MHz
+     0.720 ms  serial  logger
+    18.709 ms  serial  T 23.50 C, RH 41.00 %
+```
+
+`build/sim.html` plays the run again, with the voltages on the board, the serial text
+and the signals.
+
+## Pins come from the board
+
+For each AVR chip, `pcbl build` writes a header with its pins by the name of their net:
+
+```c
+/* net LED_DRIVE: pin 13 */
+#define LED_DRIVE_PORT PORTA
+#define LED_DRIVE_bp 3
+#define LED_DRIVE_bm (1 << 3)
+#define LED_DRIVE_PINCTRL PORTA.PIN3CTRL
+```
+
+Firmware that uses these names follows the board when a net moves to another pin. The
+file is called `board.U2.h` for the chip `U2`. `UNUSED_PINS(X)` lists the pins that the
+board marks as `unused`. The value of the part has to begin with `AT` or `AVR`, and the
+pin names have to end in the port, as in `PA3` or `RESET_N_PA0`.
+
+The simulator does not use the header. It connects the chip by pin number, with the pin
+table from the datasheet, and reports a pin name that is wrong in the board.
+
+## Scripts
+
+A script says what happens to the board and what to expect. The exit code is 0 if all of
+it came true and nothing else was wrong, so it can run in CI.
+
+```text
+serial TX RX 115200
+set U3.temperature 23.5
+expect serial "T 23.50 C" within 100 ms
+expect D1 on within 10 ms
+supply VBUS 4.4 V
+expect V3V3 3.2 to 3.4 V
+```
+
+`pcbl-sim --help` lists all lines.
+
+## What it reports
+
+- A missing or too weak pull-up on I2C, by its estimated rise time
+- An LED the wrong way round, or on another pin than the firmware uses
+- More than 20 mA out of a pin
+- A clock that is too fast for the supply voltage
+- A write to a protected register without unlocking it
+- Sleep while the serial port is still sending, or with interrupts off
+- Any use of hardware that is not simulated
+
+## What is simulated
+
+| | |
+|---|---|
+| Chip | ATtiny1614: processor, pins, clock, USART0, TWI0 as host, RTC and PIT, TCB as a timer, sleep |
+| Sensor | SHTC3 |
+| Others | Resistors, LEDs, diodes, inductors as wires, and regulators, from the voltages in their `part` |
+
+Not simulated: ADC, SPI, TCA, the watchdog, writing to EEPROM, other chips, and
+everything that takes time in the circuit, such as capacitors charging, noise and ringing.
+A supply is ideal and has no current limit. An LED drops 2 V.
+
+The chip follows Microchip's datasheet DS40002204A and the cycle counts in the AVR
+Instruction Set Manual. It has not been compared with a real ATtiny1614. The tests
+compare its arithmetic with that of the computer they run on, and check that 17 broken
+boards and programs are found. `tests/fixtures/build.sh` makes their files again.

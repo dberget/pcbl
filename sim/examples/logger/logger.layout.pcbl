@@ -1,0 +1,75 @@
+layout Logger 39.5 x 18 mm {
+    // USB-C on the left edge, regulator, MCU, then the sensor at the far end.
+    place R1 at (8.6, 7.2) mm;
+    place R2 at (8.6, 8.8) mm;
+    place C1 at (12.3, 8) mm rotate 270;
+    place U1 at (16, 8) mm;
+    place C2 at (19.8, 8) mm rotate 270;
+    place C3 at (21.6, 3.965) mm rotate 270;
+    place U2 at (26, 7) mm;
+    place R5 at (31.5, 4.46) mm;
+    place D1 at (35.2, 4.46) mm rotate 180;
+    place R3 at (30.9, 8.715) mm rotate 270;
+    place R4 at (33, 9.54) mm rotate 270;
+    place C4 at (36.5, 7) mm;
+    place U3 at (36.5, 9.04) mm;
+    place J2 at (18.9, 16.5) mm rotate 90;
+
+    // USB CC pull-downs
+    route CC1 0.25 mm on F.Cu: J1.A5 -> (7 mm, J1.A5.y) -> R1.1;
+    route CC2 0.25 mm on F.Cu: J1.B5 -> (7 mm, J1.B5.y) -> R2.1;
+    route GND 0.4 mm on F.Cu: R1.2 -> R2.2;
+    via GND at (R1.2.x, 8 mm) size 0.6 mm drill 0.3 mm;
+
+    // 5 V, around the pull-downs
+    route VBUS 0.4 mm on F.Cu: J1.B9 -> (6.3125, 6.2) mm -> (10.9, 6.2) mm -> (10.9, 9.8) mm -> (6.3125, 9.8) mm -> J1.A9;
+    route VBUS 0.4 mm on F.Cu: (10.9 mm, C1.1.y) -> C1.1 -> U1.VIN;
+    route VBUS 0.4 mm on F.Cu: (13.7 mm, U1.VIN.y) -> (13.7 mm, U1.EN.y) -> U1.EN;
+
+    // 3.3 V
+    route V3V3 0.4 mm on F.Cu: U1.VOUT -> C2.1 -> (C2.1.x, C3.1.y) -> C3.1 -> U2.VCC;
+    route V3V3 0.4 mm on F.Cu: (18.4 mm, C2.1.y) -> (18.4 mm, 16 mm) -> J2.1;
+    route V3V3 0.3 mm on F.Cu: U2.VCC -> (U2.VCC.x, 0.8 mm) -> (31.5 mm, 0.8 mm);
+    route V3V3 0.3 mm on F.Cu: (31.5, 0.8) mm -> (31.5, 7) mm -> C4.1 -> U3.VDD;
+    route V3V3 0.3 mm on F.Cu: (31.5 mm, 7 mm) -> (R3.1.x, 7.6 mm) -> R3.1;
+    route V3V3 0.3 mm on F.Cu: (R4.1.x, 7 mm) -> R4.1;
+
+    // I2C
+    route SCL 0.25 mm on F.Cu: U2.PB0 -> R3.2 -> U3.SCL;
+    route SDA 0.25 mm on F.Cu: U2.PB1 -> (U3.SDA.x, U2.PB1.y) -> U3.SDA;
+    route SDA 0.25 mm on F.Cu: R4.2 -> (R4.2.x, U2.PB1.y);
+
+    // Header
+    route RX 0.25 mm on F.Cu: U2.PB3 -> (J2.2.x, U2.PB3.y) -> J2.2;
+    route TX 0.25 mm on F.Cu: U2.PB2 -> (U2.PB2.x, 16 mm) -> J2.3;
+    route UPDI 0.25 mm on F.Cu: U2.RESET_N_PA0 -> (J2.4.x, U2.RESET_N_PA0.y) -> J2.4;
+
+    // Status LED
+    route LED_DRIVE 0.25 mm on F.Cu: U2.PA3 -> R5.1;
+    route LED_A 0.25 mm on F.Cu: R5.2 -> D1.A;
+
+    // Ground: a plane on the back, and a via beside each ground pad
+    route GND 0.4 mm on F.Cu: J1.B12 -> (7.5, 5.1) mm;
+    via GND at (7.5, 5.1) mm size 0.6 mm drill 0.3 mm;
+    route GND 0.4 mm on F.Cu: J1.A12 -> (7.5, 10.9) mm;
+    via GND at (7.5, 10.9) mm size 0.6 mm drill 0.3 mm;
+    route GND 0.4 mm on F.Cu: (2.3975, 2.875) mm -> (7.3, 2.875) mm;
+    via GND at (7.3, 2.875) mm size 0.6 mm drill 0.3 mm;
+    route GND 0.4 mm on F.Cu: (2.3975, 13.125) mm -> (7.3, 13.125) mm;
+    via GND at (7.3, 13.125) mm size 0.6 mm drill 0.3 mm;
+    route GND 0.4 mm on F.Cu: C1.2 -> (C1.2.x, 10.4 mm);
+    via GND at (C1.2.x, 10.4 mm) size 0.6 mm drill 0.3 mm;
+    route GND 0.4 mm on F.Cu: U1.GND -> (16, 8) mm;
+    via GND at (16, 8) mm size 0.6 mm drill 0.3 mm;
+    route GND 0.4 mm on F.Cu: C2.2 -> (C2.2.x, 10.4 mm);
+    via GND at (C2.2.x, 10.4 mm) size 0.6 mm drill 0.3 mm;
+    route GND 0.4 mm on F.Cu: C3.2 -> (C3.2.x, 6 mm);
+    via GND at (C3.2.x, 6 mm) size 0.6 mm drill 0.3 mm;
+    route GND 0.4 mm on F.Cu: U2.GND -> (29.95 mm, U2.GND.y);
+    via GND at (29.95 mm, U2.GND.y) size 0.6 mm drill 0.3 mm;
+    route GND 0.3 mm on F.Cu: D1.K -> (37.2 mm, D1.K.y);
+    via GND at (37.2 mm, D1.K.y) size 0.6 mm drill 0.3 mm;
+    route GND 0.3 mm on F.Cu: U3.VSS -> (38.6 mm, U3.VSS.y) -> (38.6 mm, C4.2.y) -> C4.2;
+    via GND at (38.6 mm, C4.2.y) size 0.6 mm drill 0.3 mm;
+    pour GND on B.Cu;
+}
