@@ -115,6 +115,8 @@ struct Search<'a> {
     gap: i64,
     remaining: usize,
     deepest: usize,
+    /// Two anchors with no point of the 1 nm grid on the line between them.
+    empty: std::cell::Cell<bool>,
 }
 impl Search<'_> {
     fn candidates(&self, id: &str, placed: &Placed, occupied: &[Rect]) -> Result<Vec<Pose>> {
@@ -185,6 +187,7 @@ impl Search<'_> {
                     let dx = q.0 - p.0;
                     let dy = q.1 - p.1;
                     let n = gcd(dx.abs(), dy.abs());
+                    self.empty.set(n == 1);
                     if n > 1 {
                         let mid = ((p.0 + q.0) / 2, (p.1 + q.1) / 2);
                         let steps = n.min(256);
@@ -324,10 +327,18 @@ pub fn solve(d: &mut Design) -> Result<()> {
         gap,
         remaining: 1024,
         deepest: 0,
+        empty: Default::default(),
     };
     if !search.visit(0, &mut placed, &mut occupied)? {
         let id = &search.order[search.deepest];
         let p = &s.intents[id];
+        if let (Goal::Between(a, b), true) = (&p.goal, search.empty.get()) {
+            bail!(
+                "{}:{}: no point on the 1 nm grid lies exactly between {a} and {b}. Move one of them a little, such as to a whole 0.01 mm",
+                p.site.file,
+                p.site.line
+            )
+        }
         bail!(
             "{}:{}: no fit for {id} {}. Parts keep {} mm apart and off the edge. Allow more distance or a larger board, or place its neighbours further away",
             p.site.file,

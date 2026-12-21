@@ -309,7 +309,17 @@ pub fn prepare(
     route += &headers;
     route += &links;
     out.insert("board.tpc".into(), copper);
-    if !b.d.top.intents.is_empty() || !b.d.top.routes.is_empty() || !b.bypasses.is_empty() {
+    // TPC1 and TPD1 only hold the limits of the fab. What is stricter is in TPI1.
+    let stricter = b
+        .limits
+        .iter()
+        .any(|&l| l != (fab["min_trace_width"], b.gap()));
+    if stricter
+        || b.d.edge.is_some()
+        || !b.d.top.intents.is_empty()
+        || !b.d.top.routes.is_empty()
+        || !b.bypasses.is_empty()
+    {
         out.insert(
             "board.tpi".into(),
             crate::intent::evidence(b, &order, start, &route)?,

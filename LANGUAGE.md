@@ -126,8 +126,8 @@ net VIN at 5 V +- 10% { J1.1, U1.VIN }
 ```
 
 A part can be `rated 16 V;`, the most between any two of its pins. If two chips
-share a supply, its tolerance counts the same for both. Otherwise the worst cases
-are compared.
+share a supply, both see the same voltage at any time, so `0 V to VCC` drives
+`0 V to VCC` at any tolerance. Otherwise the worst cases are compared.
 
 Voltages come from the pin that drives a net, or from `at` on the net. They are not
 worked out through resistors or other parts. If a limit depends on a net whose
@@ -291,7 +291,8 @@ was measured.
 | Every pad where its part puts it, on the net of its pin | Rattle, proved |
 | Each net joined from end to end, and to no other | Rattle, proved |
 | Placement and routing requests kept | Rattle, proved |
-| Joints that only graze, loose ends, board edge, holes, part spacing, vias in pads | Compiler, tested |
+| Copper to the board's edge, if `edge_clearance` is given | Rattle, proved |
+| Joints that only graze, loose ends, locating holes, hole spacing, part spacing, vias in pads | Compiler, tested |
 | Voltages, logic levels, ratings and rules | Compiler, tested |
 | Turning the text into shapes, and writing the KiCad file | Compiler, tested |
 

@@ -1,0 +1,25 @@
+// expect: fail no point on the 1 nm grid
+
+fab Example_2L {
+    min_trace_width:  0.15 mm;
+    min_clearance:    0.15 mm;
+    min_via_drill:    0.3 mm;
+    min_annular_ring: 0.13 mm;
+    copper_layers:    2;
+}
+
+part Pad {
+    kind: connector;
+    pin 1: Passive;
+    pad 1 at (0, 0) mm rect 1 x 1 mm;
+}
+
+circuit Between {
+    size <= 20 x 20 mm;
+    use A: Pad; use B: Pad; use C: Pad;
+    net G { A.1, B.1, C.1 }
+}
+layout Between 20 x 20 mm {
+    place A at (3, 3) mm; place B at (15.000001, 12) mm; place C between A and B;
+    route all { width: 0.3 mm; }
+}

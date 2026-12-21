@@ -105,7 +105,12 @@ pub fn kicad(b: &Board) -> String {
         ] {
             writeln!(s," (property \"{k}\" {v:?} (at 0 {y} {rot}) (layer \"{l}\") {} (effects (font (size 0.8 0.8) (thickness 0.12))))",uid()).unwrap()
         }
-        for &(at, d) in &b.d.parts[&inst.ty].holes {
+        let part = &b.d.parts[&inst.ty];
+        if let Some((w, h)) = part.body {
+            let (x, y) = part.offset;
+            writeln!(s," (fp_rect (start {}) (end {}) (stroke (width 0.1) (type default)) (fill none) (layer \"F.Fab\") {})",xy((x - w / 2, y - h / 2)),xy((x + w / 2, y + h / 2)),uid()).unwrap()
+        }
+        for &(at, d) in &part.holes {
             writeln!(s," (pad \"\" np_thru_hole circle (at {} {rot}) (size {} {}) (drill {}) (layers \"*.Cu\" \"*.Mask\") {})",xy(at),mm(d),mm(d),mm(d),uid()).unwrap();
         }
         for land in &b.lands {
@@ -180,12 +185,12 @@ pub fn kicad(b: &Board) -> String {
         }
     }
     // The scan bands are cached copper of one zone per layer.
-    for &(net, face, _, _) in &b.pours {
+    for &(net, face, solid, _) in &b.pours {
         let layer = layer_name(face, b.layers);
         let (width, gap) = b.limits[net];
         let e = b.d.edge.unwrap_or(300000);
         let outline = rect((e, e), (b.d.size.0 - e, b.d.size.1 - e));
-        writeln!(s,"(zone (net {}) (net_name \"{}\") (layer \"{layer}\") {} (hatch edge 0.5) (connect_pads (clearance {})) (min_thickness {}) (filled_areas_thickness no) (fill yes (thermal_gap 0.25) (thermal_bridge_width {})) (polygon {outline})",net+1,b.names[net],uid(),mm(gap),mm(width),mm(width)).unwrap();
+        writeln!(s,"(zone (net {}) (net_name \"{}\") (layer \"{layer}\") {} (hatch edge 0.5) (connect_pads{} (clearance {})) (min_thickness {}) (filled_areas_thickness no) (fill yes (thermal_gap 0.25) (thermal_bridge_width {})) (polygon {outline})",net+1,b.names[net],uid(),if solid {" yes"} else {""},mm(gap),mm(width),mm(width)).unwrap();
         for path in contours(b, net, face, width) {
             write!(s, " (filled_polygon (layer \"{layer}\") (pts").unwrap();
             for p in path {

@@ -276,7 +276,14 @@ impl ContextRule<'_> {
                 Bool(result)
             }
             Expr::Binary(op, x, y) => {
-                let (a, c) = (self.eval(x)?, self.eval(y)?);
+                let a = self.eval(x)?;
+                // As in the rest of the language, what cannot matter is not asked.
+                match (op.as_str(), &a) {
+                    ("&&", Bool(false)) => return Ok(Bool(false)),
+                    ("||", Bool(true)) => return Ok(Bool(true)),
+                    _ => (),
+                }
+                let c = self.eval(y)?;
                 ensure!(
                     std::mem::discriminant(&a) == std::mem::discriminant(&c),
                     "incompatible rule operands"
@@ -357,6 +364,7 @@ pub fn check(e: &Expr, b: &Board, prefix: &str, nets: &Map<String, usize>) -> Re
         pads_of: Map::new(),
         missed: vec![],
     };
+    ctx.known(e, &mut vec![])?;
     if ctx.eval(e)?.yes()? {
         return Ok(());
     }
@@ -368,6 +376,64 @@ pub fn check(e: &Expr, b: &Board, prefix: &str, nets: &Map<String, usize>) -> Re
     bail!("{}", crate::explain::told(cases))
 }
 impl ContextRule<'_> {
+    /// Every name in the rule has to exist, also in parts that are never reached.
+    fn known<'e>(&self, e: &'e Expr, vars: &mut Vec<&'e str>) -> Result<()> {
+        let path = |p: &str, vars: &[&str]| -> Result<()> {
+            let mut words = p.split('.');
+            if !vars.contains(&words.next().unwrap_or("")) {
+                return self.path(p).map(|_| ());
+            }
+            for w in words {
+                ensure!(
+                    matches!(w, "net" | "part" | "dir" | "name" | "value" | "ref" | "pad"),
+                    "unknown property {p}"
+                )
+            }
+            Ok(())
+        };
+        match e {
+            Expr::Text(_) | Expr::Length(_) => Ok(()),
+            Expr::Path(p) => path(p, vars),
+            Expr::Not(x) => self.known(x, vars),
+            Expr::Binary(_, x, y) => {
+                self.known(x, vars)?;
+                self.known(y, vars)
+            }
+            Expr::Quant(_, id, from, cond, body) => {
+                let (obj, key) = from.rsplit_once('.').context("invalid rule collection")?;
+                if vars.contains(&obj.split('.').next().unwrap_or("")) {
+                    path(obj, vars)?;
+                    ensure!(
+                        matches!(key, "pins" | "power_pins"),
+                        "invalid collection {from}"
+                    )
+                } else {
+                    self.domain(from)?;
+                }
+                vars.push(id);
+                if let Some(c) = cond {
+                    self.known(c, vars)?
+                }
+                self.known(body, vars)?;
+                vars.pop();
+                Ok(())
+            }
+            Expr::Call(name, args) => {
+                let (obj, func) = name.rsplit_once('.').unwrap_or(("", name));
+                let takes = match (func, obj.is_empty()) {
+                    ("connected" | "explicitly_terminated", true) => 1,
+                    ("distance", true) | ("connects", false) => 2,
+                    ("pad_on", false) => 1,
+                    _ => bail!("expected 'distance' or supported predicate, found {name}"),
+                };
+                ensure!(args.len() == takes, "{name} takes {takes} arguments");
+                if !obj.is_empty() {
+                    path(obj, vars)?
+                }
+                args.iter().try_for_each(|a| self.known(a, vars))
+            }
+        }
+    }
     fn show(&self, v: &Value) -> String {
         let b = self.b;
         match v {

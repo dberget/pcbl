@@ -1,0 +1,38 @@
+// expect: fail have to be in volts
+
+fab Example_2L {
+    min_trace_width:  0.15 mm;
+    min_clearance:    0.15 mm;
+    min_via_drill:    0.3 mm;
+    min_annular_ring: 0.13 mm;
+    copper_layers:    2;
+}
+part Driver {
+    kind: ic;
+    pin 1 VCC: Power;  pad 1 at (-1, 0) mm rect 1 x 1 mm;
+    pin 2 OUT: Output ;  pad 2 at (1, 0) mm rect 1 x 1 mm;
+}
+part Receiver {
+    kind: ic;
+    pin 1 VCC: Power;  pad 1 at (-1, 0) mm rect 1 x 1 mm;
+    pin 2 IN: Input accepts 0 to 4 V low 0.3 x VCC high 0.7 x VCC;  pad 2 at (1, 0) mm rect 1 x 1 mm;
+}
+
+part Pad {
+    kind: connector;
+    pin 1: Passive;
+    pad 1 at (0, 0) mm rect 1 x 1 mm;
+}
+
+circuit Shared {
+    size <= 20 x 10 mm;
+    use J1: Pad; use U1: Driver; use U2: Receiver;
+    net VCC at 3.3 V +- 10% { J1.1, U1.VCC, U2.VCC }
+    net SIG at 0 to 2.9 V low 0.1 x VCC high 0.9 x VCC { U1.OUT, U2.IN }
+}
+layout Shared 20 x 10 mm {
+    place J1 at (3, 2) mm; place U1 at (8, 5) mm; place U2 at (14, 5) mm rotate 180;
+    route VCC 0.3 mm on F.Cu: J1.1 -> (U1.VCC.x, 2 mm) -> (U2.VCC.x, 2 mm) -> U2.VCC;
+    route VCC 0.3 mm on F.Cu: (U1.VCC.x, 2 mm) -> U1.VCC;
+    route SIG 0.3 mm on F.Cu: U1.OUT -> U2.IN;
+}

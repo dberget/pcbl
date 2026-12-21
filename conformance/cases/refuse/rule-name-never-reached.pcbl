@@ -1,0 +1,30 @@
+// expect: fail found mystery
+// The rule applies to no part, but its mistake must not pass unnoticed.
+
+fab Example_2L {
+    min_trace_width:  0.15 mm;
+    min_clearance:    0.15 mm;
+    min_via_drill:    0.3 mm;
+    min_annular_ring: 0.13 mm;
+    copper_layers:    2;
+}
+part Cap { kind: capacitor;
+    pin 1: Passive; pad 1 at (-1, 0) mm rect 1 x 1 mm;
+    pin 2: Passive; pad 2 at (1, 0) mm rect 1 x 1 mm; }
+
+part Pad {
+    kind: connector;
+    pin 1: Passive;
+    pad 1 at (0, 0) mm rect 1 x 1 mm;
+}
+
+circuit Rules {
+    size <= 20 x 10 mm;
+    use A: Pad; use B: Pad; use C: Pad; use C1: Cap; use C2: Cap;
+    net X { A.1, C1.1 } net Y { B.1, C1.2, C2.1 } net Z { C.1, C2.2 }
+}
+rule one { forall cap in board.capacitors where cap.connects(X, Z): mystery(cap); }
+layout Rules 20 x 10 mm {
+    place A at (2, 5) mm; place C1 at (5, 5) mm; place B at (8, 5) mm; place C2 at (11, 5) mm; place C at (14, 5) mm;
+    route X 0.3 mm on F.Cu: A.1 -> C1.1; route Y 0.3 mm on F.Cu: C1.2 -> B.1 -> C2.1; route Z 0.3 mm on F.Cu: C2.2 -> C.1;
+}

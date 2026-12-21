@@ -269,9 +269,11 @@ pub fn fill(b: &mut Board) -> Result<()> {
                 }
             } else if !solid && matches!(f.shape, Shape::Pad(_)) {
                 let (a, c) = f.at;
-                let k = width / 2;
-                for (l, r) in [(x - g, a - k), (a + k, u + g)] {
-                    for (t, bt) in [(y - g, c - k), (c + k, v + g)] {
+                // The spokes between these four blocks are of the same net, so
+                // here the grid may only make them wider.
+                let k = (width + 1) / 2;
+                for (l, r) in [(x - g, down(a - k)), (up(a + k), u + g)] {
+                    for (t, bt) in [(y - g, down(c - k)), (up(c + k), v + g)] {
                         if l < r && t < bt {
                             blocks.push((l, t, r, bt))
                         }
@@ -403,13 +405,31 @@ pub fn lower(b: &Board, f: &Feature) -> Result<Group> {
             g.push(seg((l, t), (l, v)), root);
             g.push(seg((u, t), (u, v)), root);
         }
-        let mut row = t;
-        loop {
-            g.push(seg((l, row), (u, row)), root + 1);
-            if row == v {
-                break;
+        let mut rows: Vec<i64> = (t..v).step_by(step as usize).collect();
+        rows.push(v);
+        // Between two thin strips there is room for a small via or a track's
+        // end. Put a strip through each that joins here.
+        if r == 0 {
+            for o in &b.features {
+                if std::ptr::eq(o, f) || o.net != f.net || !o.faces(b.layers).contains(&face) {
+                    continue;
+                }
+                let ends = match &o.shape {
+                    Shape::Fill => continue,
+                    Shape::Trace(pts) => vec![pts[0], pts[pts.len() - 1]],
+                    _ => vec![o.at],
+                };
+                rows.extend(
+                    ends.iter()
+                        .filter(|p| l <= p.0 && p.0 <= u && t < p.1 && p.1 < v)
+                        .map(|p| p.1),
+                )
             }
-            row = (row + step).min(v);
+            rows.sort();
+            rows.dedup();
+        }
+        for row in rows {
+            g.push(seg((l, row), (u, row)), root + 1);
         }
     }
     Ok(g)

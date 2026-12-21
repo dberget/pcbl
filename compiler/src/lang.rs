@@ -797,6 +797,13 @@ impl Parser {
                         if self.eat("at") {
                             n.volts = Some(self.volts()?);
                             n.levels = self.levels()?;
+                            ensure!(
+                                n.levels
+                                    .iter()
+                                    .all(|(a, z)| a.pin.is_none() && z.pin.is_none()),
+                                "the levels of net {} have to be in volts. Only a part's pin can follow a supply",
+                                n.name
+                            );
                         }
                         self.need("{")?;
                         loop {
@@ -804,7 +811,10 @@ impl Parser {
                             if self.eat("}") {
                                 break;
                             }
-                            self.need(",")?
+                            self.need(",")?;
+                            if self.eat("}") {
+                                break;
+                            }
                         }
                         ensure!(
                             s.nets.iter().all(|q| q.name != n.name),

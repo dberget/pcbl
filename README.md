@@ -96,7 +96,7 @@ proofs. These properties of an accepted board are [proved](compiler/PROOFS.md):
 
 The proofs start from a list of shapes in whole nanometres. Converting the source
 to that list, the voltage checks and most custom rules are tested, not proved. The
-[test suite](conformance/README.md) has 215 boards, including each limit at its
+[test suite](conformance/README.md) has 232 boards, including each limit at its
 exact value and 1 nm past it, plus random tests. KiCad is used as a second check.
 
 ## Build

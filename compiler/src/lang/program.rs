@@ -283,6 +283,7 @@ impl Parser {
         ensure!(depth < 48, "block nesting limit");
         let mut stmts = vec![];
         let mut start = true;
+        let mut item = true;
         while !self.eat("}") {
             let line = self.line();
             let s = self.take()?;
@@ -296,7 +297,7 @@ impl Parser {
                     self.need(";")?;
                     Op::Emit(f)
                 }
-                "for" if start => {
+                "for" if item => {
                     let var = self.ident()?;
                     self.need("in")?;
                     let a = self.expression()?;
@@ -305,7 +306,7 @@ impl Parser {
                     self.need("{")?;
                     Op::For(var, a, b, self.block(depth + 1)?)
                 }
-                "if" if start => {
+                "if" if item => {
                     let test = self.expression()?;
                     self.need("{")?;
                     let yes = self.block(depth + 1)?;
@@ -338,6 +339,8 @@ impl Parser {
                 Op::Index(..) | Op::Insert(_) => false,
                 _ => true,
             };
+            // A list can hold loops and conditions too.
+            item = start || matches!(&kind, Op::Token(s) if s == ",");
             stmts.push(Statement { line, kind });
         }
         Ok(stmts)

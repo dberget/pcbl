@@ -41,6 +41,9 @@ fn compile(src: &str, layout: Option<&str>) -> Result<(String, proof::Files, pro
     let plan = route::plan(&b, start);
     geometry::physical(&b)?;
     geometry::fill(&mut b)?;
+    if !b.pours.is_empty() {
+        geometry::physical(&b)?;
+    }
     // What to say if the checker refuses, in the words of the source.
     let notes = proof::Notes::from([
         ("TPC1", explain::told(explain::conflicts(&b)?)),

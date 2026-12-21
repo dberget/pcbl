@@ -76,11 +76,13 @@ each step.
 
 ## Placement and routing requests: board.tpi
 
-Written if a board places or routes by intent. It is described in
+Written if a board places or routes by intent, has an `edge_clearance`, or has net
+classes stricter than the `fab` limits. It is described in
 [INTENT.md](INTENT.md#verified-layout-acceptance).
 
 Proved: parts are where `near`, `between`, `on edge` and `rotate` asked, tracks have
-the width that was asked for, via budgets hold, and nothing enters an area to avoid.
+the width that was asked for, via budgets hold, and nothing enters an area to avoid. All copper keeps the
+clearance and width of its net class and the distance to the edge.
 
 ## Limits of the proofs
 
@@ -89,5 +91,5 @@ the width that was asked for, via budgets hold, and nothing enters an area to av
   KiCad's checks on the exported file.
 - Copper is modelled as drawn and holes as fully plated. Manufacturing variation is not
   modelled.
-- Voltages, logic levels, your own rules, and distances to the edge, between parts and
-  between holes are tested, not proved.
+- Voltages, logic levels, custom rules, and distances between parts and between holes
+  are tested, not proved.

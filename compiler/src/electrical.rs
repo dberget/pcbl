@@ -104,13 +104,36 @@ pub fn check(b: &Board, rails: &mut [Option<Range>]) -> Result<()> {
                 )
             })
         };
+        let supply = |i: usize, x: &Bound| -> Result<Option<usize>> {
+            let part = &b.instances[b.pins[i].part].name;
+            x.pin
+                .as_ref()
+                .map(|key| Ok(b.pins[b.lookup(&format!("{part}.{key}"))?].net))
+                .transpose()
+        };
+        // Whether one bound is never above another. Two that follow the same
+        // supply see the same voltage. Both are straight lines in it, so its
+        // two ends decide. Otherwise the worst cases meet.
+        let below = |i: usize, x: &Bound, j: usize, y: &Bound| -> Result<bool> {
+            let (u, v) = (value(i, x)?, value(j, y)?);
+            let s = supply(i, x)?;
+            Ok(if s.is_some() && s == supply(j, y)? {
+                u.0 <= v.0 && u.1 <= v.1
+            } else {
+                u.1 <= v.0
+            })
+        };
         let within = |x: &Bound, upper: bool| -> Result<bool> {
             let v = value(i, x)?;
-            let same = if let Some(key) = &x.pin {
-                b.pins[b.lookup(&format!("{}.{key}", b.instances[p.part].name))?].net == n
-            } else {
-                false
-            };
+            let same = supply(i, x)? == Some(n);
+            if let (false, Some(k)) = (same, drivers[n]) {
+                let (a, z) = b.pins[k].pin.drives.as_ref().unwrap();
+                return if upper {
+                    below(k, z, i, x)
+                } else {
+                    below(i, x, k, a)
+                };
+            }
             Ok(if same {
                 if upper {
                     fixed(min) <= v.0 && fixed(max) <= v.1
@@ -151,7 +174,7 @@ pub fn check(b: &Board, rails: &mut [Option<Range>]) -> Result<()> {
                 pin(b, k)
             };
             ensure!(
-                value(k, a)?.1 <= value(i, l)?.0,
+                below(k, a, i, l)?,
                 "{} takes at most {} as low, but {who} may give {} on net {} · logic low too high",
                 pin(b, i),
                 shown((value(i, l)?.0, value(i, l)?.0)),
@@ -159,7 +182,7 @@ pub fn check(b: &Board, rails: &mut [Option<Range>]) -> Result<()> {
                 b.names[n]
             );
             ensure!(
-                value(k, z)?.0 >= value(i, h)?.1,
+                below(i, h, k, z)?,
                 "{} needs {} for high, but {who} may give only {} on net {} · logic high too low",
                 pin(b, i),
                 shown((value(i, h)?.1, value(i, h)?.1)),

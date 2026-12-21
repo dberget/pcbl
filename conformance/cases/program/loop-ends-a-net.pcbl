@@ -1,0 +1,27 @@
+// expect: pass
+
+fab Example_2L {
+    min_trace_width:  0.15 mm;
+    min_clearance:    0.15 mm;
+    min_via_drill:    0.3 mm;
+    min_annular_ring: 0.13 mm;
+    copper_layers:    2;
+}
+
+part Pad {
+    kind: connector;
+    pin 1: Passive;
+    pad 1 at (0, 0) mm rect 1 x 1 mm;
+}
+
+circuit Loop {
+    size <= 20 x 10 mm;
+    for i in 0..3 { use P[i]: Pad; }
+    use Q: Pad;
+    net G { Q.1, for i in 0..3 { P[i].1, } }
+}
+layout Loop 20 x 10 mm {
+    for i in 0..3 { place P[i] at ($(2 mm + i * 3 mm), 5 mm); }
+    place Q at (14, 5) mm;
+    route G 0.3 mm on F.Cu: P[0].1 -> Q.1;
+}
