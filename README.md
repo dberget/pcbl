@@ -17,7 +17,7 @@ bad at dragging things around in a drawing program. It works for people too.
 | **1 in 100,000** | One track 1 nm too close, hidden among 100,000 tracks. Found in 1.9 seconds. |
 | **6 milliseconds** | From source to a placed, routed and checked [hello board](compiler/examples/hello.pcbl). |
 | **8 milliseconds** | A [program](compiler/examples/filter-bank.pcbl) that writes a 65-part board. |
-| **322 random boards** | Placed and routed by itself in a minute. KiCad found nothing wrong with any of them. |
+| **322 random boards** | Placed and routed by itself in a minute. KiCad found nothing wrong with any of them. It gave up on 159 others. |
 | **43,000 broken files** | Thrown at it in the same minute. No crash. |
 | **0 rounding errors** | `0.1 + 0.2 == 0.3`, volts and ohms included. |
 
