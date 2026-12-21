@@ -131,6 +131,16 @@ pub struct Design {
     pub size: Pt,
     pub limit: Option<Pt>,
     pub edge: Option<i64>,
+    /// What to buy for a part with a value.
+    pub buys: Map<(String, String), Buy>,
+}
+/// The number in the catalogue of JLCPCB, that of the maker, and by how many
+/// degrees that catalogue has the part turned.
+#[derive(Clone, Debug)]
+pub struct Buy {
+    pub code: String,
+    pub maker: String,
+    pub turn: usize,
 }
 #[derive(Clone, Debug)]
 struct Token {
@@ -1013,6 +1023,30 @@ impl Parser {
                         self.body(d, &k, &name)?
                     }
                     "rule" => d.top.rules.push((name, self.rule(false)?)),
+                    "buy" => {
+                        ensure!(d.parts.contains_key(&name), "unknown part {name}");
+                        let value = self.string()?;
+                        self.need(":")?;
+                        let code = self.string()?;
+                        ensure!(
+                            code.len() > 1
+                                && code.starts_with('C')
+                                && code[1..].bytes().all(|c| c.is_ascii_digit()),
+                            "{code} is not a part number of JLCPCB, such as C21190"
+                        );
+                        let maker = self.string()?;
+                        let mut turn = 0;
+                        if self.eat("rotate") {
+                            turn = self.take()?.parse()?;
+                            ensure!(turn < 360 && turn % 90 == 0, "unsupported rotation")
+                        }
+                        self.need(";")?;
+                        let buy = Buy { code, maker, turn };
+                        ensure!(
+                            d.buys.insert((name.clone(), value.clone()), buy).is_none(),
+                            "{name} {value:?} is bought twice"
+                        )
+                    }
                     "layout" if d.modules.contains_key(&name) => {
                         ensure!(!layouts.contains(&name), "duplicate block layout");
                         self.body(d, &k, &name)?;

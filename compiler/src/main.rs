@@ -6,6 +6,7 @@ mod explain;
 mod export;
 mod firmware;
 mod geometry;
+mod gerber;
 mod intent;
 mod lang;
 mod order;
@@ -56,6 +57,13 @@ fn compile(src: &str, layout: Option<&str>) -> Result<(String, proof::Files, pro
     for (input, text) in &d.expanded {
         files.insert(format!("{input}.expanded.pcbl"), text.clone());
     }
+    for (ty, value) in d.buys.keys() {
+        ensure!(
+            b.instances.iter().any(|p| p.ty == *ty && p.value == *value),
+            "buy {ty} {value:?}: the board has no such part"
+        )
+    }
+    let (factory, bom, places) = (gerber::files(&b), gerber::parts(&b), gerber::places(&b));
     let svg = export::svg(&b);
     let kicad = export::kicad(&b);
     let html = export::preview(
@@ -63,8 +71,11 @@ fn compile(src: &str, layout: Option<&str>) -> Result<(String, proof::Files, pro
         &svg,
         &files["board.ir.json"],
         files.contains_key("board.tpi"),
-        &order::button(&b, &kicad),
+        &order::button(&b, &kicad, &factory, &bom, &places),
     );
+    files.extend(factory);
+    files.insert("board.bom.csv".into(), bom);
+    files.insert("board.places.csv".into(), places);
     files.insert("board.html".into(), html);
     files.insert("board.svg".into(), svg);
     files.insert("board.kicad_pcb".into(), kicad);

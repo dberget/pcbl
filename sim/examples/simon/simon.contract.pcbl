@@ -165,6 +165,22 @@ module UsbPower {
     net CC2: Signal { J1.B5, R2.1 }
 }
 
+// What to buy: the number at JLCPCB, that of the maker, and how their picture is turned.
+buy UsbC "USB4135-GF-A": "C5438410" "USB4135-GF-A";
+buy Mcu "ATtiny1614-SS": "C481364" "ATTINY1614-SSNR" rotate 270;
+buy Buzzer "buzzer PS1240P02BT": "C76871" "PS1240P02BT";
+buy Header5 "5V RX TX UPDI GND": "C2932699" "KH-2.54PH180-1X5P-L11.5";
+buy Button "button": "C2837515" "KH-6X6X5H-TJ";
+buy Led5mm "green": "C2895548" "XL-502UGD";
+buy Led5mm "red": "C2895492" "XL-502SURD";
+buy Led5mm "yellow": "C2895494" "XL-502UYD";
+buy Led5mm "blue": "C2895496" "XL-502UBD";
+buy R0603 "1k": "C21190" "0603WAF1001T5E";
+buy R0603 "470": "C23179" "0603WAF4700T5E";
+buy R0603 "5k1": "C23186" "0603WAF5101T5E";
+buy C0603 "100n 16V X7R": "C14663" "CC0603KRX7R9BB104";
+buy C0805 "4u7 16V X5R": "C1779" "CL21A475KAQNNNE";
+
 circuit Simon {
     size           <= 70 x 60 mm;
     edge_clearance >= 0.400 mm;

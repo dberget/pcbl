@@ -66,6 +66,8 @@ Open the optional HTML file in a browser. It is self-contained.
 | board.tpi | [TPI1](INTENT.md#verified-layout-acceptance) placement, proximity, class and routing obligations on the same TPR2 records |
 | board.kicad_pcb | KiCad layout with the generated geometry |
 | board.kicad_pro | KiCad settings: the board's limits and net classes. KiCad rewrites it, so replay does not compare it |
+| board-F_Cu.gtl and others | Gerber X2 layers and Excellon drills for a factory |
+| board.bom.csv, board.places.csv | Parts and their positions for assembly, from the `buy` lines |
 | board.html, board.svg | Interactive inspection and static drawing |
 | board.net.json, board.U2.h | Netlist, and the pins of each AVR chip for [firmware](../sim/README.md) |
 

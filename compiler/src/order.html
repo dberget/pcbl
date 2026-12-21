@@ -1,8 +1,11 @@
 <!--order--><style>
 #order{width:auto;display:inline-block;margin:0;background:#ffb454;color:#1a1204;border:0;border-radius:7px;padding:7px 14px;font:600 14px system-ui,sans-serif;cursor:pointer}
-#order-box{max-width:520px;color:#dbe4ee;background:#111924;border:1px solid #33465d;border-radius:12px;padding:20px 22px;font:14px/1.5 system-ui,sans-serif}
+#order-box{max-width:560px;color:#dbe4ee;background:#111924;border:1px solid #33465d;border-radius:12px;padding:20px 22px;font:14px/1.5 system-ui,sans-serif}
 #order-box::backdrop{background:#000a}
 #order-box h2{margin:0 0 8px;font-size:18px;color:inherit}
+#order-box h3{margin:14px 0 4px;font-size:14px;color:#ffb454}
+#order-box a{color:#8fb8ff}
+#order-box ol{margin:6px 0 10px;padding-left:20px}
 #order-box ul{margin:6px 0 14px;padding-left:20px}
 #order-box pre{max-height:150px;overflow:auto;background:#0b1118;border-radius:7px;padding:8px 10px;margin:6px 0 14px;font:12px/1.5 ui-monospace,monospace;color:#b9c7d6;white-space:pre-wrap;height:auto}
 #order-box div{display:flex;gap:10px;flex-wrap:wrap}
@@ -10,13 +13,23 @@
 #order-box form button{background:#ffb454;color:#1a1204;border:0;font-weight:600}
 #order-box button:disabled{opacity:.45;cursor:default}
 </style><button id="order" type="button">Order</button>
-<dialog id="order-box" aria-labelledby="order-title"><h2 id="order-title">@title@</h2>
+<dialog id="order-box" aria-labelledby="order-title"><h2 id="order-title">Order this board</h2>
 @body@
-<div>@form@<button type="button" id="order-parts-copy">Copy parts list</button><button type="button" id="order-close">Close</button></div></dialog>
-<script type="application/json" id="order-board">@file@</script>
-<script>(()=>{const g=i=>document.getElementById(i),box=g('order-box'),file=g('order-file');
+<div><button type="button" id="order-parts-copy">Copy parts list</button><button type="button" id="order-close">Close</button></div></dialog>
+<script type="application/json" id="order-data">@data@</script>
+<script>(()=>{const g=i=>document.getElementById(i),box=g('order-box'),file=g('order-file'),D=JSON.parse(g('order-data').textContent);
 g('order').onclick=()=>box.showModal();g('order-close').onclick=()=>box.close();
 g('order-parts-copy').onclick=async e=>{await navigator.clipboard.writeText(g('order-parts').textContent);e.target.textContent='Copied'};
 // The shop gets the board as if it were chosen in its own upload form.
-if(file){const t=new DataTransfer();t.items.add(new File([JSON.parse(g('order-board').textContent)],file.dataset.name));file.files=t.files}
+if(file){const t=new DataTransfer();t.items.add(new File([D.kicad],file.dataset.name));file.files=t.files}
+const crc=b=>{let c=~0;for(const x of b){c^=x;for(let k=0;k<8;k++)c=c>>>1^(c&1?0xedb88320:0)}return~c>>>0};
+// A zip file without compression.
+function zip(files){const e=new TextEncoder,out=[],dir=[];let at=0,n=0,size=0;for(const k in files){const name=e.encode(k),b=e.encode(files[k]),
+h=(sig,mid,end)=>{const v=new DataView(new ArrayBuffer(sig===0x04034b50?30:46));let p=0;const w=(x,s)=>{s===2?v.setUint16(p,x,true):v.setUint32(p,x,true);p+=s};
+w(sig,4);if(mid)w(20,2);w(20,2);w(0,2);w(0,2);w(0,2);w(33,2);w(crc(b),4);w(b.length,4);w(b.length,4);w(name.length,2);w(0,2);if(mid){w(0,2);w(0,2);w(0,2);w(0,4);w(end,4)}return new Uint8Array(v.buffer)};
+const a=h(0x04034b50),c=h(0x02014b50,true,at);out.push(a,name,b);dir.push(c,name);at+=a.length+name.length+b.length;size+=c.length+name.length;n++}
+const v=new DataView(new ArrayBuffer(22));v.setUint32(0,0x06054b50,true);v.setUint16(8,n,true);v.setUint16(10,n,true);v.setUint32(12,size,true);v.setUint32(16,at,true);
+return new Blob([...out,...dir,v.buffer],{type:'application/zip'})}
+for(const b of box.querySelectorAll('[data-get]'))b.onclick=()=>{const k=b.dataset.get,[end,data]=k==='zip'?['-gerbers.zip',zip(D.zip)]:[k==='bom'?'-bom.csv':'-cpl.csv',new Blob([D[k]],{type:'text/csv'})];
+const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=D.name+end;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1e4)};
 })()</script><!--/order-->

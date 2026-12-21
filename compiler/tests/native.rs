@@ -249,3 +249,56 @@ fn order_button() {
     assert!(!html.contains("https://oshpark.com/import"));
     assert!(html.contains("edge_clearance is 0.38 mm, and has to be 0.381 mm"));
 }
+/// Factory files: every pad, hole and part of Simon is in them once.
+#[test]
+fn factory_files() {
+    let c = Case::new("factory");
+    let src = "../sim/examples/simon/simon.contract.pcbl";
+    let layout = Some("../sim/examples/simon/simon.layout.pcbl");
+    c.run("build", src, layout, "");
+    let read = |n: &str| fs::read_to_string(c.0.join("out").join(n)).unwrap();
+    let kicad = read("board.kicad_pcb");
+    let count = |t: &str, w: &str| t.matches(w).count();
+    let (pads, smd) = (count(&kicad, "(pad \""), count(&kicad, " smd "));
+    assert_eq!(count(&read("board-F_Mask.gts"), "D03*"), pads);
+    assert_eq!(count(&read("board-B_Mask.gbs"), "D03*"), pads - smd);
+    assert_eq!(count(&read("board-F_Paste.gtp"), "D03*"), smd);
+    let holes = read("board-PTH.drl");
+    let holes = holes.lines().filter(|l| l.starts_with('X')).count();
+    assert_eq!(holes, count(&kicad, "(drill "));
+    for n in [
+        "board-F_Cu.gtl",
+        "board-B_Cu.gbl",
+        "board-F_Silkscreen.gto",
+        "board-Edge_Cuts.gm1",
+    ] {
+        assert!(read(n).ends_with("M02*\n"), "{n}")
+    }
+    let (bom, places) = (read("board.bom.csv"), read("board.places.csv"));
+    assert_eq!(places.lines().count() - 1, count(&kicad, "(footprint "));
+    assert!(bom.contains("\"SW1,SW2,SW3,SW4\",\"Button\",\"C2837515\""));
+    assert!(places.contains("\"U1\",22.000000mm,-26.000000mm,Top,270"));
+    // The header is given by its middle, not by its first pin.
+    assert!(places.contains("\"J1\",9.080000mm,-46.000000mm,Top,90"));
+    assert!(read("board.html").contains("cart.jlcpcb.com"));
+}
+#[test]
+fn refuses_bad_buys() {
+    let c = Case::new("buys");
+    let text = fs::read_to_string("../sim/examples/simon/simon.contract.pcbl").unwrap();
+    let layout = Some("../sim/examples/simon/simon.layout.pcbl");
+    let line = "buy Button \"button\": \"C2837515\" \"KH-6X6X5H-TJ\";";
+    assert!(text.contains(line));
+    for (new, error) in [
+        (line.replace("C2837515", "2837515"), "not a part number"),
+        (line.replace("\"button\"", "\"buton\""), "has no such part"),
+        (line.replace("buy Button", "buy Buton"), "unknown part"),
+        (format!("{line}\n{line}"), "bought twice"),
+        (line.replace(';', " rotate 45;"), "unsupported rotation"),
+    ] {
+        let src = c.0.join("a.pcbl");
+        fs::write(&src, text.replace(line, &new)).unwrap();
+        c.run("build", src.to_str().unwrap(), layout, error);
+        assert!(!c.0.join("out").exists());
+    }
+}

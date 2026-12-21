@@ -67,10 +67,10 @@ pub fn kicad_project(b: &Board) -> String {
     format!("{project:#}\n")
 }
 /// Height and line width of printed text, and the width of a letter.
-const TEXT: i64 = 900_000;
-const LINE: i64 = 150_000;
-const LETTER: i64 = 830_000;
-const DOT: i64 = 250_000;
+pub const TEXT: i64 = 900_000;
+pub const LINE: i64 = 150_000;
+pub const LETTER: i64 = 830_000;
+pub const DOT: i64 = 250_000;
 
 type Box4 = (i64, i64, i64, i64);
 fn apart(a: Box4, c: Box4) -> bool {
@@ -82,7 +82,7 @@ fn around(p: Pt, w: i64, h: i64) -> Box4 {
 /// Where the name of each part is printed, and a dot at pin 1 of parts with
 /// more than two pins and at the cathode of diodes. Both stay off pads, holes,
 /// bodies and each other. A name without room goes to the middle of its part.
-fn print(b: &Board) -> Vec<(Pt, Option<Pt>)> {
+pub fn print(b: &Board) -> Vec<(Pt, Option<Pt>)> {
     let edge = 300_000;
     let inside = |r: Box4| {
         r.0 >= edge && r.1 >= edge && r.2 <= b.d.size.0 - edge && r.3 <= b.d.size.1 - edge
@@ -467,7 +467,7 @@ pub fn preview(b: &Board, svg: &str, ir: &str, intent: bool, order: &str) -> Str
 // KiCad treats separate filled polygons as separate islands. Join the
 // clockwise band boundaries at a spanning tree of full-width seams.
 // Other shared edges remain doubled cuts around holes, with zero area.
-fn contours(b: &Board, net: usize, face: usize, width: i64) -> Vec<Vec<Pt>> {
+pub fn contours(b: &Board, net: usize, face: usize, width: i64) -> Vec<Vec<Pt>> {
     let bands: Vec<_> = b
         .features
         .iter()

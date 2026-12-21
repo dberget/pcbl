@@ -252,6 +252,18 @@ layout Supplies 34 x 22 mm {
   [function](compiler/PROGRAMMING.md) that writes the declarations.
 - Blocks have fixed coordinates. A module cannot contain blocks of another.
 
+## buy: which part to order
+
+```pcbl
+buy R0603 "1k": "C21190" "0603WAF1001T5E";
+buy Mcu "ATtiny1614-SS": "C481364" "ATTINY1614-SSNR" rotate 270;
+```
+
+For each part with that value: the number in the catalogue of JLCPCB, which assembles
+boards, and the number of the maker. `rotate` is the angle by which their picture is
+turned against the `part` here. Parts without a line are not placed. The compiler does
+not know whether a part fits its footprint, or whether it is in stock.
+
 ## rule: custom conditions
 
 ```pcbl

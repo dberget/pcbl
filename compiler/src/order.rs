@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The order button of board.html. It hands the board to a shop, where the
 //! person sees a preview and the price, and decides.
-use crate::{board::Board, explain::mm};
+use crate::{
+    board::{Board, Shape},
+    explain::mm,
+};
 use std::{collections::BTreeMap, fmt::Write};
 
 /// What OSH Park needs for two layers, in nm, from docs.oshpark.com in December 2026.
@@ -69,38 +72,110 @@ fn parts(b: &Board) -> String {
     }
     o
 }
-pub fn button(b: &Board, kicad: &str) -> String {
-    let bad = problems(b);
-    let list = format!("<pre id=\"order-parts\">{}</pre>", text(&parts(b)));
+/// What JLCPCB needs for two layers without extra cost, from their page of
+/// capabilities in December 2026. Holes of parts need more copper than vias.
+fn problems_assembled(b: &Board) -> Vec<String> {
+    let mut out = vec![];
+    for (key, need) in [("min_trace_width", 100_000), ("min_clearance", 100_000)] {
+        if b.d.fab[key] < need {
+            out.push(format!("{key} has to be {} mm", mm(need)))
+        }
+    }
+    if b.d.edge.unwrap_or(0) < 200_000 {
+        out.push("edge_clearance has to be 0.2 mm".into())
+    }
+    if b.layers != 2 {
+        out.push("this button is for boards with two layers".into())
+    }
+    for f in b.features.iter().filter(|f| f.drill > 0) {
+        let via = matches!(f.shape, Shape::Via);
+        let ring = if via { 75_000 } else { 180_000 };
+        if f.drill < 300_000 || f.span() - f.drill < 2 * ring {
+            let text = format!(
+                "{} at {}: holes need 0.3 mm, with {} mm of copper around",
+                if via { "a via" } else { "a pad" },
+                crate::explain::spot(f.at),
+                mm(ring)
+            );
+            out.push(text)
+        }
+    }
+    if b.d.buys.is_empty() {
+        out.push("the source has no buy lines, which say which parts to use".into())
+    }
+    out
+}
+fn list(rows: &[String]) -> String {
+    rows.iter()
+        .map(|r| format!("<li>{}</li>", text(r)))
+        .collect()
+}
+pub fn button(
+    b: &Board,
+    kicad: &str,
+    factory: &[(String, String)],
+    bom: &str,
+    places: &str,
+) -> String {
     let area = b.d.size.0 as f64 * b.d.size.1 as f64 / 25_400_000f64.powi(2);
     let name = b.d.name.replace(|c: char| !c.is_ascii_alphanumeric(), "_");
-    let (title, body, form, file) = if bad.is_empty() {
-        (
-            "Order bare boards from OSH Park",
-            format!(
-                "<p>This sends the board to oshpark.com and opens their page with it. There you see a preview and the price, and nothing is ordered before you pay.</p><ul><li>{} x {} mm, about ${:.0} for three boards</li><li>Its proved limits meet what they ask for two layers</li><li>Check the footprints against the parts that you buy</li></ul>You also need these parts, for one board:{list}",
-                mm(b.d.size.0), mm(b.d.size.1), area * PRICE
-            ),
-            format!("<form action=\"https://oshpark.com/import\" method=\"post\" enctype=\"multipart/form-data\" target=\"_blank\"><input type=\"file\" name=\"file\" id=\"order-file\" data-name=\"{name}.kicad_pcb\" hidden><button>Open at OSH Park</button></form>"),
-            serde_json::to_string(kicad).unwrap().replace('<', "\\u003c"),
+    let (bare, assembled) = (problems(b), problems_assembled(b));
+    let mut body = String::from("<h3>Assembled, by JLCPCB</h3>");
+    let mut data = serde_json::Map::new();
+    if assembled.is_empty() {
+        let left: Vec<String> = b
+            .instances
+            .iter()
+            .filter(|p| !b.d.buys.contains_key(&(p.ty.clone(), p.value.clone())))
+            .map(|p| format!("{} ({} {})", p.name, p.ty, p.value))
+            .collect();
+        write!(
+            body,
+            "<ol><li><button type=\"button\" data-get=\"zip\">Board</button> <button type=\"button\" data-get=\"bom\">Parts</button> <button type=\"button\" data-get=\"places\">Places</button> Save these three files.</li><li><a href=\"https://cart.jlcpcb.com/quote\" target=\"_blank\" rel=\"noopener\">Open JLCPCB</a> and add the board file. Turn on PCB Assembly for the top side, and set Confirm Parts Placement to Yes. The next step needs an account.</li><li>Add the other two files when it asks for BOM and CPL.</li><li>In their preview, check that pin 1 of every chip is at its dot and that the parts sit on their pads. Turn those that do not.</li></ol><p>Chips arrive empty. Firmware has to be loaded afterwards.{}</p>",
+            if left.is_empty() { String::new() } else {
+                format!(" Not in the parts list, so not placed: {}.", text(&left.join(", ")))
+            }
         )
-    } else {
-        let mut o = String::from(
-            "<p>OSH Park may not be able to make this board, because of its limits:</p><ul>",
+        .unwrap();
+        data.insert(
+            "zip".into(),
+            factory
+                .iter()
+                .map(|(n, t)| (n.clone(), t.clone().into()))
+                .collect::<serde_json::Map<_, _>>()
+                .into(),
         );
-        for p in bad {
-            write!(o, "<li>{}</li>", text(&p)).unwrap()
-        }
-        (
-            "Not ready to order",
-            o + "</ul><p>Change them in the source and build again.</p>" + &list,
-            String::new(),
-            "null".into(),
+        data.insert("bom".into(), bom.into());
+        data.insert("places".into(), places.into());
+    } else {
+        write!(body, "<ul>{}</ul>", list(&assembled)).unwrap()
+    }
+    body += "<h3>Bare boards, by OSH Park</h3>";
+    if bare.is_empty() {
+        write!(
+            body,
+            "<p>{} x {} mm, about ${:.0} for three. This sends the board to oshpark.com and opens their page with a preview and the price. Nothing is ordered before you pay.</p><form action=\"https://oshpark.com/import\" method=\"post\" enctype=\"multipart/form-data\" target=\"_blank\"><input type=\"file\" name=\"file\" id=\"order-file\" data-name=\"{name}.kicad_pcb\" hidden><button>Open at OSH Park</button></form>",
+            mm(b.d.size.0), mm(b.d.size.1), area * PRICE
         )
-    };
+        .unwrap();
+        data.insert("kicad".into(), kicad.into());
+    } else {
+        write!(
+            body,
+            "<p>The limits in the source have to be stricter:</p><ul>{}</ul>",
+            list(&bare)
+        )
+        .unwrap()
+    }
+    write!(body, "<h3>Parts</h3><p>Check the footprints against the parts that you use.</p><pre id=\"order-parts\">{}</pre>", text(&parts(b))).unwrap();
+    data.insert("name".into(), name.into());
     include_str!("order.html")
-        .replace("@title@", title)
-        .replace("@body@", &body)
-        .replace("@form@", &form)
-        .replace("@file@", &file)
+        .replacen("@body@", &body, 1)
+        .replacen(
+            "@data@",
+            &serde_json::Value::from(data)
+                .to_string()
+                .replace('<', "\\u003c"),
+            1,
+        )
 }

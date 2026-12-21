@@ -31,11 +31,16 @@ Each has the board, the firmware in C, and a script that uses it.
 
 ## Order
 
-`board.html` and `sim.html` have an order button. It sends the board to
-[OSH Park](https://oshpark.com) and opens their page with a preview and the price.
-Nothing is ordered before you pay there. The button works if the limits in the source
-are at least those that OSH Park asks for, and otherwise lists what to change. It is
-for bare boards with two layers. The parts have to be bought separately.
+`board.html` and `sim.html` have an order button.
+
+- **Assembled, by [JLCPCB](https://jlcpcb.com):** saves the three files that they ask
+  for and opens their quote page. The parts come from the `buy` lines in the source,
+  which [simon](examples/simon) has. Check the preview there: chips can be turned.
+- **Bare, by [OSH Park](https://oshpark.com):** sends the board and opens their page
+  with a preview and the price.
+
+Nothing is ordered before you pay there. If the board does not meet what a shop asks
+for, the button lists what to change. Chips arrive empty in both cases.
 
 ## Pins come from the board
 
