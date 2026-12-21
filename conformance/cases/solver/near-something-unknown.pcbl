@@ -1,0 +1,29 @@
+// expect: fail Q9 | unknown
+
+fab P {
+    min_trace_width: 0.15 mm;
+    min_clearance: 0.2 mm;
+    min_via_drill: 0.3 mm;
+    min_annular_ring: 0.15 mm;
+    copper_layers: 2;
+    min_hole_spacing: 0.25 mm;
+    min_part_spacing: 0.3 mm;
+}
+part H {
+    kind: connector;
+    pin 1: Passive;
+    pad 1 at (0, 0) mm circle 1 mm drill 0.6 mm;
+}
+part R {
+    kind: resistor;
+    pin 1: Passive; pad 1 at (-1, 0) mm rect 1 x 1.4 mm;
+    pin 2: Passive; pad 2 at (1, 0) mm rect 1 x 1.4 mm;
+}
+board Solve 24 x 16 mm {
+    place A: R near Q9.1 within 5 mm;
+    place B: R at (12, 8) mm;
+    net X { A.1, B.1 }
+    unused A.2: "x";
+    unused B.2: "x";
+    route all {}
+}

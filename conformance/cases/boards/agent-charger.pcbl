@@ -1,0 +1,314 @@
+// expect: pass
+// Written by an agent. The parts came from KiCad's libraries, CC-BY-SA with an exception for designs.
+
+// Single-cell LiPo charger: USB-C in, about 400 mA charge, 3.3 V out.
+//
+// With USB plugged in, the 3.3 V regulator runs from USB through D1, and Q1 keeps
+// it off the cell, so that the load cannot stop the charger from finishing.
+// Without USB, R5 pulls Q1's gate low and the cell feeds the regulator.
+
+fab Cheap_2L {
+    min_trace_width:  0.150 mm;
+    min_clearance:    0.150 mm;
+    min_via_drill:    0.300 mm;
+    min_annular_ring: 0.150 mm;
+    copper_layers:    2;
+    min_hole_spacing: 0.300 mm;
+    min_part_spacing: 0.250 mm;
+}
+
+netclass Power {
+    trace_width       >= 0.400 mm;
+    clearance_to(any) >= 0.200 mm;
+}
+
+netclass Signal {
+    trace_width       >= 0.200 mm;
+    clearance_to(any) >= 0.150 mm;
+}
+
+// USB_C_Receptacle_PowerOnly_6P from KiCad's libraries: symbol Connector:USB_C_Receptacle_PowerOnly_6P, footprint Connector_USB:USB_C_Receptacle_GCT_USB4135-GF-A_6P_TopMnt_Horizontal
+// USB Power-Only 6P Type-C Receptacle connector
+// Datasheet: https://www.usb.org/sites/default/files/documents/usb_type-c.zip
+// KiCad has no voltages. Add drives, accepts, low and high from the datasheet.
+part UsbC {
+    kind: connector;
+    body 8.94 x 6.905 mm;
+    pin A5 CC1: Bidirectional;
+    pin A9 VBUS: Passive;
+    pin A12 GND: Passive;
+    pin B5 CC2: Bidirectional;
+    pin B9 VBUS: Passive;
+    pin B12 GND: Passive;
+    pin SH SHIELD: Passive;
+    pad A5 at (-0.5, -3.0325) mm roundrect 0.7 x 1.2 mm radius 0.175 mm;
+    pad A9 at (1.52, -3.0325) mm roundrect 0.76 x 1.2 mm radius 0.19 mm;
+    pad A12 at (2.75, -3.0325) mm roundrect 0.8 x 1.2 mm radius 0.2 mm;
+    pad B5 at (0.5, -3.0325) mm roundrect 0.7 x 1.2 mm radius 0.175 mm;
+    pad B9 at (-1.52, -3.0325) mm roundrect 0.76 x 1.2 mm radius 0.19 mm;
+    pad B12 at (-2.75, -3.0325) mm roundrect 0.8 x 1.2 mm radius 0.2 mm;
+    pad SH at (-5.125, -2.9775) mm roundrect 1.8 x 1.35 mm radius 0.25 mm;
+    pad SH at (-5.125, 0.6025) mm roundrect 1.8 x 1.5 mm radius 0.25 mm;
+    pad SH at (5.125, -2.9775) mm roundrect 1.8 x 1.35 mm radius 0.25 mm;
+    pad SH at (5.125, 0.6025) mm roundrect 1.8 x 1.5 mm radius 0.25 mm;
+}
+// MCP73831-2-OT from KiCad's libraries: symbol Battery_Management:MCP73831-2-OT, footprint Package_TO_SOT_SMD:SOT-23-5
+// Single cell, Li-Ion/Li-Po charge management controller, 4.20V, Tri-State Status Output, in SOT23-5 package
+// Datasheet: http://ww1.microchip.com/downloads/en/DeviceDoc/20001984g.pdf
+// KiCad has no voltages. Add drives, accepts, low and high from the datasheet.
+part Charger {
+    kind: ic;
+    body 1.6 x 2.9 mm;
+    pin 1 STAT: Output drives 0 V to V_DD low 1 V high V_DD - 1 V;   // three-state: low while charging, high when done
+    pin 2 V_SS: Power;
+    pin 3 V_BAT: Power accepts 0 V to 4.232 V;     // regulates to 4.20 V +- 0.75%; the cell sets the voltage below that
+    pin 4 V_DD: Power accepts 3.75 to 6 V;
+    pin 5 PROG: Input accepts 0 V to V_DD;
+    pad 1 at (-1.1375, -0.95) mm roundrect 1.325 x 0.6 mm radius 0.15 mm;
+    pad 2 at (-1.1375, 0) mm roundrect 1.325 x 0.6 mm radius 0.15 mm;
+    pad 3 at (-1.1375, 0.95) mm roundrect 1.325 x 0.6 mm radius 0.15 mm;
+    pad 4 at (1.1375, 0.95) mm roundrect 1.325 x 0.6 mm radius 0.15 mm;
+    pad 5 at (1.1375, -0.95) mm roundrect 1.325 x 0.6 mm radius 0.15 mm;
+}
+// AP2112K-3.3 from KiCad's libraries: symbol Regulator_Linear:AP2112K-3.3, footprint Package_TO_SOT_SMD:SOT-23-5
+// 600mA low dropout linear regulator, with enable pin, 3.8V-6V input voltage range, 3.3V fixed positive output, SOT-23-5
+// Datasheet: https://www.diodes.com/assets/Datasheets/AP2112.pdf
+// KiCad has no voltages. Add drives, accepts, low and high from the datasheet.
+part Ldo {
+    kind: ic;
+    body 1.6 x 2.9 mm;
+    pin 1 VIN: Power accepts 2.5 to 6 V;
+    pin 2 GND: Power;
+    pin 3 EN: Input accepts 0 V to 6 V low 0.4 V high 1.5 V;
+    pin 4 NC: Passive;   // not connected inside, says the library
+    pin 5 VOUT: Power drives 3.3 V +- 2%;           // while VIN is above about 3.55 V
+    pad 1 at (-1.1375, -0.95) mm roundrect 1.325 x 0.6 mm radius 0.15 mm;
+    pad 2 at (-1.1375, 0) mm roundrect 1.325 x 0.6 mm radius 0.15 mm;
+    pad 3 at (-1.1375, 0.95) mm roundrect 1.325 x 0.6 mm radius 0.15 mm;
+    pad 4 at (1.1375, 0.95) mm roundrect 1.325 x 0.6 mm radius 0.15 mm;
+    pad 5 at (1.1375, -0.95) mm roundrect 1.325 x 0.6 mm radius 0.15 mm;
+}
+// AO3401A from KiCad's libraries: symbol Transistor_FET:AO3401A, footprint Package_TO_SOT_SMD:SOT-23
+// -4.0A Id, -30V Vds, P-Channel MOSFET, SOT-23
+// Datasheet: http://www.aosmd.com/pdfs/datasheet/AO3401A.pdf
+// KiCad has no voltages. Add drives, accepts, low and high from the datasheet.
+part Pfet {
+    kind: other;
+    body 1.3 x 2.9 mm;
+    pin 1 G: Input accepts S - 12 V to S + 12 V;
+    pin 2 S: Passive accepts 0 to 30 V;
+    pin 3 D: Passive accepts 0 to 30 V;
+    pad 1 at (-0.9375, -0.95) mm roundrect 1.475 x 0.6 mm radius 0.15 mm;
+    pad 2 at (-0.9375, 0.95) mm roundrect 1.475 x 0.6 mm radius 0.15 mm;
+    pad 3 at (0.9375, 0) mm roundrect 1.475 x 0.6 mm radius 0.15 mm;
+}
+// D_Schottky from KiCad's libraries: symbol Device:D_Schottky, footprint Diode_SMD:D_SOD-123
+// Schottky diode
+part Schottky {
+    kind: diode;
+    body 2.8 x 1.8 mm;
+    pin 1 K: Passive;
+    pin 2 A: Passive;
+    pad 1 at (-1.65, 0) mm roundrect 0.9 x 1.2 mm radius 0.225 mm;
+    pad 2 at (1.65, 0) mm roundrect 0.9 x 1.2 mm radius 0.225 mm;
+}
+// C from KiCad's libraries: symbol Device:C, footprint Capacitor_SMD:C_0805_2012Metric
+// Unpolarized capacitor
+part C0805 {
+    kind: capacitor;
+    rated 16 V;
+    body 2 x 1.25 mm;
+    pin 1: Passive;
+    pin 2: Passive;
+    pad 1 at (-0.95, 0) mm roundrect 1 x 1.45 mm radius 0.25 mm;
+    pad 2 at (0.95, 0) mm roundrect 1 x 1.45 mm radius 0.25 mm;
+}
+// R from KiCad's libraries: symbol Device:R, footprint Resistor_SMD:R_0603_1608Metric
+// Resistor
+part R0603 {
+    kind: resistor;
+    body 1.6 x 0.825 mm;
+    pin 1: Passive;
+    pin 2: Passive;
+    pad 1 at (-0.825, 0) mm roundrect 0.8 x 0.95 mm radius 0.2 mm;
+    pad 2 at (0.825, 0) mm roundrect 0.8 x 0.95 mm radius 0.2 mm;
+}
+// LED from KiCad's libraries: symbol Device:LED, footprint LED_SMD:LED_0603_1608Metric
+// Light emitting diode
+part Led0603 {
+    kind: led;
+    body 1.6 x 0.8 mm;
+    pin 1 K: Passive;
+    pin 2 A: Passive;
+    pad 1 at (-0.7875, 0) mm roundrect 0.875 x 0.95 mm radius 0.21875 mm;
+    pad 2 at (0.7875, 0) mm roundrect 0.875 x 0.95 mm radius 0.21875 mm;
+}
+// Conn_01x02 from KiCad's libraries: symbol Connector_Generic:Conn_01x02, footprint Connector_JST:JST_PH_S2B-PH-K_1x02_P2.00mm_Horizontal
+// Generic connector, single row, 01x02, script generated (kicad-library-utils/schlib/autogen/connector/)
+part BatteryJst {
+    kind: connector;
+    body 5.9 x 7.6 mm at (1, 2.45) mm;
+    pin 1 Pin_1: Passive;
+    pin 2 Pin_2: Passive;
+    pad 1 at (0, 0) mm roundrect 1.2 x 1.75 mm radius 0.25 mm drill 0.75 mm;
+    pad 2 at (2, 0) mm oval 1.2 x 1.75 mm drill 0.75 mm;
+}
+// Conn_01x02 from KiCad's libraries: symbol Connector_Generic:Conn_01x02, footprint Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical
+// Generic connector, single row, 01x02, script generated (kicad-library-utils/schlib/autogen/connector/)
+part Header2 {
+    kind: connector;
+    body 2.54 x 5.08 mm at (0, 1.27) mm;
+    pin 1 Pin_1: Passive;
+    pin 2 Pin_2: Passive;
+    pad 1 at (0, 0) mm rect 1.7 x 1.7 mm drill 1 mm;
+    pad 2 at (0, 2.54) mm circle 1.7 mm drill 1 mm;
+}
+
+circuit Charger400 {
+    size           <= 40 x 30 mm;
+    edge_clearance >= 0.300 mm;
+
+    use J1: UsbC "USB4135-GF-A";
+    use J2: BatteryJst "LiPo, pin 1 is +";
+    use J3: Header2 "3V3, GND";
+    use U1: Charger "MCP73831T-2ACI/OT";
+    use U2: Ldo "AP2112K-3.3";
+    use Q1: Pfet "AO3401A";
+    use D1: Schottky "B5819W";
+    use D2: Led0603 "red, charging";
+    use R1: R0603 "5k1 1%";        // CC1 pull-down: tells the source this is a sink
+    use R2: R0603 "5k1 1%";        // CC2 pull-down
+    use R3: R0603 "2k49 1%";       // 1000 V / 2.49 kohm = 402 mA
+    use R4: R0603 "1k";            // about 2.5 mA in the LED
+    use R5: R0603 "10k";           // low enough that D1's leakage cannot lift the gate
+    use C1: C0805 "4u7 16V X5R";   // VBUS and VSYS together stay below USB's 10 uF
+    use C2: C0805 "4u7 16V X5R";
+    use C3: C0805 "4u7 16V X5R";
+    use C4: C0805 "4u7 16V X5R";
+
+    place J1 at (3.4525, 12) mm rotate 270;   // its mouth is flush with the left edge
+
+    net VBUS: Power at 4.4 to 5.5 V { J1.A9, J1.B9, C1.1, U1.V_DD, D1.A, Q1.G, R5.1, R4.1 }
+    net VBAT: Power at 3.0 to 4.232 V { U1.V_BAT, C2.1, J2.1, Q1.D }
+    net VSYS: Power at 2.9 to 5.5 V { D1.K, Q1.S, C3.1, U2.VIN, U2.EN }
+    net V3V3: Power { U2.VOUT, C4.1, J3.1 }
+    net GND: Power at 0 V { J1.A12, J1.B12, J1.SH, U1.V_SS, U2.GND, R1.2, R2.2, R3.2, R5.2,
+                            C1.2, C2.2, C3.2, C4.2, J2.2, J3.2 }
+    net CC1: Signal { J1.A5, R1.1 }
+    net CC2: Signal { J1.B5, R2.1 }
+    net PROG: Signal at 0 to 1.1 V { U1.PROG, R3.1 }
+    net LED_A: Signal { R4.2, D2.A }
+    net STAT: Signal { D2.K, U1.STAT }
+
+    unused U2.NC: "Not connected inside the regulator";
+}
+
+rule every_pin_joined {
+    forall p in board.pins: connected(p) || explicitly_terminated(p);
+}
+
+// Both chips need their input and output capacitors close to be stable.
+rule decoupling {
+    forall ic in board.ics, p in ic.power_pins where p.net != GND:
+        exists c in board.capacitors where c.connects(p.net, GND):
+            distance(p.pad, c.pad_on(p.net)) <= 3.000 mm;
+}
+
+// The PROG pin sets the current from a small one, so its node stays short.
+rule prog_resistor_close {
+    forall p in board.pins where p.net == PROG:
+        exists r in board.resistors where r.connects(PROG, GND):
+            distance(p.pad, r.pad_on(PROG)) <= 3.000 mm;
+}
+
+rule cc_resistors_close {
+    forall p in board.pins where p.net == CC1 || p.net == CC2:
+        exists r in board.resistors where r.connects(p.net, GND):
+            distance(p.pad, r.pad_on(p.net)) <= 5.000 mm;
+}
+// --- layout ---
+layout Charger400 36 x 22 mm {
+    place R1 at (9.6, 11.2) mm;
+    place R2 at (9.6, 12.8) mm;
+    place J2 at (29.75, 15) mm rotate 90;      // mouth flush with the right edge
+    place J3 at (29, 5.05) mm;
+
+    place D1 at (14.15, 5.05) mm rotate 180;
+    place C3 at (18.6, 6) mm rotate 270;
+    place U2 at (22, 6) mm;
+    place C4 at (25.2, 6) mm rotate 270;
+    place Q1 at (22.5, 10) mm rotate 270;
+    place R5 at (26, 9.0625) mm;
+
+    place C1 at (16.6, 14) mm rotate 270;
+    place U1 at (20, 14) mm rotate 180;
+    place C2 at (23.6, 14) mm rotate 270;
+    place R3 at (18.8625, 17.3) mm rotate 270;
+    place R4 at (14.5, 19.8) mm;
+    place D2 at (18.2, 19.8) mm rotate 180;
+
+    // USB-C
+    route CC1 0.25 mm on F.Cu: J1.A5 -> (7.9 mm, J1.A5.y) -> R1.1;
+    route CC2 0.25 mm on F.Cu: J1.B5 -> (7.9 mm, J1.B5.y) -> R2.1;
+    route VBUS 0.7 mm on F.Cu: J1.B9 -> (7.4 mm, J1.B9.y) -> (8.2, 9.7) mm -> (12.5, 9.7) mm;
+    route VBUS 0.7 mm on F.Cu: J1.A9 -> (7.4 mm, J1.A9.y) -> (8.2, 14.3) mm -> (12.5, 14.3) mm;
+    route VBUS 1 mm on F.Cu: D1.A -> (12.5, 14.3) mm;
+    route VBUS 0.6 mm on F.Cu: (12.5 mm, C1.1.y) -> C1.1 -> U1.V_DD;
+    route VBUS 0.4 mm on F.Cu: (12.5, 14.3) mm -> (12.5 mm, R4.1.y) -> R4.1;
+
+    // Q1's gate
+    via VBUS at (12.5, 10.5) mm size 0.6 mm drill 0.3 mm;
+    route VBUS 0.4 mm on B.Cu: (12.5, 10.5) mm -> (22.8225, 10.5) mm -> (24.26 mm, Q1.G.y);
+    via VBUS at (24.26 mm, Q1.G.y) size 0.6 mm drill 0.3 mm;
+    route VBUS 0.4 mm on F.Cu: Q1.G -> R5.1;
+
+    // Supply to the regulator
+    route VSYS 0.8 mm on F.Cu: D1.K -> (17, 5.05) mm -> (17 mm, Q1.S.y) -> Q1.S;
+    route VSYS 0.6 mm on F.Cu: (17, 5.05) mm -> C3.1 -> U2.VIN;
+    route VSYS 0.4 mm on F.Cu: (19.76 mm, U2.VIN.y) -> (19.76 mm, U2.EN.y) -> U2.EN;
+    route V3V3 0.6 mm on F.Cu: U2.VOUT -> C4.1 -> J3.1;
+
+    // Battery
+    route VBAT 0.6 mm on F.Cu: U1.V_BAT -> C2.1;
+    route VBAT 0.8 mm on F.Cu: Q1.D -> (Q1.D.x, C2.1.y) -> C2.1 -> (25.8 mm, C2.1.y) -> (27.75, 15) mm -> J2.1;
+
+    // Charge current and LED
+    route PROG 0.25 mm on F.Cu: U1.PROG -> R3.1;
+    route LED_A 0.25 mm on F.Cu: R4.2 -> D2.A;
+    route STAT 0.25 mm on F.Cu: U1.STAT -> (U1.STAT.x, D2.K.y) -> D2.K;
+
+    // Ground: both layers, joined next to each part that needs it
+    pour GND on F.Cu;
+    pour GND on B.Cu;
+    route GND 0.5 mm on F.Cu: R1.2 -> R2.2;
+    route GND 0.5 mm on F.Cu: (R1.2.x, 12 mm) -> (11.3, 12) mm;
+    via GND at (11.3, 12) mm size 0.6 mm drill 0.3 mm;
+    route GND 0.6 mm on F.Cu: J1.B12 -> (7.7, 8.3) mm;
+    via GND at (7.7, 8.3) mm size 0.6 mm drill 0.3 mm;
+    route GND 0.6 mm on F.Cu: J1.A12 -> (7.7, 15.7) mm;
+    via GND at (7.7, 15.7) mm size 0.6 mm drill 0.3 mm;
+    route GND 0.6 mm on F.Cu: C1.2 -> (C1.2.x, 16.4 mm);
+    via GND at (C1.2.x, 16.4 mm) size 0.6 mm drill 0.3 mm;
+    route GND 0.6 mm on F.Cu: C2.2 -> (C2.2.x, 16.4 mm);
+    via GND at (C2.2.x, 16.4 mm) size 0.6 mm drill 0.3 mm;
+    route GND 0.6 mm on F.Cu: C3.2 -> (C3.2.x, 8.05 mm);
+    via GND at (C3.2.x, 8.05 mm) size 0.6 mm drill 0.3 mm;
+    route GND 0.6 mm on F.Cu: C4.2 -> (C4.2.x, 8.05 mm);
+    via GND at (C4.2.x, 8.05 mm) size 0.6 mm drill 0.3 mm;
+    route GND 0.6 mm on F.Cu: U1.V_SS -> (19.95 mm, U1.V_SS.y);
+    via GND at (19.95 mm, U1.V_SS.y) size 0.6 mm drill 0.3 mm;
+    route GND 0.6 mm on F.Cu: U2.GND -> (22, 6) mm;
+    via GND at (22, 6) mm size 0.6 mm drill 0.3 mm;
+    route GND 0.4 mm on F.Cu: R3.2 -> (20 mm, R3.2.y);
+    via GND at (20 mm, R3.2.y) size 0.6 mm drill 0.3 mm;
+    route GND 0.4 mm on F.Cu: R5.2 -> (R5.2.x, 10.3 mm);
+    via GND at (R5.2.x, 10.3 mm) size 0.6 mm drill 0.3 mm;
+
+    // More of them, for heat and for a quiet ground
+    via GND at (22, 2.5) mm size 0.6 mm drill 0.3 mm;
+    via GND at (22, 16.4) mm size 0.6 mm drill 0.3 mm;
+    via GND at (19.5, 11.4) mm size 0.6 mm drill 0.3 mm;
+    via GND at (15, 11.4) mm size 0.6 mm drill 0.3 mm;
+    via GND at (26, 19) mm size 0.6 mm drill 0.3 mm;
+    via GND at (15, 2.5) mm size 0.6 mm drill 0.3 mm;
+}

@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Exact and tolerance-aware clearance for PCB traces and pads.
+
+#![targets("x86_64-linux")]
+#![total]
+pub mod correlated;
+pub mod placement;
+pub mod tolerance;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Outcome {
+    /// Every permitted realization meets the clearance rule.
+    CertainPass,
+    /// Every permitted realization violates the clearance rule.
+    CertainFail,
+    /// Both a passing and a failing realization exist.
+    Indeterminate,
+}
+
+pub mod segments;
+pub mod sweep;
+pub use sweep::check_all_clearances_sweep;
+pub mod board;
+pub use board::check_all_clearances;
+
+/// (x_min, x_max, y_min, y_max, radius), all in the same grid units.
+pub type Feature = (u32, u32, u32, u32, u32);
+
+pub fn pad(x: u32, y: u32, radius: u32) -> Feature
+    ensures { result ≡ (x, x, y, y, radius) }
+{
+    (x, x, y, y, radius)
+}
+
+pub fn horizontal(left: u32, right: u32, y: u32, radius: u32) -> Feature
+    requires { left ≤ right }
+    ensures { result ≡ (left, right, y, y, radius) }
+{
+    (left, right, y, y, radius)
+}
+
+pub fn vertical(x: u32, bottom: u32, top: u32, radius: u32) -> Feature
+    requires { bottom ≤ top }
+    ensures { result ≡ (x, x, bottom, top, radius) }
+{
+    (x, x, bottom, top, radius)
+}
+
+fn gap(l: u32, h: u32, s: u32, t: u32) -> u32
+    requires { l ≤ h }
+    requires { s ≤ t }
+    ensures { result ≡ specs.gap l h s t }
+{
+    if h < s {
+        return s - h;
+    }
+    if t < l {
+        return l - t;
+    }
+    0
+}
+
+// A radius sum plus clearance is at most 3 * u32::MAX.
+fn square(n: u128) -> u128
+    requires { n ≤ 12884901885 }
+    ensures value { result ≡ specs.square n }
+    ensures bound { result ≤ 166020696586076553225 }
+{
+    n * n
+}
+
+/// Inclusive edge clearance. At zero, tangency passes. Use a positive
+/// minimum for different nets when contact must fail.
+pub fn clear(a: Feature, b: Feature, clearance: u32) -> bool
+    requires { specs.ordered a }
+    requires { specs.ordered b }
+    ensures { result ≡ specs.clear a b clearance }
+{
+    let dx = gap(a.0, a.1, b.0, b.1);
+    let dy = gap(a.2, a.3, b.2, b.3);
+    let required = a.4 as u128 + b.4 as u128 + clearance as u128;
+    square(required) <= square(dx as u128) + square(dy as u128)
+}
+
+#[cfg(test)]
+mod tests;

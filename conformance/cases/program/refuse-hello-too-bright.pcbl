@@ -1,0 +1,51 @@
+// expect: fail too bright
+
+// An LED, its resistor and a connector. Nobody has to say where the copper goes.
+fab Cheap {
+    min_trace_width: 0.15 mm;
+    min_clearance: 0.15 mm;
+    min_via_drill: 0.3 mm;
+    min_annular_ring: 0.15 mm;
+    min_part_spacing: 0.25 mm;
+    copper_layers: 2;
+}
+
+part Header2 {
+    kind: connector;
+    pin 1: Passive;  pad 1 at (0, 0) mm rect 1.7 x 1.7 mm drill 1 mm;
+    pin 2: Passive;  pad 2 at (0, 2.54) mm circle 1.7 mm drill 1 mm;
+}
+part R0805 {
+    kind: resistor;
+    pin 1: Passive;  pad 1 at (-1, 0) mm rect 1 x 1.4 mm;
+    pin 2: Passive;  pad 2 at (1, 0) mm rect 1 x 1.4 mm;
+}
+part Led0805 {
+    kind: led;
+    pin A: Passive;  pad A at (-1, 0) mm rect 1 x 1.4 mm;
+    pin K: Passive;  pad K at (1, 0) mm rect 1 x 1.4 mm;
+}
+
+const supply = 5 V;
+const drop = 2 V;             // a red LED
+const limit = 100 Ohm;
+assert((supply - drop) / limit < 10 mA, "too bright");
+
+circuit Hello {
+    size <= 20 x 12 mm;
+    edge_clearance >= 0.3 mm;
+    use J1: Header2;
+    use R1: R0805 $(limit);
+    use D1: Led0805 "red";
+
+    net V5 at $(supply) { J1.1, R1.1 }
+    net LED { R1.2, D1.A }
+    net GND at 0 V { J1.2, D1.K }
+}
+
+layout Hello 8 x 8 mm {
+    place J1 on edge.left;
+    place R1 near J1.1 within 5 mm;
+    place D1 near R1.2 within 5 mm;
+    route all { width: 0.3 mm; }
+}

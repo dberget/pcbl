@@ -1,0 +1,39 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.geometry.specs.Segments use Point, fits, separated_traces
+from native.List use get_or, length
+from std.Bool use Bool, true
+from std.List use List
+from std.Logic use ◌↔◌, ◌≢◌
+from std.Path use ◌≡◌
+
+abbrev pub Copper : Type 0
+Copper = (Point × Point × ℕ) × ℕ × ℕ
+
+-- The default is unreachable at the indices quantified below.
+abbrev pub item : List Copper → ℕ → Copper
+item xs i = get_or xs i (((0, 0), (0, 0), 0), 0, 0)
+
+abbrev pub eligible : Copper → Copper → Type 0
+eligible a b = (a.1 ≡ b.1) × (a.2 ≢ b.2)
+
+abbrev pub allowed : Copper → Copper → ℕ → Type 0
+allowed a b c = eligible a b →
+  fits a.0.0 × fits a.0.1 × fits b.0.0 × fits b.0.1 × (a.0.2 + b.0.2 + c ≤ 4294967295)
+
+abbrev pub valid_board : List Copper → ℕ → Type 0
+valid_board xs c = (i j : ℕ) → i < j → j < length xs → allowed (item xs i) (item xs j) c
+
+abbrev pub pair_rule : Copper → Copper → ℕ → Type 0
+pair_rule a b c = eligible a b →
+  separated_traces a.0.0 a.0.1 b.0.0 b.0.1 (a.0.2 + b.0.2 + c)
+
+abbrev pub board_clearance_holds : List Copper → ℕ → Type 0
+board_clearance_holds xs c = (i j : ℕ) → i < j → j < length xs → pair_rule (item xs i) (item xs j) c
+
+abbrev pub row : List Copper → ℕ → ℕ → Type 0
+row xs c i = (j : ℕ) → i < j → j < length xs → pair_rule (item xs i) (item xs j) c
+
+abbrev pub covers : (ℕ → Type 0) → ℕ → ℕ → Bool → Type 0
+covers P lo hi ok = (ok ≡ true) ↔ ((k : ℕ) → lo ≤ k → k < hi → P k)

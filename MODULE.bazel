@@ -1,0 +1,10 @@
+"""PCB rules and board checks, with the clearance checker proved in Rattle."""
+
+module(name = "pcbl")
+
+bazel_dep(name = "rules_shell", version = "0.8.0")
+bazel_dep(name = "rattle")
+local_path_override(
+    module_name = "rattle",
+    path = "../rattle/rattle",  # .bazelrc has this path too.
+)

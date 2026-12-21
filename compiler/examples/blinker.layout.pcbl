@@ -1,0 +1,32 @@
+// A layout for blinker.contract.pcbl. Only placement and copper are allowed here.
+
+layout Blinker 26 x 20 mm {
+    place U1 at (15, 10) mm;
+    place C2 at (15, 5.8) mm rotate 180;
+    place R1 at (21.5, 7.365) mm rotate 270;
+    place R2 at (21.5, 11.365) mm rotate 270;
+    place C1 at (21.5, 15.365) mm rotate 270;
+    place R3 at (8.5, 10.635) mm rotate 180;
+    place D1 at (7.5, 13.5) mm rotate 270;
+
+    route VCC 0.5 mm on F.Cu: J1.1 -> (J1.1.x, 3.5 mm) -> (C2.1.x, 3.5 mm) -> C2.1;
+    route VCC 0.5 mm on F.Cu: C2.1 -> (R1.1.x, C2.1.y) -> R1.1;
+    route VCC 0.5 mm on F.Cu: U1.VCC -> (U1.VCC.x, C2.1.y);
+    route VCC 0.4 mm on F.Cu: U1.RESET -> (U1.RESET.x, 14 mm);
+    route VCC 0.5 mm on B.Cu: (U1.RESET.x, 14 mm) -> (U1.RESET.x, 3.5 mm);
+    via VCC at (U1.RESET.x, 14 mm)  size 0.8 mm drill 0.4 mm;
+    via VCC at (U1.RESET.x, 3.5 mm) size 0.8 mm drill 0.4 mm;
+
+    route GND 0.5 mm on F.Cu: U1.GND -> (10 mm, U1.GND.y) -> (10 mm, J1.2.y) -> J1.2;
+    route GND 0.5 mm on F.Cu: C2.2 -> (10 mm, C2.2.y) -> (10 mm, J1.2.y);
+    route GND 0.5 mm on F.Cu: C1.2 -> (C1.2.x, 18 mm) -> (J1.2.x, 18 mm) -> J1.2;
+    route GND 0.5 mm on F.Cu: D1.K -> (D1.K.x, 18 mm);
+
+    route DIS 0.25 mm on F.Cu: U1.DISCH -> (R1.2.x, U1.DISCH.y) -> R1.2;
+    route DIS 0.25 mm on F.Cu: (R1.2.x, U1.DISCH.y) -> R2.1;
+    route TIM 0.25 mm on F.Cu: U1.TRIG -> (15 mm, U1.TRIG.y) -> (15 mm, U1.THRES.y) -> U1.THRES;
+    route TIM 0.25 mm on F.Cu: U1.THRES -> (19.6 mm, U1.THRES.y) -> (19.6 mm, R2.2.y) -> R2.2;
+    route TIM 0.25 mm on F.Cu: R2.2 -> C1.1;
+    route OUT 0.25 mm on F.Cu: U1.OUT -> R3.1;
+    route LED 0.25 mm on F.Cu: R3.2 -> D1.A;
+}

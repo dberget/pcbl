@@ -1,0 +1,7 @@
+/bazel-*
+/MODULE.bazel.lock
+.ruff_cache/
+__pycache__/
+/reviews/
+/compiler/target/
+/blinker-native/

@@ -1,0 +1,242 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+from std.Bool use Bool, true, false
+from Rattle.geometry.specs.Board use Copper, item, pair_rule, board_clearance_holds
+from Rattle.core.specs.Traits.Cmp use IsSorted, nat_cmp
+from native.List use get_or, length
+from std.List use List
+from Prim.Native.Nat use min, max, ℕ, ◌+◌, ◌*◌, ◌-◌, ◌<◌, ◌≤◌
+from native.Nat use mul_comm, mul_left_comm, mul_assoc, mul-add, add-mul, mul-le-mul,
+  le_of_mul-le-mul_right
+from std.Path use ap, refl, sym, ◌≡◌
+from std.Logic use inl, inr, ◌⊎◌, ◌↔◌
+from Rattle.geometry.specs.Segments use Point, area, cycle, norm, dot, norm_dot, sq, diff, at_least, separated_traces
+
+-- Dot products at the two ends provide the unnormalized barycentric
+-- weights of an interior projection.
+abbrev weight : Point → Point → Point → ℕ
+weight p a b = (dot p b + dot a a) - (dot p a + dot a b)
+
+-- Expand the x component of the perpendicular offset times |AB|².
+identity : (x y a b c d : ℕ) →
+  a * (x * a + y * b + c * c + d * d) + c * (x * c + y * d + a * a + b * b) +
+  x * (x * c + y * d + c * a + d * b) + x * (x * a + y * b + a * c + b * d) +
+  (a * d + c * y + x * b) * b + (a * y + x * d + c * b) * d ≡
+  x * (x * a + y * b + c * c + d * d) + x * (x * c + y * d + a * a + b * b) +
+  a * (x * c + y * d + c * a + d * b) + c * (x * a + y * b + a * c + b * d) +
+  (a * d + c * y + x * b) * d + (a * y + x * d + c * b) * b
+identity x y a b c d = simp (mul-add, add-mul, mul_comm, mul_left_comm) omega
+
+spread : (k w m n : ℕ) → w + n ≡ m → k * w + k * n ≡ k * m
+spread k w m n h = rw (← mul-add, h) refl
+
+weighted : (p a b : Point) (u v : ℕ) →
+  u + (dot p a + dot a b) ≡ dot p b + dot a a →
+  v + (dot p b + dot b a) ≡ dot p a + dot b b →
+  a.0 * v + b.0 * u + cycle a b p * a.1 + cycle a p b * b.1 ≡
+  p.0 * (v + u) + cycle a b p * b.1 + cycle a p b * a.1
+weighted p a b u v hu hv =
+  omega (identity p.0 p.1 a.0 a.1 b.0 b.1, mul-add p.0 v u,
+    spread a.0 v _ _ hv, spread b.0 u _ _ hu, spread p.0 v _ _ hv, spread p.0 u _ _ hu)
+
+-- Bound either sign of (m-n)(s-t) by its absolute value.
+pub product_bound : (m n s t : ℕ) → m * s + n * t ≤ m * t + n * s + diff m n * diff s t
+product_bound m n s t =
+  let left : m ≤ n + diff m n = omega in
+  let right : n ≤ m + diff m n = omega in
+  let cases : (s ≤ t) ⊎ (t ≤ s) = omega in
+  elim cases [
+    inl st ↦
+      let e : diff s t + s ≡ t = omega in
+      omega (spread m _ _ _ e, spread n _ _ _ e,
+        mul-le-mul right (show_le (diff s t)), add-mul m (diff m n) (diff s t))
+  | inr ts ↦
+      let e : diff s t + t ≡ s = omega in
+      omega (spread m _ _ _ e, spread n _ _ _ e,
+        mul-le-mul left (show_le (diff s t)), add-mul n (diff m n) (diff s t))
+  ]
+  where
+    show_le : (x : ℕ) → x ≤ x
+    show_le x = omega
+
+abbrev outside : ℕ → ℕ → ℕ → ℕ → Type 0
+outside x a b r = ((x + r ≤ a) × (x + r ≤ b)) ⊎ ((a + r ≤ x) × (b + r ≤ x))
+
+offset : (x a b u v r m n s t : ℕ) → outside x a b r →
+  a * v + b * u + m * s + n * t ≡ x * (v + u) + m * t + n * s →
+  r * (v + u) ≤ diff m n * diff s t
+offset x a b u v r m n s t out eq =
+  elim out [
+    inl right ↦ omega (mul-add x v u, mul-add r v u, add-mul x r v, add-mul x r u,
+      mul-le-mul right.0 (self v), mul-le-mul right.1 (self u), product_bound m n t s, swap)
+  | inr left ↦ omega (mul-add x v u, mul-add r v u, add-mul a r v, add-mul b r u,
+      mul-le-mul left.0 (self v), mul-le-mul left.1 (self u), product_bound m n s t)
+  ]
+  where
+    self : (k : ℕ) → k ≤ k
+    self k = omega
+    swap : diff m n * diff t s ≡ diff m n * diff s t
+    swap = ap (λ z. diff m n * z) omega
+
+cancel : (r l h y : ℕ) → 0 < l → sq y ≤ l → r * l ≤ h * y → sq r * l ≤ sq h
+cancel r l h y pos bound gap =
+  let one : sq r * l * l ≡ sq (r * l) = simp (mul_assoc, mul_left_comm) in
+  let two : sq (h * y) ≡ sq h * sq y = simp (mul_assoc, mul_left_comm) in
+  let upper : sq h * sq y ≤ sq h * l = mul-le-mul omega bound in
+  le_of_mul-le-mul_right (omega (mul-le-mul gap gap)) pos
+
+interior : (p a b : Point) (r : ℕ) → outside p.0 a.0 b.0 r →
+  norm p b < norm p a + norm a b → norm p a < norm p b + norm a b →
+  sq r * norm a b ≤ sq (area a b p)
+interior p a b r out first second =
+  let u = weight p a b in
+  let v = weight p b a in
+  let swap : dot a b ≡ dot b a = omega (mul_comm a.0 b.0, mul_comm a.1 b.1) in
+  let hu : u + (dot p a + dot a b) ≡ dot p b + dot a a =
+        omega (norm_dot p a, norm_dot p b, norm_dot a b) in
+  let hv : v + (dot p b + dot b a) ≡ dot p a + dot b b =
+        omega (norm_dot p a, norm_dot p b, norm_dot a b) in
+  let total : v + u ≡ norm a b = omega (norm_dot a b) in
+  let bound = offset p.0 a.0 b.0 u v r (cycle a b p) (cycle a p b) a.1 b.1 out (weighted p a b u v hu hv) in
+  cancel r (norm a b) (area a b p) (diff a.1 b.1) omega omega (rw total at bound)
+
+endpoint : (p a : Point) (r : ℕ) → r ≤ diff p.0 a.0 → sq r ≤ norm p a
+endpoint p a r h = omega (mul-le-mul h h)
+
+pub point_gap : (p a b : Point) (r : ℕ) → outside p.0 a.0 b.0 r → at_least p a b r
+point_gap p a b r h =
+  let pa = endpoint p a r (grind h) in
+  let pb = endpoint p b r (grind h) in
+  grind (interior p a b r h)
+
+pub x_gap : (a b c d : Point) (r : ℕ) →
+  a.0 + r ≤ c.0 → a.0 + r ≤ d.0 → b.0 + r ≤ c.0 → b.0 + r ≤ d.0 →
+  separated_traces a b c d r
+x_gap a b c d r ac ad bc bd =
+  let cases : (r ≡ 0) ⊎ (0 < r) = omega in
+  elim cases [
+    inl z ↦ inl z
+  | inr pos ↦ inr ((λ axes. omega (axes.0.2, axes.0.3)),
+      point_gap a c d r (inl (ac, ad)), point_gap b c d r (inl (bc, bd)),
+      point_gap c a b r (inr (ac, bc)), point_gap d a b r (inr (ad, bd)))
+  ]
+
+-- Bias by u32::MAX so even a disk extending left of zero has an exact key.
+abbrev pub start : Copper → ℕ
+start a = min a.0.0.0 a.0.1.0 + 4294967295 - a.0.2
+
+abbrev pub finish : Copper → ℕ → ℕ
+finish a c = max a.0.0.0 a.0.1.0 + 4294967295 + a.0.2 + c
+
+abbrev pub Event : Type 0
+Event = ℕ × ℕ
+
+abbrev pub event : List Event → ℕ → Event
+event es k = get_or es k (0, 0)
+
+abbrev pub built : List Copper → List Event → Type 0
+built xs es = (i : ℕ) → i < length es → event es i ≡ (start (item xs i), i)
+
+abbrev pub rising : List Event → Type 0
+rising es = IsSorted (λ x y. nat_cmp x.0 y.0) es
+
+abbrev pub schedule : List Copper → List Event → Type 0
+schedule xs es =
+  ((k : ℕ) → k < length es → ((event es k).1 < length xs) ×
+    ((event es k).0 ≡ start (item xs (event es k).1))) ×
+  ((i : ℕ) → i < length xs → (k : ℕ) × (k < length es) × ((event es k).1 ≡ i)) ×
+  rising es
+
+-- Compare in the original board order, even when the sweep reverses it.
+abbrev pub rule : List Copper → ℕ → ℕ → ℕ → Type 0
+rule xs c i j = pair_rule (item xs (min i j)) (item xs (max i j)) c
+
+abbrev pub candidate : List Copper → List Event → ℕ → ℕ → ℕ → Type 0
+candidate xs es c i j = rule xs c (event es i).1 (event es j).1
+
+abbrev pub sweep_row : List Copper → List Event → ℕ → ℕ → Type 0
+sweep_row xs es c i = (j : ℕ) → i < j → j < length es → candidate xs es c i j
+
+abbrev pub swept : List Copper → List Event → ℕ → Type 0
+swept xs es c = (i : ℕ) → i < length es → sweep_row xs es c i
+
+-- Same original index is vacuous: a net cannot differ from itself.
+pub from_board : (xs : List Copper) (es : List Event) (c : ℕ) →
+  schedule xs es → board_clearance_holds xs c → swept xs es c
+from_board xs es c plan all i hi j ij hj =
+  let a = (event es i).1 in
+  let b = (event es j).1 in
+  let cases : (min a b < max a b) ⊎ (min a b ≡ max a b) = omega in
+  elim cases [
+    inl lt ↦ all (min a b) (max a b) lt (omega ((plan.0 i hi).0, (plan.0 j hj).0))
+  | inr same ↦ λ eligible. absurd (eligible.1 (rw same refl))
+  ]
+
+transfer : (xs : List Copper) (c a b i j : ℕ) → min i j ≡ a → max i j ≡ b →
+  rule xs c i j → pair_rule (item xs a) (item xs b) c
+transfer xs c a b i j lo hi h = rw (← lo, ← hi) h
+
+pub to_board : (xs : List Copper) (es : List Event) (c : ℕ) →
+  schedule xs es → swept xs es c → board_clearance_holds xs c
+to_board xs es c plan all a b ab hb =
+  let (i, hi, left) = plan.1 a omega in
+  let (j, hj, right) = plan.1 b hb in
+  let cases : (i < j) ⊎ (j < i) = grind in
+  elim cases [
+    inl ij ↦
+      let lo : min (event es i).1 (event es j).1 ≡ a = omega in
+      let high : max (event es i).1 (event es j).1 ≡ b = omega in
+      transfer xs c a b (event es i).1 (event es j).1 lo high (all i hi j ij hj)
+  | inr ji ↦
+      let lo : min (event es j).1 (event es i).1 ≡ a = omega in
+      let high : max (event es j).1 (event es i).1 ≡ b = omega in
+      transfer xs c a b (event es j).1 (event es i).1 lo high (all j hj i ji hi)
+  ]
+
+-- The same horizontal separation, with arguments in the opposite order.
+pub reverse_gap : (a b c d : Point) (r : ℕ) →
+  c.0 + r ≤ a.0 → d.0 + r ≤ a.0 → c.0 + r ≤ b.0 → d.0 + r ≤ b.0 →
+  separated_traces a b c d r
+reverse_gap a b c d r ca da cb db =
+  let cases : (r ≡ 0) ⊎ (0 < r) = omega in
+  elim cases [
+    inl z ↦ inl z
+  | inr pos ↦ inr ((λ axes. omega (axes.0.1, axes.0.4)),
+      point_gap a c d r (inr (ca, da)), point_gap b c d r (inr (cb, db)),
+      point_gap c a b r (inl (ca, cb)), point_gap d a b r (inl (da, db)))
+  ]
+
+pub prune : (xs : List Copper) (c i j : ℕ) →
+  finish (item xs i) c ≤ start (item xs j) → rule xs c i j
+prune xs c i j gap =
+  let a = item xs i in
+  let b = item xs j in
+  let cases : (i ≤ j) ⊎ (j ≤ i) = omega in
+  elim cases [
+    inl ij ↦
+      let lo : min i j ≡ i = omega in
+      let hi : max i j ≡ j = omega in
+      rw (lo, hi) (λ _. x_gap a.0.0 a.0.1 b.0.0 b.0.1 _ omega omega omega omega)
+  | inr ji ↦
+      let lo : min i j ≡ j = omega in
+      let hi : max i j ≡ i = omega in
+      rw (lo, hi) (λ _. reverse_gap b.0.0 b.0.1 a.0.0 a.0.1 _ omega omega omega omega)
+  ]
+
+-- Instantiate with the postconditions of the exhaustive and sweep APIs.
+pub same_result : (xs : List Copper) (c : ℕ) (reference sweep : Bool) →
+  ((reference ≡ true) ↔ board_clearance_holds xs c) →
+  ((sweep ≡ true) ↔ board_clearance_holds xs c) → reference ≡ sweep
+same_result xs c true sweep ref fast = sym (fast.1 (ref.0 refl))
+same_result xs c false true ref fast = ref.1 (fast.0 refl)
+same_result xs c false false ref fast = refl
+
+-- Row witnesses are positions in the sorted schedule. Only the output
+-- boundary translates those positions back to the original copper records.
+abbrev pub reported : List ℕ → ℕ → Type 0
+reported hits j = (k : ℕ) × (k < length hits) × (get_or hits k 0 ≡ j)
+
+abbrev pub row_report : List Copper → List Event → ℕ → ℕ → ℕ → List ℕ → Type 0
+row_report xs es c i end hits =
+  ((j : ℕ) → i < j → j < end → (candidate xs es c i j ⊎ reported hits j)) ×
+  ((j : ℕ) → reported hits j → (i < j) × (j < end) × (¬ (candidate xs es c i j)))

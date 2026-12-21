@@ -1,0 +1,175 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+from Prim.Native.Nat use min, max, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌≤◌, ◌<◌
+from native.Bool use leb, eqb
+from std.Bool use Bool, cond, true, not, ◌&&◌, ◌||◌
+from std.Path use ap, refl, ◌≡◌
+from std.Logic use inl, inr, ◌↔◌, ◌⊎◌
+from native.Nat use mul-add, add-mul, mul_comm
+
+abbrev pub Point : Type 0
+Point = ℕ × ℕ
+
+abbrev pub fits : Point → Type 0
+fits a = (a.0 ≤ 2147483647) × (a.1 ≤ 2147483647)
+
+abbrev pub diff : ℕ → ℕ → ℕ
+diff a b = (a - b) + (b - a)
+
+abbrev pub sq : ℕ → ℕ
+sq n = n * n
+
+abbrev pub norm : Point → Point → ℕ
+norm a b = sq (diff a.0 b.0) + sq (diff a.1 b.1)
+
+-- The oriented determinant is cycle a b p minus cycle a p b.
+abbrev pub cycle : Point → Point → Point → ℕ
+cycle a b p = a.0 * b.1 + b.0 * p.1 + p.0 * a.1
+
+abbrev pub area : Point → Point → Point → ℕ
+area a b p = diff (cycle a b p) (cycle a p b)
+
+-- Squared distance as a fraction. The first two tests are the obtuse
+-- (or right) angle tests at a and b respectively.
+abbrev pub distance : Point → Point → Point → ℕ × ℕ
+distance p a b =
+  cond (leb (norm p a + norm a b) (norm p b)) (norm p a, 1)
+    (cond (leb (norm p b + norm a b) (norm p a)) (norm p b, 1)
+      (sq (area a b p), norm a b))
+
+abbrev pub far : Point → Point → Point → ℕ → Bool
+far p a b r = leb (sq r * (distance p a b).1) (distance p a b).0
+
+-- Inclusive separating-axis test. A shared projection onto both
+-- coordinate axes is essential for collinear and point segments.
+abbrev pub overlap : ℕ → ℕ → ℕ → ℕ → Bool
+overlap a b c d =
+  (leb a c || leb a d || leb b c || leb b d) &&
+  (leb c a || leb c b || leb d a || leb d b)
+
+abbrev pub side : Point → Point → Point → Bool
+side a b c = leb (cycle a b c) (cycle a c b)
+
+abbrev pub spans : Point → Point → Point → Point → Bool
+spans a b c d = (side a b c || side a b d) && (side a c b || side a d b)
+
+abbrev pub hit : Point → Point → Point → Point → Bool
+hit a b c d = overlap a.0 b.0 c.0 d.0 && overlap a.1 b.1 c.1 d.1 &&
+  spans a b c d && spans c d a b
+
+abbrev pub trace_far : Point → Point → Point → Point → ℕ → Bool
+trace_far a b c d r = eqb r 0 || (not (hit a b c d) &&
+  far a c d r && far b c d r && far c a b r && far d a b r)
+
+-- Express the projection test independently as (p-a) dot (b-a) <= 0.
+abbrev pub dot : Point → Point → ℕ
+dot a b = a.0 * b.0 + a.1 * b.1
+
+abbrev pub behind : Point → Point → Point → Bool
+behind p a b = leb (dot p b + dot a a) (dot p a + dot a b)
+
+square_diff : (x y : ℕ) → sq (diff x y) + 2 * (x * y) ≡ sq x + sq y
+square_diff x y =
+  let cases : (x ≤ y) ⊎ (y ≤ x) = omega in
+  elim cases [
+    inl xy ↦
+      let e : diff x y + x ≡ y = omega in
+      let f : (diff x y + x) * (diff x y + x) ≡ y * y = ap sq e in
+      let g : x * (diff x y + x) ≡ x * y = ap (λ t. x * t) e in
+      omega (rw (mul-add, add-mul (diff x y) x (diff x y), add-mul (diff x y) x x, mul_comm (diff x y) x) at f, rw mul-add at g)
+  | inr yx ↦
+      let e : diff x y + y ≡ x = omega in
+      let f : (diff x y + y) * (diff x y + y) ≡ x * x = ap sq e in
+      let g : (diff x y + y) * y ≡ x * y = ap (λ t. t * y) e in
+      omega (rw (mul-add, add-mul (diff x y) y (diff x y), add-mul (diff x y) y y, mul_comm y (diff x y)) at f, rw (add-mul (diff x y) y y) at g)
+  ]
+
+pub norm_dot : (p a : Point) → norm p a + 2 * dot p a ≡ dot p p + dot a a
+norm_dot p a = omega (square_diff p.0 a.0, square_diff p.1 a.1)
+
+projection : (p a b : Point) → leb (norm p a + norm a b) (norm p b) ≡ behind p a b
+projection p a b = grind (norm_dot p a, norm_dot a b, norm_dot p b)
+
+pub distance_projection : (p a b : Point) → distance p a b ≡
+  cond (behind p a b) (norm p a, 1)
+    (cond (behind p b a) (norm p b, 1) (sq (area a b p), norm a b))
+distance_projection p a b =
+  let swap : norm a b ≡ norm b a = omega (norm_dot a b, norm_dot b a,
+    mul_comm a.0 b.0, mul_comm a.1 b.1) in
+  let right : leb (norm p b + norm a b) (norm p a) ≡ behind p b a =
+    rw swap (projection p b a) in
+  rw (projection p a b, right) refl
+
+pub denominator_positive : (p a b : Point) → 0 < (distance p a b).1
+denominator_positive p a b = grind
+
+-- A separating axis has strictly disjoint projections. For the two
+-- normals, the reference segment projects to one point. Shift that
+-- point to zero and represent signed offsets as differences.
+abbrev pub common : ℕ → ℕ → ℕ → ℕ → Type 0
+common a b c d = (x : ℕ) × (min a b ≤ x) × (x ≤ max a b) × (min c d ≤ x) × (x ≤ max c d)
+
+overlap_exact : (a b c d : ℕ) → (overlap a b c d ≡ true) ↔ common a b c d
+overlap_exact a b c d =
+  (λ ok. (max (min a b) (min c d), grind, grind, grind, grind),
+   λ point. grind (point.1, point.2, point.3, point.4))
+
+abbrev pub crosses_zero : Point → Point → Point → Point → Type 0
+crosses_zero a b c d =
+  let l = cycle a b c in
+  let r = cycle a c b in
+  let s = cycle a b d in
+  let t = cycle a d b in
+  ((l ≤ r) × (t ≤ s)) ⊎ ((r ≤ l) × (s ≤ t))
+
+normal_exact : (a b c d : Point) → (spans a b c d ≡ true) ↔ crosses_zero a b c d
+normal_exact a b c d = (λ ok. grind, λ signs. grind)
+
+abbrev pub axes : Point → Point → Point → Point → Type 0
+axes a b c d = common a.0 b.0 c.0 d.0 × common a.1 b.1 c.1 d.1 ×
+  crosses_zero a b c d × crosses_zero c d a b
+
+pub intersection_axes : (a b c d : Point) → (hit a b c d ≡ true) ↔ axes a b c d
+intersection_axes a b c d = (forward, back)
+  where
+    forward : hit a b c d ≡ true → axes a b c d
+    forward ok = ((overlap_exact a.0 b.0 c.0 d.0).0 grind,
+                  (overlap_exact a.1 b.1 c.1 d.1).0 grind,
+                  (normal_exact a b c d).0 grind, (normal_exact c d a b).0 grind)
+    back : axes a b c d → hit a b c d ≡ true
+    back h = grind ((overlap_exact a.0 b.0 c.0 d.0).1 h.0,
+                    (overlap_exact a.1 b.1 c.1 d.1).1 h.1,
+                    (normal_exact a b c d).1 h.2, (normal_exact c d a b).1 h.3)
+
+-- Clearance specification in terms of rational distance and projected
+-- intervals, independent of short-circuit evaluation order.
+abbrev pub at_least : Point → Point → Point → ℕ → Type 0
+at_least p a b r = sq r * (distance p a b).1 ≤ (distance p a b).0
+
+pub point_exact : (p a b : Point) (r : ℕ) → (far p a b r ≡ true) ↔ at_least p a b r
+point_exact p a b r = grind
+
+abbrev pub separated_traces : Point → Point → Point → Point → ℕ → Type 0
+separated_traces a b c d r = (r ≡ 0) ⊎
+  ((¬ (axes a b c d)) × at_least a c d r × at_least b c d r ×
+    at_least c a b r × at_least d a b r)
+
+pub traces_exact : (a b c d : Point) (r : ℕ) →
+  (trace_far a b c d r ≡ true) ↔ separated_traces a b c d r
+traces_exact a b c d r = (forward, back)
+  where
+    forward : trace_far a b c d r ≡ true → separated_traces a b c d r
+    forward ok =
+      let cases : (r ≡ 0) ⊎ (0 < r) = omega in
+      elim cases [
+        inl zero ↦ inl zero
+      | inr positive ↦ inr ((λ overlap_axes. grind ((intersection_axes a b c d).1 overlap_axes)),
+          grind, grind, grind, grind)
+      ]
+    back : separated_traces a b c d r → trace_far a b c d r ≡ true
+    back h = elim h [
+        inl zero ↦ grind
+      | inr sep ↦
+        let miss : ¬ (hit a b c d ≡ true) = λ ok. sep.0 ((intersection_axes a b c d).0 ok) in
+        grind (miss, sep.1, sep.2, sep.3, sep.4)
+      ]

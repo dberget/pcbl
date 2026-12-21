@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Closed integer intervals for manufacturing tolerances. Use one grid unit
+//! throughout. Radii and edge clearance vary independently, centerlines stay fixed.
+
+use crate::{Outcome, check_all_clearances_sweep};
+use crate::board::Copper;
+use crate::segments::{Point, traces_clear};
+
+/// Inclusive (minimum, maximum). Callers prove the ordering.
+pub type Interval = (u32, u32);
+
+pub fn around(nominal: u32, tolerance: u32) -> Interval
+    requires { tolerance ≤ nominal }
+    requires { nominal + tolerance ≤ 4294967295 }
+    ensures bounds { result ≡ (nominal - tolerance, nominal + tolerance) }
+    ensures ordered { specs.valid_interval result }
+{
+    (nominal - tolerance, nominal + tolerance)
+}
+
+pub fn add(a: Interval, b: Interval) -> Interval
+    requires { specs.valid_interval a }
+    requires { specs.valid_interval b }
+    requires { a.1 + b.1 ≤ 4294967295 }
+    ensures bounds { result ≡ specs.interval_sum a b }
+    ensures ordered { specs.valid_interval result }
+{
+    (a.0 + b.0, a.1 + b.1)
+}
+
+/// Nonnegative difference. The largest subtrahend gives the lower bound.
+pub fn subtract(a: Interval, b: Interval) -> Interval
+    requires { specs.valid_interval a }
+    requires { specs.valid_interval b }
+    requires { b.1 ≤ a.0 }
+    ensures bounds { result ≡ specs.interval_difference a b }
+    ensures ordered { specs.valid_interval result }
+{
+    (a.0 - b.1, a.1 - b.0)
+}
+
+/// Widen first so all products of u32 endpoints fit.
+pub fn multiply(a: Interval, b: Interval) -> (u64, u64)
+    requires { specs.valid_interval a }
+    requires { specs.valid_interval b }
+    ensures bounds { result ≡ specs.interval_product a b }
+    ensures ordered { specs.valid_interval result }
+{
+    (a.0 as u64 * b.0 as u64, a.1 as u64 * b.1 as u64)
+}
+
+fn decide(low: bool, high: bool) -> Outcome
+    ensures { result ≡ specs.verdict low high }
+{
+    if high {
+        return Outcome::CertainPass;
+    }
+    if low { Outcome::Indeterminate } else { Outcome::CertainFail }
+}
+
+/// (start, end, radius interval). Equal endpoints model a round pad.
+pub type Band = (Point, Point, Interval);
+
+pub fn classify_pair(a: Band, b: Band, clearance: Interval) -> Outcome
+    requires ar { specs.valid_interval a.2 }
+    requires br { specs.valid_interval b.2 }
+    requires gap { specs.valid_interval clearance }
+    requires bounds { a.2.1 + b.2.1 + clearance.1 ≤ 4294967295 }
+    requires start_a { specs.fits a.0 }
+    requires end_a { specs.fits a.1 }
+    requires start_b { specs.fits b.0 }
+    requires end_b { specs.fits b.1 }
+    ensures { specs.pair_certificate a b clearance result }
+{
+    let threshold = add(add(a.2, b.2), clearance);
+    let low = traces_clear(a.0, a.1, b.0, b.1, threshold.0);
+    let high = traces_clear(a.0, a.1, b.0, b.1, threshold.1);
+    decide(low, high)
+}
+
+/// The two slices must describe the same board in the same order, with
+/// each radius at its minimum in lo and maximum in hi.
+pub fn classify_board(lo: &[Copper], hi: &[Copper], clearance: Interval) -> Outcome
+    requires order { specs.board_le lo.now hi.now }
+    requires gap { specs.valid_interval clearance }
+    requires upper { specs.valid_board hi.now clearance.1 }
+    ensures { specs.board_certificate lo.now hi.now clearance result }
+{
+    let low = check_all_clearances_sweep(lo, clearance.0);
+    let high = check_all_clearances_sweep(hi, clearance.1);
+    decide(low, high)
+}

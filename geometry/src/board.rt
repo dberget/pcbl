@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Exhaustive clearance checking over a board's copper primitives.
+
+use crate::segments::{Trace, pair_clear};
+
+/// (trace or round pad, layer ID, net ID). All IDs compare by equality.
+pub type Copper = (Trace, u32, u32);
+
+pub(crate) fn check_pair(a: Copper, b: Copper, clearance: u32) -> bool
+    requires { specs.allowed a b clearance }
+    ensures { (result ≡ true) ↔ specs.pair_rule a b clearance }
+{
+    if a.1 != b.1 {
+        return true;
+    }
+    if a.2 == b.2 {
+        return true;
+    }
+    pair_clear(a.0, b.0, clearance)
+}
+
+fn check_row(xs: &[Copper], clearance: u32, i: usize) -> bool
+    requires valid { specs.valid_board xs.now clearance }
+    requires inside { i < length xs.now }
+    ensures { (result ≡ true) ↔ specs.row xs.now clearance i }
+{
+    let mut ok = true;
+    let mut j = i + 1;
+    while j < xs.len() {
+        let passes = check_pair(xs[i], xs[j], clearance);
+        ok = ok && passes;
+        j += 1;
+    }
+    ok
+}
+
+/// Visit every i < j, including after an earlier violation.
+pub fn check_all_clearances(xs: &[Copper], clearance: u32) -> bool
+    requires { specs.valid_board xs.now clearance }
+    ensures { (result ≡ true) ↔ specs.board_clearance_holds xs.now clearance }
+{
+    let mut ok = true;
+    let mut i = 0;
+    while i < xs.len() {
+        let passes = check_row(xs, clearance, i);
+        ok = ok && passes;
+        i += 1;
+    }
+    ok
+}

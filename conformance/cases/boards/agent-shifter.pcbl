@@ -1,0 +1,246 @@
+// expect: pass
+// Written by an agent. The parts came from KiCad's libraries, CC-BY-SA with an exception for designs.
+
+// SHTC1 humidity and temperature sensor (1.8 V only) on a 5 V I2C bus.
+// 5 V in, TLV70218 makes 1.8 V, PCA9306 shifts SDA and SCL.
+
+fab Cheap_2L {
+    min_trace_width:  0.150 mm;
+    min_clearance:    0.150 mm;
+    min_via_drill:    0.300 mm;
+    min_annular_ring: 0.150 mm;
+    copper_layers:    2;
+    min_hole_spacing: 0.500 mm;
+    min_part_spacing: 0.250 mm;
+}
+
+netclass Power {
+    trace_width       >= 0.300 mm;
+    clearance_to(any) >= 0.200 mm;
+}
+netclass Signal {
+    trace_width       >= 0.200 mm;
+    clearance_to(any) >= 0.200 mm;
+}
+
+// C from KiCad's libraries: symbol Device:C, footprint Capacitor_SMD:C_0603_1608Metric
+// Unpolarized capacitor
+part C0603 {
+    kind: capacitor;
+    rated 16 V;   // X7R; the 100 pF is C0G
+    body 1.6 x 0.8 mm;
+    pin 1: Passive;
+    pin 2: Passive;
+    pad 1 at (-0.775, 0) mm roundrect 0.9 x 0.95 mm radius 0.225 mm;
+    pad 2 at (0.775, 0) mm roundrect 0.9 x 0.95 mm radius 0.225 mm;
+}
+// R from KiCad's libraries: symbol Device:R, footprint Resistor_SMD:R_0603_1608Metric
+// Resistor
+part R0603 {
+    kind: resistor;
+    body 1.6 x 0.825 mm;
+    pin 1: Passive;
+    pin 2: Passive;
+    pad 1 at (-0.825, 0) mm roundrect 0.8 x 0.95 mm radius 0.2 mm;
+    pad 2 at (0.825, 0) mm roundrect 0.8 x 0.95 mm radius 0.2 mm;
+}
+// Conn_01x04_Pin from KiCad's libraries: symbol Connector:Conn_01x04_Pin, footprint Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical
+// Generic connector, single row, 01x04, script generated
+part Header4 {
+    kind: connector;
+    body 2.54 x 10.16 mm at (0, 3.81) mm;
+    pin 1 Pin_1: Passive;
+    pin 2 Pin_2: Passive;
+    pin 3 Pin_3: Passive;
+    pin 4 Pin_4: Passive;
+    pad 1 at (0, 0) mm rect 1.7 x 1.7 mm drill 1 mm;
+    pad 2 at (0, 2.54) mm circle 1.7 mm drill 1 mm;
+    pad 3 at (0, 5.08) mm circle 1.7 mm drill 1 mm;
+    pad 4 at (0, 7.62) mm circle 1.7 mm drill 1 mm;
+}
+// SHTC1 from KiCad's libraries: symbol Sensor_Humidity:SHTC1, footprint Sensor_Humidity:Sensirion_DFN-4-1EP_2x2mm_P1mm_EP0.7x1.6mm
+// Humidity and Temperature Sensor, ±3%RH, ±0.3°C, I2C, 1.62-1.98V, DFN-4
+// Datasheet: https://www.sensirion.com/fileadmin/user_upload/customers/sensirion/Dokumente/0_Datasheets/Humidity/Sensirion_Humidity_Sensors_SHTC1_Datasheet.pdf
+// KiCad has no voltages. Add drives, accepts, low and high from the datasheet.
+part SHTC1 {
+    kind: ic;
+    body 2 x 2 mm;
+    pin 1 VDD: Power accepts 1.62 to 1.98 V;
+    pin 2 SCL: Input accepts 0 V to VDD + 0.3 V low 0.3 x VDD high 0.7 x VDD;
+    pin 3 SDA: Bidirectional accepts 0 V to VDD + 0.3 V low 0.3 x VDD high 0.7 x VDD;   // open drain: it only pulls low, VOL <= 0.2 x VDD
+    pin 4 VSS: Power;
+    pin 5 EP: Passive;   // die pad, soldered to ground
+    pad 1 at (-0.925, -0.5) mm roundrect 0.55 x 0.35 mm radius 0.0875 mm;
+    pad 2 at (-0.925, 0.5) mm roundrect 0.55 x 0.35 mm radius 0.0875 mm;
+    pad 3 at (0.925, 0.5) mm roundrect 0.55 x 0.35 mm radius 0.0875 mm;
+    pad 4 at (0.925, -0.5) mm roundrect 0.55 x 0.35 mm radius 0.0875 mm;
+    pad 5 at (0, 0) mm roundrect 0.7 x 1.6 mm radius 0.175 mm;
+}
+// TLV70218_SOT23-5 from KiCad's libraries: symbol Regulator_Linear:TLV70218_SOT23-5, footprint Package_TO_SOT_SMD:SOT-23-5
+// 300mA Low Dropout Voltage Regulator, Fixed Output 1.8V, SOT-23-5
+// Datasheet: http://www.ti.com/lit/ds/symlink/tlv702.pdf
+// KiCad has no voltages. Add drives, accepts, low and high from the datasheet.
+part Ldo1V8 {
+    kind: ic;
+    body 1.6 x 2.9 mm;
+    pin 1 IN: Power accepts 2 to 5.5 V;
+    pin 2 GND: Power;
+    pin 3 EN: Input accepts 0 V to IN low 0.4 V high 0.9 V;
+    pin 4 NC: Passive;   // not connected inside, says the library
+    pin 5 OUT: Power drives 1.8 V +- 2%;
+    pad 1 at (-1.1375, -0.95) mm roundrect 1.325 x 0.6 mm radius 0.15 mm;
+    pad 2 at (-1.1375, 0) mm roundrect 1.325 x 0.6 mm radius 0.15 mm;
+    pad 3 at (-1.1375, 0.95) mm roundrect 1.325 x 0.6 mm radius 0.15 mm;
+    pad 4 at (1.1375, 0.95) mm roundrect 1.325 x 0.6 mm radius 0.15 mm;
+    pad 5 at (1.1375, -0.95) mm roundrect 1.325 x 0.6 mm radius 0.15 mm;
+}
+// PCA9306DP from KiCad's libraries: symbol Interface:PCA9306DP, footprint Package_SO:TSSOP-8_3x3mm_P0.65mm
+// Dual bidirectional I2C Bus and SMBus voltage level translator, TSSOP-8
+// Datasheet: https://www.nxp.com/docs/en/data-sheet/PCA9306.pdf
+// KiCad has no voltages. Add drives, accepts, low and high from the datasheet.
+part PCA9306DP {
+    kind: ic;
+    body 3 x 3 mm;
+    pin 1 GND: Power;
+    pin 2 VREF1: Power accepts 1.2 to 5.5 V;
+    pin 3 SCL1: Bidirectional accepts 0 to 5.5 V;
+    pin 4 SDA1: Bidirectional accepts 0 to 5.5 V;
+    pin 5 SDA2: Bidirectional accepts 0 to 5.5 V;
+    pin 6 SCL2: Bidirectional accepts 0 to 5.5 V;
+    pin 7 VREF2: Power accepts VREF1 to 5.5 V;
+    pin 8 EN: Input accepts 0 to 5.5 V;   // no logic input here, it is biased together with VREF2
+    pad 1 at (-2.15, -0.975) mm rect 1.1 x 0.4 mm;
+    pad 2 at (-2.15, -0.325) mm rect 1.1 x 0.4 mm;
+    pad 3 at (-2.15, 0.325) mm rect 1.1 x 0.4 mm;
+    pad 4 at (-2.15, 0.975) mm rect 1.1 x 0.4 mm;
+    pad 5 at (2.15, 0.975) mm rect 1.1 x 0.4 mm;
+    pad 6 at (2.15, 0.325) mm rect 1.1 x 0.4 mm;
+    pad 7 at (2.15, -0.325) mm rect 1.1 x 0.4 mm;
+    pad 8 at (2.15, -0.975) mm rect 1.1 x 0.4 mm;
+}
+
+circuit SensorBreakout {
+    size           <= 25 x 25 mm;
+    edge_clearance >= 0.300 mm;
+
+    use J1: Header4 "5V GND SDA SCL";
+    use U1: Ldo1V8 "TLV70218DBV";
+    use U2: PCA9306DP "PCA9306DP";
+    use U3: SHTC1 "SHTC1";
+    use C1: C0603 "1u";      // regulator input
+    use C2: C0603 "1u";      // regulator output
+    use C3: C0603 "100n";    // VREF1
+    use C4: C0603 "100n";    // sensor
+    use C5: C0603 "100p";    // VREF2 and EN filter
+    use R1: R0603 "4k7";     // pull-ups, 5 V side
+    use R2: R0603 "4k7";
+    use R3: R0603 "4k7";     // pull-ups, 1.8 V side
+    use R4: R0603 "4k7";
+    use R5: R0603 "200k";    // bias for VREF2 and EN
+    use R6: R0603 "10k";     // load: takes the current that the bias pushes out of VREF1,
+                             // which the regulator cannot sink while the sensor sleeps
+
+    net V5: Power at 5 V +- 5% { J1.1, U1.IN, U1.EN, C1.1, R1.2, R2.2, R5.2 }
+    net GND: Power at 0 V { J1.2, U1.GND, U2.GND, U3.VSS, U3.EP, C1.2, C2.2, C3.2, C4.2, C5.2, R6.2 }
+    net V1V8: Power { U1.OUT, C2.1, U2.VREF1, C3.1, U3.VDD, C4.1, R3.2, R4.2, R6.1 }
+
+    // VREF1 plus one transistor threshold
+    net VBIAS: Signal at 2.2 to 3.2 V { U2.VREF2, U2.EN, R5.1, C5.1 }
+
+    // Open drain with pull-ups. A low from the host is 0.4 V, plus the switch in U2.
+    net SDA5: Signal at 0 to 5.25 V low 0.4 V high 4.5 V { J1.3, U2.SDA2, R1.1 }
+    net SCL5: Signal at 0 to 5.25 V low 0.4 V high 4.5 V { J1.4, U2.SCL2, R2.1 }
+    net SDA18: Signal at 0 to 1.836 V low 0.45 V high 1.6 V { U2.SDA1, U3.SDA, R3.1 }
+    net SCL18: Signal at 0 to 1.836 V low 0.45 V high 1.6 V { U2.SCL1, U3.SCL, R4.1 }
+
+    unused U1.NC: "Not connected inside the regulator";
+}
+
+rule everything_connected {
+    forall p in board.pins: connected(p) || explicitly_terminated(p);
+}
+
+// Every supply pin, both sides of the regulator and both references of the shifter
+rule decoupling_proximity {
+    forall ic in board.ics, p in ic.power_pins where p.net != GND:
+        exists c in board.capacitors where c.connects(p.net, GND):
+            distance(p.pad, c.pad_on(p.net)) <= 2.500 mm;
+}
+
+rule pull_up_sda5 { exists r in board.resistors: r.connects(SDA5, V5); }
+rule pull_up_scl5 { exists r in board.resistors: r.connects(SCL5, V5); }
+rule pull_up_sda18 { exists r in board.resistors: r.connects(SDA18, V1V8); }
+rule pull_up_scl18 { exists r in board.resistors: r.connects(SCL18, V1V8); }
+
+rule load_on_1v8 {
+    exists r in board.resistors: r.connects(V1V8, GND);
+}
+// --- layout ---
+layout SensorBreakout 25 x 18.6 mm {
+    place J1 at (2.5, 3.5) mm;
+    place U1 at (14.3, 16) mm;
+    place U2 at (11, 9.9) mm rotate 180;
+    place U3 at (22.6, 9.6) mm rotate 90;
+    place C1 at (10.9, 16) mm rotate 270;
+    place C2 at (17.4, 15.825) mm rotate 270;
+    place C3 at (14.6, 11.2) mm rotate 270;
+    place C4 at (21.6, 12.4) mm rotate 270;
+    place C5 at (9.9, 13.1) mm rotate 270;
+    place R1 at (6, 7.2) mm rotate 90;
+    place R2 at (6.6, 11.4) mm rotate 270;
+    place R3 at (17, 9.575) mm rotate 270;
+    place R4 at (18.5, 10.4) mm rotate 270;
+    place R5 at (8.3, 12.9) mm rotate 270;
+    place R6 at (19.1, 15.875) mm rotate 270;
+
+    // 5 V: over the top to R1, and round the header to the regulator
+    route V5 0.4 mm on F.Cu: J1.1 -> (5.2, 3.5) mm -> (6, 4.3) mm -> R1.2;
+    route V5 0.4 mm on F.Cu: J1.1 -> (1, 3.5) mm -> (1, 14.225) mm -> (2, 15.225) mm -> C1.1 -> (12, 15.225) mm -> (U1.IN.x, 15.225 mm);
+    route V5 0.3 mm on F.Cu: R2.2 -> (R2.2.x, C1.1.y);
+    route V5 0.3 mm on F.Cu: R5.2 -> (R5.2.x, C1.1.y);
+    route V5 0.3 mm on F.Cu: (12, 15.225) mm -> (12, 16.95) mm -> U1.EN;
+
+    // Bus, 5 V side
+    route SDA5 0.2 mm on F.Cu: J1.3 -> (4.5, 8.58) mm -> (4.845, 8.925) mm -> U2.SDA2;
+    route SDA5 0.2 mm on F.Cu: R1.1 -> (R1.1.x, U2.SDA2.y);
+    route SCL5 0.2 mm on F.Cu: J1.4 -> (4.2, 11.12) mm -> (5.745, 9.575) mm -> U2.SCL2;
+    route SCL5 0.2 mm on F.Cu: R2.1 -> (R2.1.x, U2.SCL2.y);
+
+    route VBIAS 0.2 mm on F.Cu: U2.VREF2 -> U2.EN -> (8.85, 11.525) mm -> R5.1 -> (9.65, 12.075) mm -> C5.1;
+
+    // 1.8 V
+    route V1V8 0.4 mm on F.Cu: U1.OUT -> C2.1 -> R6.1;
+    route V1V8 0.4 mm on F.Cu: (15.6, 15.05) mm -> (15.6, 10.225) mm;
+    route V1V8 0.3 mm on F.Cu: U2.VREF1 -> (16.825, 10.225) mm -> R3.2 -> (17.825, 11.225) mm -> R4.2 -> (21.4, 11.225) mm -> C4.1;
+    route V1V8 0.3 mm on F.Cu: C4.1 -> (22.1, 10.925) mm -> U3.VDD;
+
+    // Bus, 1.8 V side. SCL passes between the pads of R3, and under the supply on the back.
+    route SDA18 0.2 mm on F.Cu: U2.SDA1 -> (17, 8.925) mm;
+    route SDA18 0.2 mm on F.Cu: R3.1 -> (18.15, 7.6) mm -> (22.6, 7.6) mm -> (23.1, 8.1) mm -> U3.SDA;
+    route SCL18 0.2 mm on F.Cu: U2.SCL1 -> (19.7, 9.575) mm;
+    via SCL18 at (19.7, 9.575) mm size 0.6 mm drill 0.3 mm;
+    route SCL18 0.2 mm on B.Cu: (19.7, 9.575) mm -> (21.625, 11.5) mm -> (23.1, 11.5) mm;
+    via SCL18 at (23.1, 11.5) mm size 0.6 mm drill 0.3 mm;
+    route SCL18 0.2 mm on F.Cu: (23.1, 11.5) mm -> U3.SCL;
+
+    // Ground: every part goes straight down to the pour
+    route GND 0.4 mm on F.Cu: U1.GND -> (14.4, 16) mm;
+    via GND at (14.4, 16) mm size 0.6 mm drill 0.3 mm;
+    route GND 0.4 mm on F.Cu: C1.2 -> (10.9, 17.8) mm;
+    via GND at (10.9, 17.8) mm size 0.6 mm drill 0.3 mm;
+    route GND 0.4 mm on F.Cu: C2.2 -> (17.4, 17.6) mm;
+    via GND at (17.4, 17.6) mm size 0.6 mm drill 0.3 mm;
+    route GND 0.4 mm on F.Cu: R6.2 -> (19.1, 17.6) mm;
+    via GND at (19.1, 17.6) mm size 0.6 mm drill 0.3 mm;
+    route GND 0.3 mm on F.Cu: U2.GND -> (13.15, 12.6) mm;
+    via GND at (13.15, 12.6) mm size 0.6 mm drill 0.3 mm;
+    route GND 0.3 mm on F.Cu: C3.2 -> (13.15 mm, C3.2.y);
+    route GND 0.3 mm on F.Cu: C5.2 -> (11 mm, C5.2.y);
+    via GND at (11 mm, C5.2.y) size 0.6 mm drill 0.3 mm;
+    route GND 0.3 mm on F.Cu: C4.2 -> (21.6, 14.2) mm;
+    via GND at (21.6, 14.2) mm size 0.6 mm drill 0.3 mm;
+    route GND 0.3 mm on F.Cu: (22.1, 9.6) mm -> U3.VSS -> (21, 8.675) mm;
+    via GND at (21, 8.675) mm size 0.6 mm drill 0.3 mm;
+
+    pour GND on B.Cu;
+}

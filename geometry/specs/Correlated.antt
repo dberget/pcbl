@@ -1,0 +1,345 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+from Rattle.geometry.specs.Segments use cycle, norm, diff, distance, area, side, spans, hit, overlap, trace_far, traces_exact, separated_traces
+from Rattle.geometry.specs.Board use board_clearance_holds, pair_rule
+from Rattle.geometry.specs.Tolerance use board_weaken
+from native.Nat use mul-add, add-mul
+from std.Path use ◌∙◌
+from Prim.Native.Nat use ℕ, zero, suc, ◌+◌, ◌≤◌, ◌<◌
+from Rattle.geometry.types use Outcome, CertainPass, CertainFail, Indeterminate
+from Rattle.geometry.specs.Board use Copper, item, valid_board
+from Rattle.geometry.specs.Segments use Point, fits
+from Rattle.geometry.specs.Tolerance use Band, Interval, board_certificate, board_le, certifies,
+  possible_board, clears_board, valid_interval
+from Rattle.geometry.specs.Placement use Region, in_region, valid_region, corner, span_region,
+  divides, merge, combine, mixed_left
+from native.List use length, get_or, set, get_or-set-ne, get_or-set_same, length-set,
+  length-map, get_or-map_of_lt, ext_get_or
+from std.List use List, [], ◌∷◌, map
+from std.Bool use Bool, true, false, cond
+from std.Logic use inl, inr, ◌⊎◌, ◌↔◌, ◌≢◌
+from std.Path use refl, sym, ap, ◌≡◌
+
+-- Each endpoint references one entry in a single displacement table.
+abbrev pub Part : Type 0
+Part = Band × ℕ × ℕ × ℕ × ℕ
+
+abbrev pub part : List Part → ℕ → Part
+part xs i = get_or xs i (((0, 0), (0, 0), (0, 0)), 0, 0, 0, 0)
+
+abbrev pub region : List Region → ℕ → Region
+region rs i = get_or rs i ((0, 0), (0, 0))
+
+abbrev pub shift_at : List Point → ℕ → Point
+shift_at ps i = get_or ps i (0, 0)
+
+abbrev pub translated : Point → Point → Point
+translated p d = (p.0 + d.0, p.1 + d.1)
+
+abbrev pub assigned : List Region → List Point → Type 0
+assigned rs ps = (length ps ≡ length rs) ×
+  ((i : ℕ) → i < length rs → in_region (region rs i) (shift_at ps i))
+
+abbrev pub valid_groups : List Region → Type 0
+valid_groups rs = (i : ℕ) → i < length rs → valid_region (region rs i)
+
+abbrev pub anchors : List Region → List Point
+anchors rs = map corner rs
+
+pub anchor_at : (rs : List Region) (i : ℕ) → i < length rs →
+  shift_at (anchors rs) i ≡ corner (region rs i)
+anchor_at rs i h = get_or-map_of_lt rs ((0, 0), (0, 0)) (0, 0) i corner h
+
+pub anchored : (rs : List Region) → valid_groups rs → assigned rs (anchors rs)
+anchored rs valid = (length-map rs corner, λ i h. rw (anchor_at rs i h) (grind (valid i h)))
+
+abbrev pub fixed_groups : List Region → Type 0
+fixed_groups rs = (i : ℕ) → i < length rs → span_region (region rs i) ≡ 0
+
+pub only_assignment : (rs : List Region) (ps : List Point) → fixed_groups rs →
+  assigned rs ps → ps ≡ anchors rs
+only_assignment rs ps fixed ok =
+  ext_get_or (0, 0) ps (anchors rs) (omega (ok.0, length-map rs corner))
+    (λ i h. let bound : i < length rs = omega ok.0 in
+      rw (anchor_at rs i bound) (grind (fixed i bound, ok.1 i bound)))
+
+abbrev pub material : List Point → Bool → Part → Copper
+material ps high x =
+  ((translated x.0.0 (shift_at ps x.3), translated x.0.1 (shift_at ps x.4),
+    cond high x.0.2.1 x.0.2.0), x.1, x.2)
+
+abbrev pub layout : List Part → List Point → Bool → List Copper
+layout xs ps high = map (material ps high) xs
+
+pub material_at : (xs : List Part) (ps : List Point) (high : Bool) (i : ℕ) →
+  i < length xs → item (layout xs ps high) i ≡ material ps high (part xs i)
+material_at xs ps high i h = get_or-map_of_lt xs
+  (((0, 0), (0, 0), (0, 0)), 0, 0, 0, 0) (((0, 0), (0, 0), 0), 0, 0) i (material ps high) h
+
+abbrev pub usable : Part → List Point → Type 0
+usable x ps = (x.3 < length ps) × (x.4 < length ps) × valid_interval x.0.2 ×
+  fits (translated x.0.0 (shift_at ps x.3)) × fits (translated x.0.1 (shift_at ps x.4))
+
+abbrev pub ready : List Part → List Point → Interval → Type 0
+ready xs ps c = ((i : ℕ) → i < length xs → usable (part xs i) ps) ×
+  valid_board (layout xs ps true) c.1
+
+abbrev pub safe_groups : List Part → List Region → Interval → Type 0
+safe_groups xs rs c = (ps : List Point) → assigned rs ps → ready xs ps c
+
+pub radii_ordered : (xs : List Part) (ps : List Point) (c : Interval) → ready xs ps c →
+  board_le (layout xs ps false) (layout xs ps true)
+radii_ordered xs ps c ok =
+  (omega (length-map xs (material ps false), length-map xs (material ps true)),
+   λ i h. let bound : i < length xs = omega (length-map xs (material ps false)) in
+     rw (material_at xs ps false i bound, material_at xs ps true i bound)
+       (refl, refl, refl, refl, (ok.0 i bound).2))
+
+-- A witness is a single joint assignment together with a realized board
+-- and its edge clearance. It is shared across every pair of indices.
+abbrev pub World : Type 0
+World = List Point × (List Copper × ℕ)
+
+abbrev pub possible_world : List Part → List Region → Interval → World → Type 0
+possible_world xs rs c w = assigned rs w.0 ×
+  possible_board (layout xs w.0 false) (layout xs w.0 true) c w.1
+
+abbrev pub passes_world : World → Type 0
+passes_world w = clears_board w.1
+
+abbrev pub joint_certificate : List Part → List Region → Interval → Outcome → Type 0
+joint_certificate xs rs c o = certifies o (possible_world xs rs c) passes_world
+
+pub joint_leaf : (xs : List Part) (rs : List Region) (c : Interval) →
+  valid_groups rs → fixed_groups rs → (o : Outcome) →
+  board_certificate (layout xs (anchors rs) false) (layout xs (anchors rs) true) c o →
+  joint_certificate xs rs c o
+joint_leaf xs rs c valid fixed CertainPass proof =
+  λ w h. proof w.1 (rw (only_assignment rs w.0 fixed h.0) at h.1)
+joint_leaf xs rs c valid fixed CertainFail proof =
+  λ w h. proof w.1 (rw (only_assignment rs w.0 fixed h.0) at h.1)
+joint_leaf xs rs c valid fixed Indeterminate proof =
+  (((anchors rs, proof.0.0), (anchored rs valid, proof.0.1), proof.0.2),
+   ((anchors rs, proof.1.0), (anchored rs valid, proof.1.1), proof.1.2))
+
+-- Split *one table entry*. All endpoints referencing it share that choice.
+abbrev pub work : List Region → ℕ
+work [] = 0
+work (r ∷ rs) = span_region r + work rs
+
+pub smaller_work : (rs : List Region) (i : ℕ) (r : Region) → i < length rs →
+  span_region r < span_region (region rs i) → work (set rs i r) < work rs
+smaller_work [] _ _ inside _ = absurd (omega only inside)
+smaller_work (x ∷ xs) zero r inside small = omega
+smaller_work (x ∷ xs) (suc i) r inside small = omega (smaller_work xs i r omega small)
+
+abbrev pub replaced : List Region → ℕ → Region → List Region
+replaced rs i r = set rs i r
+
+pub replace_valid : (rs : List Region) (i : ℕ) (r : Region) → valid_groups rs →
+  valid_region r → valid_groups (replaced rs i r)
+replace_valid rs i r good valid j h =
+  let cases : (i ≡ j) ⊎ (i ≢ j) = omega in
+  let bound : j < length rs = omega (length-set rs i r) in
+  elim cases [
+    inl same ↦ rw (same, get_or-set_same rs j r ((0, 0), (0, 0)) bound) valid
+  | inr ne ↦ rw (get_or-set-ne rs i j r ((0, 0), (0, 0)) ne) (good j bound)
+  ]
+
+replace_assignment : (rs : List Region) (i : ℕ) (r : Region) (ps : List Point) →
+  assigned rs ps → in_region r (shift_at ps i) → assigned (replaced rs i r) ps
+replace_assignment rs i r ps ok chosen =
+  (omega (ok.0, length-set rs i r), λ j h.
+    let cases : (i ≡ j) ⊎ (i ≢ j) = omega in
+    let bound : j < length rs = omega (length-set rs i r) in
+    elim cases [
+      inl same ↦ rw (same, get_or-set_same rs j r ((0, 0), (0, 0)) bound) (rw same at chosen)
+    | inr ne ↦ rw (get_or-set-ne rs i j r ((0, 0), (0, 0)) ne) (ok.1 j bound)
+    ])
+
+pub split_assignments : (rs : List Region) (i : ℕ) (l r : Region) → i < length rs →
+  divides (in_region (region rs i)) (in_region l) (in_region r) →
+  divides (assigned rs) (assigned (replaced rs i l)) (assigned (replaced rs i r))
+split_assignments rs i l r bound cut ps =
+  (λ ok. elim ((cut (shift_at ps i)).0 (ok.1 i bound)) [
+      inl a ↦ inl (replace_assignment rs i l ps ok a)
+    | inr b ↦ inr (replace_assignment rs i r ps ok b)
+    ],
+   λ child. elim child [
+      inl a ↦ restore l a (λ h. (cut _).1 (inl h))
+    | inr b ↦ restore r b (λ h. (cut _).1 (inr h))
+    ])
+  where
+    restore : (v : Region) → assigned (replaced rs i v) ps →
+      (in_region v (shift_at ps i) → in_region (region rs i) (shift_at ps i)) → assigned rs ps
+    restore v ok lift =
+      (omega (ok.0, length-set rs i v), λ j h.
+        let at = ok.1 j (omega (length-set rs i v)) in
+        let cases : (i ≡ j) ⊎ (i ≢ j) = omega in
+        elim cases [
+          inl same ↦ rw (← same) (lift (rw (← same, get_or-set_same rs i v ((0, 0), (0, 0)) bound) at at))
+        | inr ne ↦ rw (get_or-set-ne rs i j v ((0, 0), (0, 0)) ne) at at
+        ])
+
+pub world_split : (xs : List Part) (rs ls hs : List Region) (c : Interval) →
+  divides (assigned rs) (assigned ls) (assigned hs) →
+  divides (possible_world xs rs c) (possible_world xs ls c) (possible_world xs hs c)
+world_split xs rs ls hs c cut w =
+  (λ h. elim ((cut w.0).0 h.0) [ inl a ↦ inl (a, h.1) | inr b ↦ inr (b, h.1) ],
+   λ child. elim child [ inl a ↦ ((cut w.0).1 (inl a.0), a.1) | inr b ↦ ((cut w.0).1 (inr b.0), b.1) ])
+
+pub witness : (xs : List Part) (rs : List Region) (c : Interval) →
+  valid_groups rs → safe_groups xs rs c → valid_interval c →
+  (w : World) × possible_world xs rs c w
+witness xs rs c valid safe gap =
+  let ps = anchors rs in
+  let ok = anchored rs valid in
+  ((ps, (layout xs ps false, c.0)),
+   (ok, ((refl, λ i h. (refl, refl, refl, refl, omega)), radii_ordered xs ps c (safe ps ok), (omega, gap))))
+
+-- Public callers only need to bound each endpoint at its group's maximum
+-- offset and check the radius sum for eligible pairs.
+abbrev pub linked : Point → ℕ → List Region → Type 0
+linked p g rs = (g < length rs) × (p.0 + (region rs g).0.1 ≤ 2147483647) ×
+  (p.1 + (region rs g).1.1 ≤ 2147483647)
+
+abbrev pub connected_parts : List Part → List Region → Type 0
+connected_parts xs rs = (i : ℕ) → i < length xs →
+  let a = part xs i in linked a.0.0 a.3 rs × linked a.0.1 a.4 rs × valid_interval a.0.2
+
+abbrev pub sums_fit : List Part → Interval → Type 0
+sums_fit xs c = (i j : ℕ) → i < j → j < length xs →
+  let a = part xs i in let b = part xs j in
+  a.1 ≡ b.1 → a.2 ≢ b.2 → a.0.2.1 + b.0.2.1 + c.1 ≤ 4294967295
+
+link_safe : (p : Point) (g : ℕ) (rs : List Region) (ps : List Point) →
+  assigned rs ps → linked p g rs → fits (translated p (shift_at ps g))
+link_safe p g rs ps ok link =
+  let shift = ok.1 g link.0 in
+  (omega (link.1, shift.0.1), omega (link.2, shift.1.1))
+
+pub safe_inputs : (xs : List Part) (rs : List Region) (c : Interval) →
+  connected_parts xs rs → sums_fit xs c → safe_groups xs rs c
+safe_inputs xs rs c links sums ps ok = (each, board)
+  where
+    each : (i : ℕ) → i < length xs → usable (part xs i) ps
+    each i h =
+      let a = part xs i in
+      let link = links i h in
+      (omega (ok.0, link.0.0), omega (ok.0, link.1.0), link.2,
+        link_safe a.0.0 a.3 rs ps ok link.0, link_safe a.0.1 a.4 rs ps ok link.1)
+    board : valid_board (layout xs ps true) c.1
+    board i j ij hj =
+      let hi : i < length xs = omega (length-map xs (material ps true)) in
+      let h : j < length xs = omega (length-map xs (material ps true)) in
+      let a = each i hi in
+      let b = each j h in
+      rw (material_at xs ps true i hi, material_at xs ps true j h)
+         (λ eligible. (a.3, a.4, b.3, b.4, sums i j ij h eligible.0 eligible.1))
+
+-- Common translation adds the same terms to the two halves of the
+-- oriented determinant. Neither the sign nor the magnitude changes.
+balance : (a b p t : Point) →
+  cycle (translated a t) (translated b t) (translated p t) + cycle a p b ≡
+  cycle (translated a t) (translated p t) (translated b t) + cycle a b p
+balance a b p t = simp (mul-add, add-mul) omega
+
+stable_norm : (a b t : Point) → norm (translated a t) (translated b t) ≡ norm a b
+stable_norm a b t =
+  let dx : diff (a.0 + t.0) (b.0 + t.0) ≡ diff a.0 b.0 = omega in
+  let dy : diff (a.1 + t.1) (b.1 + t.1) ≡ diff a.1 b.1 = omega in
+  rw (dx, dy) refl
+
+stable_distance : (p a b t : Point) →
+  distance (translated p t) (translated a t) (translated b t) ≡ distance p a b
+stable_distance p a b t =
+  let same : area (translated a t) (translated b t) (translated p t) ≡ area a b p =
+        omega (balance a b p t) in
+  rw (stable_norm p a t, stable_norm p b t, stable_norm a b t, same) refl
+
+stable_side : (a b p t : Point) → side (translated a t) (translated b t) (translated p t) ≡ side a b p
+stable_side a b p t = grind (balance a b p t)
+
+stable_spans : (a b c d t : Point) →
+  spans (translated a t) (translated b t) (translated c t) (translated d t) ≡ spans a b c d
+stable_spans a b c d t =
+  rw (stable_side a b c t, stable_side a b d t, stable_side a c b t, stable_side a d b t) refl
+
+stable_overlap : (a b c d t : ℕ) → overlap (a + t) (b + t) (c + t) (d + t) ≡ overlap a b c d
+stable_overlap a b c d t = grind
+
+stable_hit : (a b c d t : Point) →
+  hit (translated a t) (translated b t) (translated c t) (translated d t) ≡ hit a b c d
+stable_hit a b c d t =
+  rw (stable_overlap a.0 b.0 c.0 d.0 t.0, stable_overlap a.1 b.1 c.1 d.1 t.1,
+      stable_spans a b c d t, stable_spans c d a b t) refl
+
+pub translation_invariant : (a b c d t : Point) (r : ℕ) →
+  trace_far (translated a t) (translated b t) (translated c t) (translated d t) r ≡ trace_far a b c d r
+translation_invariant a b c d t r =
+  rw (stable_hit a b c d t, stable_distance a c d t, stable_distance b c d t,
+      stable_distance c a b t, stable_distance d a b t) refl
+
+shift_rule : (a b : Part) (ps qs : List Point) (high : Bool) (c : ℕ) →
+  a.3 ≡ 0 → a.4 ≡ 0 → b.3 ≡ 0 → b.4 ≡ 0 →
+  pair_rule (material ps high a) (material ps high b) c →
+  pair_rule (material qs high a) (material qs high b) c
+shift_rule a b ps qs high c ai aj bi bj pass eligible =
+  let r = (material ps high a).0.2 + (material ps high b).0.2 + c in
+  let old = material ps high a in
+  let other = material ps high b in
+  let new = material qs high a in
+  let next = material qs high b in
+  let accepted = (traces_exact old.0.0 old.0.1 other.0.0 other.0.1 r).1 (pass eligible) in
+  let same : trace_far new.0.0 new.0.1 next.0.0 next.0.1 r ≡ trace_far old.0.0 old.0.1 other.0.0 other.0.1 r =
+        rw (ai, aj, bi, bj)
+          (translation_invariant a.0.0 a.0.1 b.0.0 b.0.1 (shift_at qs 0) r
+           ∙ sym (translation_invariant a.0.0 a.0.1 b.0.0 b.0.1 (shift_at ps 0) r)) in
+  (traces_exact new.0.0 new.0.1 next.0.0 next.0.1 r).0 (same ∙ accepted)
+
+shift_board : (xs : List Part) (rs : List Region) (ps qs : List Point) (c : Interval) →
+  length rs ≡ 1 → assigned rs ps → ready xs ps c → (high : Bool) (gap : ℕ) →
+  board_clearance_holds (layout xs ps high) gap → board_clearance_holds (layout xs qs high) gap
+shift_board xs rs ps qs c one ok safe high gap pass i j ij hj =
+  let hi : i < length xs = omega (length-map xs (material qs high)) in
+  let h : j < length xs = omega (length-map xs (material qs high)) in
+  let a = safe.0 i hi in
+  let b = safe.0 j h in
+  let old = pass i j ij (omega (length-map xs (material ps high))) in
+  rw (material_at xs qs high i hi, material_at xs qs high j h)
+    (shift_rule (part xs i) (part xs j) ps qs high gap
+      (omega (ok.0, a.0)) (omega (ok.0, a.1)) (omega (ok.0, b.0)) (omega (ok.0, b.1))
+      (rw (material_at xs ps high i hi, material_at xs ps high j h) at old))
+
+pub uniform : (xs : List Part) (rs : List Region) (c : Interval) →
+  valid_groups rs → length rs ≡ 1 → safe_groups xs rs c → valid_interval c → (o : Outcome) →
+  board_certificate (layout xs (anchors rs) false) (layout xs (anchors rs) true) c o →
+  joint_certificate xs rs c o
+uniform xs rs c valid one safe gap CertainPass proof = λ w h.
+  let ps = anchors rs in
+  let ok = anchored rs valid in
+  let order = radii_ordered xs ps c (safe ps ok) in
+  let hi = layout xs ps true in
+  let pass = proof (hi, c.1) (order, (refl, λ i bound. (refl, refl, refl, refl, omega)), (gap, omega)) in
+  let moved = shift_board xs rs ps w.0 c one ok (safe ps ok) true c.1 pass in
+  board_weaken w.1.0 (layout xs w.0 true) w.1.1 c.1 h.1.1 h.1.2.1 moved
+uniform xs rs c valid one safe gap CertainFail proof = λ w h passed.
+  let ps = anchors rs in
+  let ok = anchored rs valid in
+  let order = radii_ordered xs ps c (safe ps ok) in
+  let lo = layout xs ps false in
+  let pass = board_weaken (layout xs w.0 false) w.1.0 c.0 w.1.1 h.1.0 h.1.2.0 passed in
+  let moved = shift_board xs rs w.0 ps c one h.0 (safe w.0 h.0) false c.0 pass in
+  proof (lo, c.0) ((refl, λ i bound. (refl, refl, refl, refl, omega)), order, (omega, gap)) moved
+uniform xs rs c valid one safe gap Indeterminate proof =
+  (((anchors rs, proof.0.0), (anchored rs valid, proof.0.1), proof.0.2),
+   ((anchors rs, proof.1.0), (anchored rs valid, proof.1.1), proof.1.2))
+
+pub sufficient : (xs : List Part) (rs : List Region) (c : Interval) →
+  valid_groups rs → (fixed_groups rs ⊎ (length rs ≡ 1)) → safe_groups xs rs c → valid_interval c →
+  (o : Outcome) → board_certificate (layout xs (anchors rs) false) (layout xs (anchors rs) true) c o →
+  joint_certificate xs rs c o
+sufficient xs rs c valid why safe gap = elim why [
+    inl fixed ↦ joint_leaf xs rs c valid fixed
+  | inr one ↦ uniform xs rs c valid one safe gap
+  ]

@@ -1,0 +1,32 @@
+// expect: pass
+// check: value A 4.7_kOhm
+// check: value B 5_kOhm
+// Half of 10 k is 5 k.
+
+fab P {
+    min_trace_width: 0.15 mm;
+    min_clearance: 0.2 mm;
+    min_via_drill: 0.3 mm;
+    min_annular_ring: 0.15 mm;
+    copper_layers: 2;
+    min_hole_spacing: 0.25 mm;
+    min_part_spacing: 0.3 mm;
+}
+part H {
+    kind: connector;
+    pin 1: Passive;
+    pad 1 at (0, 0) mm circle 1 mm drill 0.6 mm;
+}
+part R {
+    kind: resistor;
+    pin 1: Passive; pad 1 at (-1, 0) mm rect 1 x 1.4 mm;
+    pin 2: Passive; pad 2 at (1, 0) mm rect 1 x 1.4 mm;
+}
+board Bar 30 x 12 mm {
+    place A: R 4.7 kOhm at (5, 6) mm;
+    place B: R $(10 kOhm / 2) at (12, 6) mm;
+    net X { A.2, B.1 }
+    unused A.1: "x";
+    unused B.2: "x";
+    route X 0.3 mm on F.Cu: A.2 -> B.1;
+}

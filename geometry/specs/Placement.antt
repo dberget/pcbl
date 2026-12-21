@@ -1,0 +1,306 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+from native.Nat use mul_comm, mul-le-mul, mul-le-mul_left, add-mul, mul_assoc, mul_left_comm, le_trans, le_of_mul-le-mul_right
+from Prim.Native.Nat use min, max, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌≤◌, ◌<◌
+from Rattle.geometry.types use Outcome, CertainPass, CertainFail, Indeterminate
+from Rattle.geometry.specs.Segments use Point, fits, separated_traces, norm, area, cycle, diff, distance, at_least, sq
+from Rattle.geometry.specs.Tolerance use Interval, valid_interval, within, Band, certifies, possible_pair, clears_pair, pair_certificate
+from Rattle.geometry.specs.Sweep use x_gap, reverse_gap, point_gap, product_bound
+from std.Bool use Bool, true, false, cond
+from std.Logic use inl, inr, ◌⊎◌, ◌↔◌
+from std.Path use ap, sym, refl, ◌≡◌
+
+-- Each scalar is an offset from its lower-left reference point.
+abbrev pub Region : Type 0
+Region = Interval × Interval
+abbrev pub Window : Type 0
+Window = Region × Region
+abbrev pub Space : Type 0
+Space = Window × Window
+
+abbrev pub Offset : Type 0
+Offset = Point × Point
+abbrev pub Shift : Type 0
+Shift = Offset × Offset
+
+abbrev pub valid_region : Region → Type 0
+valid_region b = valid_interval b.0 × valid_interval b.1
+abbrev pub valid_window : Window → Type 0
+valid_window w = valid_region w.0 × valid_region w.1
+abbrev pub valid_space : Space → Type 0
+valid_space s = valid_window s.0 × valid_window s.1
+
+abbrev pub in_region : Region → Point → Type 0
+in_region b p = within b.0 p.0 × within b.1 p.1
+abbrev pub in_window : Window → Offset → Type 0
+in_window w x = in_region w.0 x.0 × in_region w.1 x.1
+abbrev pub in_space : Space → Shift → Type 0
+in_space s x = in_window s.0 x.0 × in_window s.1 x.1
+
+abbrev pub width : Interval → ℕ
+width i = i.1 - i.0
+abbrev pub span_region : Region → ℕ
+span_region b = width b.0 + width b.1
+abbrev pub span_window : Window → ℕ
+span_window w = span_region w.0 + span_region w.1
+abbrev pub span_space : Space → ℕ
+span_space s = span_window s.0 + span_window s.1
+
+abbrev pub divides : {T : Type 0} → (T → Type 0) → (T → Type 0) → (T → Type 0) → Type 0
+divides {T} whole left right = (x : T) → whole x ↔ (left x ⊎ right x)
+
+-- Base endpoints, coupling flag (true = shared translation), and radius.
+abbrev pub Shape : Type 0
+Shape = Point × Point × Bool × Interval
+
+abbrev pub moved : Shape → Offset → Band
+moved a u =
+  let v = cond a.2 u.0 u.1 in
+  ((a.0.0 + u.0.0, a.0.1 + u.0.1), (a.1.0 + v.0, a.1.1 + v.1), a.3)
+
+abbrev pub corner : Region → Point
+corner b = (b.0.0, b.1.0)
+abbrev pub base : Window → Offset
+base w = (corner w.0, corner w.1)
+abbrev pub origin : Space → Shift
+origin s = (base s.0, base s.1)
+
+abbrev pub safe_move : Shape → Offset → Type 0
+safe_move a x = fits (moved a x).0 × fits (moved a x).1
+
+abbrev pub safe_space : Shape → Shape → Space → Type 0
+safe_space a b s = (x : Shift) → in_space s x → safe_move a x.0 × safe_move b x.1
+
+abbrev pub Sample : Type 0
+Sample = Shift × (ℕ × ℕ × ℕ)
+
+abbrev pub possible_move : Shape → Shape → Interval → Space → Sample → Type 0
+possible_move a b c s x = in_space s x.0 × possible_pair (moved a x.0.0) (moved b x.0.1) c x.1
+
+abbrev pub passes_move : Shape → Shape → Sample → Type 0
+passes_move a b x = clears_pair (moved a x.0.0) (moved b x.0.1) x.1
+
+abbrev pub placement_certificate : Shape → Shape → Interval → Space → Outcome → Type 0
+placement_certificate a b c s o = certifies o (possible_move a b c s) (passes_move a b)
+
+pub origin_inside : (s : Space) → valid_space s → in_space s (origin s)
+origin_inside s valid = grind
+
+pub singleton : (s : Space) (x : Shift) → span_space s ≡ 0 → in_space s x → x ≡ origin s
+singleton s x zero inside = grind
+
+abbrev pub merge : Outcome → Outcome → Outcome
+merge CertainPass CertainPass = CertainPass
+merge CertainFail CertainFail = CertainFail
+merge CertainPass CertainFail = Indeterminate
+merge CertainFail CertainPass = Indeterminate
+merge CertainPass Indeterminate = Indeterminate
+merge CertainFail Indeterminate = Indeterminate
+merge Indeterminate _ = Indeterminate
+
+-- Quantify over the placement AND the entire manufacturing interval.
+-- The two witnesses of a mixed box remain valid in any larger box.
+mod _ {T : Type 0} (P L R H : T → Type 0) (split : divides P L R) where
+  pub mixed_left : certifies Indeterminate L H → certifies Indeterminate P H
+  mixed_left w =
+    ((w.0.0, (split w.0.0).1 (inl w.0.1), w.0.2),
+     (w.1.0, (split w.1.0).1 (inl w.1.1), w.1.2))
+
+  mixed_right : certifies Indeterminate R H → certifies Indeterminate P H
+  mixed_right w =
+    ((w.0.0, (split w.0.0).1 (inr w.0.1), w.0.2),
+     (w.1.0, (split w.1.0).1 (inr w.1.1), w.1.2))
+
+  pub combine : (x y : T) → L x → R y → (l r : Outcome) →
+    certifies l L H → certifies r R H → certifies (merge l r) P H
+  combine x y hx hy CertainPass CertainPass left right =
+    λ z h. elim ((split z).0 h) [ inl a ↦ left z a | inr b ↦ right z b ]
+  combine x y hx hy CertainFail CertainFail left right =
+    λ z h. elim ((split z).0 h) [ inl a ↦ left z a | inr b ↦ right z b ]
+  combine x y hx hy CertainPass CertainFail left right =
+    ((x, (split x).1 (inl hx), left x hx), (y, (split y).1 (inr hy), right y hy))
+  combine x y hx hy CertainFail CertainPass left right =
+    ((y, (split y).1 (inr hy), right y hy), (x, (split x).1 (inl hx), left x hx))
+  combine x y hx hy CertainPass Indeterminate left right = mixed_right right
+  combine x y hx hy CertainFail Indeterminate left right = mixed_right right
+  combine x y hx hy Indeterminate r left right = mixed_left left
+
+pub split_samples : (a b : Shape) (c : Interval) (s l r : Space) →
+  divides (in_space s) (in_space l) (in_space r) →
+  divides (possible_move a b c s) (possible_move a b c l) (possible_move a b c r)
+split_samples a b c s l r split x =
+  (λ h. elim ((split x.0).0 h.0) [ inl u ↦ inl (u, h.1) | inr v ↦ inr (v, h.1) ],
+   λ h. elim h [ inl u ↦ ((split x.0).1 (inl u.0), u.1) | inr v ↦ ((split x.0).1 (inr v.0), v.1) ])
+
+pub sample : (a b : Shape) (c : Interval) (s : Space) →
+  valid_interval a.3 → valid_interval b.3 → valid_interval c → valid_space s →
+  (x : Sample) × possible_move a b c s x
+sample a b c s va vb vc valid =
+  ((origin s, (a.3.0, b.3.0, c.0)), (origin_inside s valid, ((omega, va), (omega, vb), (omega, vc))))
+
+pub leaf : (a b : Shape) (c : Interval) (s : Space) → valid_space s → span_space s ≡ 0 →
+  (o : Outcome) → pair_certificate (moved a (base s.0)) (moved b (base s.1)) c o →
+  placement_certificate a b c s o
+leaf a b c s valid zero CertainPass proof =
+  λ x ok. rw (singleton s x.0 zero ok.0) (proof x.1 ok.1)
+leaf a b c s valid zero CertainFail proof =
+  λ x ok. rw (singleton s x.0 zero ok.0) (proof x.1 ok.1)
+leaf a b c s valid zero Indeterminate w =
+  (((origin s, w.0.0), (origin_inside s valid, w.0.1), w.0.2),
+   ((origin s, w.1.0), (origin_inside s valid, w.1.1), w.1.2))
+
+-- Swapping axes preserves squared distances, including the determinant
+-- branch (the determinant changes sign before taking absolute value).
+abbrev flip : Point → Point
+flip p = (p.1, p.0)
+
+flip_norm : (p a : Point) → norm (flip p) (flip a) ≡ norm p a
+flip_norm p a = omega
+
+flip_cycle : (a b p : Point) → cycle (flip a) (flip b) (flip p) ≡ cycle a p b
+flip_cycle a b p = omega (mul_comm a.1 b.0, mul_comm b.1 p.0, mul_comm p.1 a.0)
+
+flip_distance : (p a b : Point) → distance (flip p) (flip a) (flip b) ≡ distance p a b
+flip_distance p a b =
+  let same : area (flip a) (flip b) (flip p) ≡ area a b p =
+        rw (flip_cycle a b p, flip_cycle a p b) omega in
+  rw (flip_norm p a, flip_norm p b, flip_norm a b, same) refl
+
+vertical_gap : (p a b : Point) (r : ℕ) →
+  ((p.1 + r ≤ a.1) × (p.1 + r ≤ b.1)) ⊎ ((a.1 + r ≤ p.1) × (b.1 + r ≤ p.1)) →
+  at_least p a b r
+vertical_gap p a b r out = rw (← flip_distance p a b) (point_gap (flip p) (flip a) (flip b) r out)
+
+abbrev pub Envelope : Type 0
+Envelope = ℕ × ℕ × ℕ × ℕ
+
+abbrev pub envelope : Shape → Window → Envelope
+envelope a w =
+  let u = w.0 in
+  let v = cond a.2 w.0 w.1 in
+  (min (a.0.0 + u.0.0) (a.1.0 + v.0.0), max (a.0.0 + u.0.1) (a.1.0 + v.0.1),
+   min (a.0.1 + u.1.0) (a.1.1 + v.1.0), max (a.0.1 + u.1.1) (a.1.1 + v.1.1))
+
+abbrev inside_box : Envelope → Point → Type 0
+inside_box e p = (e.0 ≤ p.0) × (p.0 ≤ e.1) × (e.2 ≤ p.1) × (p.1 ≤ e.3)
+
+enclosed : (a : Shape) (w : Window) (x : Offset) → in_window w x →
+  inside_box (envelope a w) (moved a x).0 × inside_box (envelope a w) (moved a x).1
+enclosed a w x h = grind
+
+abbrev pub apart : Envelope → Envelope → ℕ → Type 0
+apart e f r = (e.1 + r ≤ f.0) ⊎ (f.1 + r ≤ e.0) ⊎ (e.3 + r ≤ f.2) ⊎ (f.3 + r ≤ e.2)
+
+boxes_clear : (a b c d : Point) (e f : Envelope) (r t : ℕ) →
+  inside_box e a → inside_box e b → inside_box f c → inside_box f d → r ≤ t →
+  apart e f t → separated_traces a b c d r
+boxes_clear a b c d e f r t (al, ar, ab, at) (bl, br, bb, bt) (cl, cr, cb, ct) (dl, dr, db, dt) le gap =
+  let cases : (r ≡ 0) ⊎ (0 < r) = omega in
+  elim cases [
+    inl zero ↦ inl zero
+  | inr pos ↦ elim gap [
+      inl left ↦ x_gap a b c d r omega omega omega omega
+    | inr rest ↦ elim rest [
+        inl right ↦ reverse_gap a b c d r omega omega omega omega
+      | inr ys ↦ elim ys [
+          inl below ↦ inr ((λ axes. omega (axes.1.2, axes.1.3)),
+            vertical_gap a c d r (inl (omega, omega)), vertical_gap b c d r (inl (omega, omega)),
+            vertical_gap c a b r (inr (omega, omega)), vertical_gap d a b r (inr (omega, omega)))
+        | inr above ↦ inr ((λ axes. omega (axes.1.1, axes.1.4)),
+            vertical_gap a c d r (inr (omega, omega)), vertical_gap b c d r (inr (omega, omega)),
+            vertical_gap c a b r (inl (omega, omega)), vertical_gap d a b r (inl (omega, omega)))
+        ]
+      ]
+    ]
+  ]
+
+pub prune_space : (a b : Shape) (c : Interval) (s : Space) →
+  apart (envelope a s.0) (envelope b s.1) (a.3.1 + b.3.1 + c.1) →
+  placement_certificate a b c s CertainPass
+prune_space a b c s gap x h =
+  let u = moved a x.0.0 in
+  let v = moved b x.0.1 in
+  let p = enclosed a s.0 x.0.0 h.0.0 in
+  let q = enclosed b s.1 x.0.1 h.0.1 in
+  boxes_clear u.0 u.1 v.0 v.1 (envelope a s.0) (envelope b s.1)
+    (x.1.0 + x.1.1 + x.1.2) (a.3.1 + b.3.1 + c.1) p.0 p.1 q.0 q.1
+    (omega (h.1.0.1, h.1.1.1, h.1.2.1)) gap
+
+-- Even for an interior projection the perpendicular distance cannot
+-- exceed the Manhattan distance from p to a. Work without square roots.
+abbrev taxi : Point → Point → ℕ
+taxi p a = diff p.0 a.0 + diff p.1 a.1
+
+area_bound : (p a b : Point) →
+  area a b p ≤ taxi p a * max (diff b.0 a.0) (diff b.1 a.1)
+area_bound p a b =
+  let dx = diff b.0 a.0 in
+  let dy = diff b.1 a.1 in
+  let x = diff p.0 a.0 in
+  let y = diff p.1 a.1 in
+  let m = max dx dy in
+  let first : x * dy ≤ x * m = mul-le-mul_left x omega in
+  let second : dx * y ≤ y * m = rw (mul_comm dx y) (mul-le-mul_left y omega) in
+  let reverse_x : diff a.0 p.0 * dy ≡ x * dy = ap (λ k. k * dy) omega in
+  let reverse_y : dx * diff a.1 p.1 ≡ dx * y = ap (λ k. dx * k) omega in
+  omega (add-mul x y m, product_bound p.0 a.0 b.1 a.1, product_bound a.0 p.0 b.1 a.1,
+    product_bound b.0 a.0 p.1 a.1, product_bound b.0 a.0 a.1 p.1)
+
+square_mono : (a b : ℕ) → a ≤ b → sq a ≤ sq b
+square_mono a b h = mul-le-mul h h
+
+taxi_bound : (p a b : Point) (r : ℕ) → at_least p a b r → r ≤ taxi p a
+taxi_bound p a b r clear =
+  let x = diff p.0 a.0 in
+  let y = diff p.1 a.1 in
+  let m = max (diff b.0 a.0) (diff b.1 a.1) in
+  let endpoint : norm p a ≤ sq (taxi p a) =
+        omega (add-mul x y (x + y), mul-le-mul_left x (left x y), mul-le-mul_left y (right x y)) in
+  let dominant : sq m ≤ norm a b =
+        let cases : (m ≡ diff a.0 b.0) ⊎ (m ≡ diff a.1 b.1) = omega in
+        elim cases [ inl e ↦ rw e omega | inr e ↦ rw e omega ] in
+  let interior : sq (area a b p) ≤ sq (taxi p a) * norm a b =
+        let factor : sq (taxi p a * m) ≡ sq (taxi p a) * sq m =
+              simp (mul_assoc, mul_left_comm, mul_comm) in
+        le_trans (square_mono _ _ (area_bound p a b))
+          (rw factor (mul-le-mul_left _ dominant)) in
+  let bound : sq r ≤ sq (taxi p a) =
+        let cases : (norm p a + norm a b ≤ norm p b) ⊎ (norm p b + norm a b ≤ norm p a) ⊎
+                      ((norm p b < norm p a + norm a b) × (norm p a < norm p b + norm a b)) = omega in
+        elim cases [
+          inl start ↦ grind
+        | inr rest ↦ elim rest [
+            inl end ↦ grind
+          | inr mid ↦ le_of_mul-le-mul_right (le_trans (grind (mid.0, mid.1)) interior) (omega (mid.0, mid.1))
+          ]
+        ] in
+  let cases : (r ≤ taxi p a) ⊎ (taxi p a + 1 ≤ r) = omega in
+  elim cases [
+    inl ok ↦ ok
+  | inr larger ↦ absurd (omega (square_mono _ _ larger,
+        add-mul (taxi p a) 1 (taxi p a + 1), mul-le-mul_left (taxi p a) (left (taxi p a) 1)))
+  ]
+  where
+    left : (m n : ℕ) → m ≤ m + n
+    left m n = omega
+    right : (m n : ℕ) → n ≤ m + n
+    right m n = omega
+
+abbrev pub reach : ℕ → Interval → ℕ → Interval → ℕ
+reach a x b y = max ((a + x.1) - (b + y.0)) ((b + y.1) - (a + x.0))
+
+abbrev pub max_taxi : Shape → Shape → Space → ℕ
+max_taxi a b s = reach a.0.0 s.0.0.0 b.0.0 s.1.0.0 + reach a.0.1 s.0.0.1 b.0.1 s.1.0.1
+
+pub reject_space : (a b : Shape) (c : Interval) (s : Space) →
+  max_taxi a b s < a.3.0 + b.3.0 + c.0 → placement_certificate a b c s CertainFail
+reject_space a b c s close x h passed =
+  let p = moved a x.0.0 in
+  let q = moved b x.0.1 in
+  let r = x.1.0 + x.1.1 + x.1.2 in
+  let upper : taxi p.0 q.0 ≤ max_taxi a b s = grind (h.0.0.0, h.0.1.0) in
+  let lower : max_taxi a b s < r = omega (h.1.0.0, h.1.1.0, h.1.2.0) in
+  elim passed [
+    inl zero ↦ omega
+  | inr ok ↦ omega (taxi_bound p.0 q.0 q.1 r ok.1)
+  ]

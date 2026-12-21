@@ -1,0 +1,25 @@
+// expect: fail rot | turn
+
+fab P {
+    min_trace_width: 0.15 mm;
+    min_clearance: 0.2 mm;
+    min_via_drill: 0.3 mm;
+    min_annular_ring: 0.15 mm;
+    copper_layers: 2;
+}
+part H {
+    kind: connector;
+    pin 1: Passive;
+    pad 1 at (0, 0) mm circle 1 mm drill 0.6 mm;
+}
+part T {
+    pin 1: Passive; pad 1 at (-3, 0) mm rect 2 x 1 mm;
+    pin 2: Passive; pad 2 at (0, 1) mm circle 1 mm;
+}
+board Turn 20 x 20 mm {
+    place U: T at (10, 10) mm rotate 45;
+    place A: H at (2, 2) mm;
+    net X { U.1, A.1 }
+    unused U.2: "test";
+    route X 0.3 mm on F.Cu: A.1 -> (2 mm, U.1.y) -> U.1;
+}

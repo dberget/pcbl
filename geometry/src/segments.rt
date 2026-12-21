@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: Apache-2.0
+
+pub type Point = (u32, u32);
+
+fn diff(x: u128, y: u128) -> u128
+    ensures value { result ≡ specs.diff x y }
+    ensures bound { (m : ℕ) → x ≤ m → y ≤ m → result ≤ m }
+{
+    if x < y { y - x } else { x - y }
+}
+
+fn coordinate_square(x: u32, y: u32) -> u128
+    requires { x ≤ 2147483647 }
+    requires { y ≤ 2147483647 }
+    ensures value { result ≡ specs.sq (specs.diff x y) }
+    ensures bound { result ≤ 4611686018427387904 }
+{
+    let d = diff(x as u128, y as u128);
+    prove! { d ≤ 2147483647 };
+    d * d
+}
+
+fn norm(a: Point, b: Point) -> u128
+    requires { specs.fits a }
+    requires { specs.fits b }
+    ensures value { result ≡ specs.norm a b }
+    ensures bound { result ≤ 9223372036854775808 }
+{
+    coordinate_square(a.0, b.0) + coordinate_square(a.1, b.1)
+}
+
+fn cycle(a: Point, b: Point, p: Point) -> u128
+    requires { specs.fits a }
+    requires { specs.fits b }
+    requires { specs.fits p }
+    ensures value { result ≡ specs.cycle a b p }
+    ensures bound { result ≤ 13835058055282163712 }
+{
+    a.0 as u128 * b.1 as u128 + b.0 as u128 * p.1 as u128 + p.0 as u128 * a.1 as u128
+}
+
+/// Exact squared distance to the closed segment, as (numerator, denominator).
+pub fn distance_squared(p: Point, a: Point, b: Point) -> (u128, u128)
+    requires { specs.fits a }
+    requires { specs.fits b }
+    requires { specs.fits p }
+    ensures value { result ≡ specs.distance p a b }
+    ensures bound { result.1 ≤ 9223372036854775808 }
+    ensures positive { 0 < result.1 }
+{
+    let pa = norm(p, a);
+    let pb = norm(p, b);
+    let ab = norm(a, b);
+    if pa + ab <= pb {
+        return (pa, 1);
+    }
+    if pb + ab <= pa {
+        return (pb, 1);
+    }
+    let det = diff(cycle(a, b, p), cycle(a, p, b));
+    prove! { det ≤ 13835058055282163712 };
+    (det * det, ab)
+}
+
+pub fn point_clear(p: Point, a: Point, b: Point, required: u32) -> bool
+    requires { specs.fits a }
+    requires { specs.fits b }
+    requires { specs.fits p }
+    ensures { result ≡ specs.far p a b required }
+{
+    let (n, d) = distance_squared(p, a, b);
+    let r = required as u128;
+    r * r * d <= n
+}
+
+fn overlap(a: u32, b: u32, c: u32, d: u32) -> bool
+    ensures { result ≡ specs.overlap a b c d }
+{
+    (a <= c || a <= d || b <= c || b <= d) &&
+    (c <= a || c <= b || d <= a || d <= b)
+}
+
+fn spans(a: Point, b: Point, c: Point, d: Point) -> bool
+    requires { specs.fits a }
+    requires { specs.fits b }
+    requires { specs.fits c }
+    requires { specs.fits d }
+    ensures { result ≡ specs.spans a b c d }
+{
+    let l = cycle(a, b, c);
+    let r = cycle(a, c, b);
+    let s = cycle(a, b, d);
+    let t = cycle(a, d, b);
+    (l <= r || s <= t) && (r <= l || t <= s)
+}
+
+/// Closed centerlines. Includes common endpoints and collinear overlap.
+pub fn intersects(a: Point, b: Point, c: Point, d: Point) -> bool
+    requires { specs.fits a }
+    requires { specs.fits b }
+    requires { specs.fits c }
+    requires { specs.fits d }
+    ensures { result ≡ specs.hit a b c d }
+{
+    overlap(a.0, b.0, c.0, d.0) && overlap(a.1, b.1, c.1, d.1) &&
+    spans(a, b, c, d) && spans(c, d, a, b)
+}
+
+/// Inclusive distance between centerlines. Pass the sum of radii and
+/// clearance as required. A zero threshold always succeeds.
+pub fn traces_clear(a: Point, b: Point, c: Point, d: Point, required: u32) -> bool
+    requires { specs.fits a }
+    requires { specs.fits b }
+    requires { specs.fits c }
+    requires { specs.fits d }
+    ensures { result ≡ specs.trace_far a b c d required }
+{
+    required == 0 || (!intersects(a, b, c, d) &&
+        point_clear(a, c, d, required) && point_clear(b, c, d, required) &&
+        point_clear(c, a, b, required) && point_clear(d, a, b, required))
+}
+
+/// Shift signed PCBL board coordinates to the unsigned kernel grid.
+pub fn point_nm(x: i64, y: i64) -> Point
+    requires { pos 0 ≤ℤ x +ℤ pos 1000000000 }
+    requires { pos 0 ≤ℤ y +ℤ pos 1000000000 }
+    requires { x ≤ℤ pos 1000000000 }
+    requires { y ≤ℤ pos 1000000000 }
+    ensures x_shift { pos result.0 ≡ x +ℤ pos 1000000000 }
+    ensures y_shift { pos result.1 ≡ y +ℤ pos 1000000000 }
+    ensures fits { specs.fits result }
+{
+    ((x + 1000000000) as u32, (y + 1000000000) as u32)
+}
+
+/// (start, end, half-width). A point segment represents a round pad.
+pub type Trace = (Point, Point, u32);
+
+/// Geometric check for a pair already selected by layer and net.
+pub fn pair_clear(a: Trace, b: Trace, clearance: u32) -> bool
+    requires { specs.fits a.0 }
+    requires { specs.fits a.1 }
+    requires { specs.fits b.0 }
+    requires { specs.fits b.1 }
+    requires { a.2 + b.2 + clearance ≤ 4294967295 }
+    ensures { result ≡ specs.trace_far a.0 a.1 b.0 b.1 (a.2 + b.2 + clearance) }
+{
+    traces_clear(a.0, a.1, b.0, b.1, a.2 + b.2 + clearance)
+}

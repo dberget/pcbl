@@ -1,0 +1,87 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+from Rattle.geometry.specs use work, Part, Region
+from std.List use List
+from RattleOwnership.References use RefValue, MutValue
+from Rattle.geometry.crate.given use correlated-build-given, correlated-select-given
+from Rattle.geometry.specs use anchors, span_region, region, material, part
+from Prim.Native.Nat use ◌<◌
+from Rattle.geometry.specs use Shape, Interval, Space, span_space
+from Prim.Native.Nat use ℕ
+from Rattle.geometry.crate.given use
+  board-check_row-given, board-check_all_clearances-given, sweep-next_conflict-given, sweep-conflicts_in_row-given, sweep-events-given, sweep-scan-given, sweep-run-given
+from Rattle.geometry.specs use row_report, built, candidate, covers, item, pair_rule, row, sweep_row
+from std.Path use ◌≡◌
+from Prim.Native.Nat use ◌+◌, ◌-◌, ◌≤◌
+from native.List use length
+
+abbrev pub board-check_row {𝓁} : board-check_row-given {𝓁, _}
+board-check_row = record {
+  loop-j = λ now.
+    let xs = now.xs.now in
+    (now.i + 1 ≤ now.j) × (now.j ≤ length xs) ×
+    covers (λ k. pair_rule (item xs now.i) (item xs k) now.clearance) (now.i + 1) now.j now.ok;
+  loop-j-measure = λ now. length now.xs - now.j;
+}
+
+abbrev pub board-check_all_clearances {𝓁} : board-check_all_clearances-given {𝓁, _}
+board-check_all_clearances = record {
+  loop-i = λ now. (now.i ≤ length now.xs.now) × covers (row now.xs.now now.clearance) 0 now.i now.ok;
+  loop-i-measure = λ now. length now.xs - now.i;
+}
+
+abbrev pub sweep-events {𝓁} : sweep-events-given {𝓁, _}
+sweep-events = record {
+  loop-i = λ now. (now.i ≤ length now.xs.now) × (length now.es ≡ now.i) × built now.xs.now now.es;
+  loop-i-measure = λ now. length now.xs - now.i;
+}
+
+abbrev pub sweep-scan {𝓁} : sweep-scan-given {𝓁, _}
+sweep-scan = record {
+  loop-j = λ now.
+    (now.i + 1 ≤ now.j) × (now.j ≤ length now.es.now) ×
+    covers (candidate now.xs.now now.es.now now.c now.i) (now.i + 1) now.j now.ok;
+  loop-j-measure = λ now. length now.es - now.j;
+}
+
+abbrev pub sweep-run {𝓁} : sweep-run-given {𝓁, _}
+sweep-run = record {
+  loop-i = λ now. (now.i ≤ length now.es.now) × covers (sweep_row now.xs.now now.es.now now.c) 0 now.i now.ok;
+  loop-i-measure = λ now. length now.es - now.i;
+}
+
+abbrev pub placement-classify_placement-size : Shape → Shape → Interval → Space → ℕ
+placement-classify_placement-size _ _ _ s = span_space s
+
+abbrev pub correlated-build {𝓁} : correlated-build-given {𝓁, _}
+correlated-build = record {
+  loop-i = λ now. (now.i ≤ length now.xs.now) × (length now.out ≡ now.i) ×
+    ((j : ℕ) → j < now.i → item now.out j ≡ material (anchors now.groups.now) now.high (part now.xs.now j));
+  loop-i-measure = λ now. length now.xs - now.i;
+}
+
+abbrev pub correlated-select {𝓁} : correlated-select-given {𝓁, _}
+correlated-select = record {
+  loop-i = λ now. (now.i ≤ length now.groups.now) ×
+    ((j : ℕ) → j < now.i → span_region (region now.groups.now j) ≡ 0);
+  loop-i-measure = λ now. length now.groups - now.i;
+}
+
+abbrev pub correlated-classify-size : RefValue (List Part) → MutValue (List Region) → Interval → ℕ
+correlated-classify-size _ groups _ = work groups.old
+
+abbrev pub sweep-next_conflict {𝓁} : sweep-next_conflict-given {𝓁, _}
+sweep-next_conflict = record {
+  loop-j = λ now. (now.begin ≤ now.j) × (now.j ≤ length now.es.now) ×
+    ((k : ℕ) → now.begin ≤ k → k < now.j → candidate now.xs.now now.es.now now.c now.i k);
+  loop-j-measure = λ now. length now.es - now.j;
+}
+
+abbrev pub sweep-conflicts_in_row {𝓁} : sweep-conflicts_in_row-given {𝓁, _}
+sweep-conflicts_in_row = record {
+  loop-j = λ now. (now.i < now.j) × (now.j ≤ length now.es.now) ×
+    row_report now.xs.now now.es.now now.c now.i now.j now.hits;
+  loop-j-measure = λ now. length now.es - now.j;
+}

@@ -1,0 +1,164 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌≤◌, ◌<◌
+from Rattle.geometry.types use Outcome, CertainPass, CertainFail, Indeterminate
+from Rattle.geometry.specs.Segments use Point, at_least, separated_traces, distance
+from Rattle.geometry.specs.Board use Copper, item, board_clearance_holds, valid_board
+from native.Nat use mul-le-mul, mul-le-mul_right, le_trans
+from native.List use length
+from std.List use List
+from std.Bool use Bool, true, false, cond
+from std.Logic use inl, inr, ◌↔◌
+from std.Path use refl, ◌≡◌
+
+abbrev pub Interval : Type 0
+Interval = ℕ × ℕ
+
+abbrev pub valid_interval : Interval → Type 0
+valid_interval a = a.0 ≤ a.1
+
+abbrev pub within : Interval → ℕ → Type 0
+within i x = (i.0 ≤ x) × (x ≤ i.1)
+
+abbrev pub interval_sum : Interval → Interval → Interval
+interval_sum a b = (a.0 + b.0, a.1 + b.1)
+
+abbrev pub interval_difference : Interval → Interval → Interval
+interval_difference a b = (a.0 - b.1, a.1 - b.0)
+
+abbrev pub interval_product : Interval → Interval → Interval
+interval_product a b = (a.0 * b.0, a.1 * b.1)
+
+pub enclosure : (a b : Interval) (x y : ℕ) → within a x → within b y →
+  within (interval_sum a b) (x + y) × within (interval_difference a b) (x - y) ×
+  within (interval_product a b) (x * y)
+enclosure a b x y h k =
+  ((omega (h.0, k.0), omega (h.1, k.1)), (omega (h.0, k.1), omega (h.1, k.0)),
+   (mul-le-mul h.0 k.0, mul-le-mul h.1 k.1))
+
+abbrev pub verdict : Bool → Bool → Outcome
+verdict low high = cond high CertainPass (cond low Indeterminate CertainFail)
+
+-- The mixed case requires actual examples of both behaviors.
+abbrev pub certifies : {T : Type 0} → Outcome → (T → Type 0) → (T → Type 0) → Type 0
+certifies {T} CertainPass allowed holds = (x : T) → allowed x → holds x
+certifies {T} CertainFail allowed holds = (x : T) → allowed x → ¬ (holds x)
+certifies {T} Indeterminate allowed holds =
+  ((x : T) × allowed x × holds x) × ((y : T) × allowed y × (¬ (holds y)))
+
+pub classify : {T : Type 0} (allowed holds : T → Type 0) (l h : T) →
+  allowed l → allowed h →
+  ((x : T) → allowed x → holds h → holds x) →
+  ((x : T) → allowed x → holds x → holds l) →
+  (low high : Bool) → ((low ≡ true) ↔ holds l) → ((high ≡ true) ↔ holds h) →
+  certifies (verdict low high) allowed holds
+classify allowed holds l h lo hi down up low true pl ph = λ x valid. down x valid (ph.0 refl)
+classify allowed holds l h lo hi down up false false pl ph =
+  λ x valid pass. absurd (grind only (pl.1 (up x valid pass)))
+classify allowed holds l h lo hi down up true false pl ph =
+  ((l, lo, pl.0 refl), (h, hi, λ pass. absurd (grind only (ph.1 pass))))
+
+point_weaken : (p a b : Point) (r s : ℕ) → r ≤ s → at_least p a b s → at_least p a b r
+point_weaken p a b r s le pass =
+  le_trans (mul-le-mul_right (distance p a b).1 (mul-le-mul le le)) pass
+
+pub weaken : (a b c d : Point) (r s : ℕ) → r ≤ s →
+  separated_traces a b c d s → separated_traces a b c d r
+weaken a b c d r s le pass = elim pass [
+    inl zero ↦ inl omega
+  | inr ok ↦ inr (ok.0, point_weaken a c d r s le ok.1, point_weaken b c d r s le ok.2,
+      point_weaken c a b r s le ok.3, point_weaken d a b r s le ok.4)
+  ]
+
+abbrev pub Band : Type 0
+Band = Point × Point × Interval
+
+abbrev pub possible_pair : Band → Band → Interval → (ℕ × ℕ × ℕ) → Type 0
+possible_pair a b c x = within a.2 x.0 × within b.2 x.1 × within c x.2
+
+abbrev pub clears_pair : Band → Band → (ℕ × ℕ × ℕ) → Type 0
+clears_pair a b x = separated_traces a.0 a.1 b.0 b.1 (x.0 + x.1 + x.2)
+
+abbrev pub pair_certificate : Band → Band → Interval → Outcome → Type 0
+pair_certificate a b c result = certifies result (possible_pair a b c) (clears_pair a b)
+
+pub pair_extremes : (a b : Band) (c : Interval) →
+  valid_interval a.2 → valid_interval b.2 → valid_interval c →
+  (low high : Bool) →
+  ((low ≡ true) ↔ clears_pair a b (a.2.0, b.2.0, c.0)) →
+  ((high ≡ true) ↔ clears_pair a b (a.2.1, b.2.1, c.1)) →
+  pair_certificate a b c (verdict low high)
+pair_extremes a b c va vb vc =
+  classify (possible_pair a b c) (clears_pair a b)
+    (a.2.0, b.2.0, c.0) (a.2.1, b.2.1, c.1)
+    ((omega, va), (omega, vb), (omega, vc)) ((va, omega), (vb, omega), (vc, omega))
+    (λ x h. weaken a.0 a.1 b.0 b.1 _ _ (omega (h.0.1, h.1.1, h.2.1)))
+    (λ x h. weaken a.0 a.1 b.0 b.1 _ _ (omega (h.0.0, h.1.0, h.2.0)))
+
+-- Bounds must describe the same indexed centerlines, layer IDs and net IDs.
+abbrev pub narrower : Copper → Copper → Type 0
+narrower a b = (a.0.0 ≡ b.0.0) × (a.0.1 ≡ b.0.1) × (a.1 ≡ b.1) ×
+  (a.2 ≡ b.2) × (a.0.2 ≤ b.0.2)
+
+abbrev pub board_le : List Copper → List Copper → Type 0
+board_le xs ys = (length xs ≡ length ys) ×
+  ((i : ℕ) → i < length xs → narrower (item xs i) (item ys i))
+
+reflexive : (xs : List Copper) → board_le xs xs
+reflexive xs = (refl, λ i h. (refl, refl, refl, refl, omega))
+
+pub board_weaken : (xs ys : List Copper) (c d : ℕ) → board_le xs ys → c ≤ d →
+  board_clearance_holds ys d → board_clearance_holds xs c
+board_weaken xs ys c d le cd passes i j ij hj eligible =
+  let a = item xs i in
+  let b = item xs j in
+  let p = le.1 i omega in
+  let q = le.1 j hj in
+  let same = passes i j ij (omega le.0) (grind (p.2, q.2, eligible.0), grind (p.3, q.3, eligible.1)) in
+  let bound : a.0.2 + b.0.2 + c ≤ (item ys i).0.2 + (item ys j).0.2 + d = omega (p.4, q.4) in
+  weaken a.0.0 a.0.1 b.0.0 b.0.1 _ _ bound (rw (p.0, p.1, q.0, q.1) same)
+
+abbrev pub possible_board : List Copper → List Copper → Interval → (List Copper × ℕ) → Type 0
+possible_board lo hi c x = board_le lo x.0 × board_le x.0 hi × within c x.1
+
+abbrev pub clears_board : (List Copper × ℕ) → Type 0
+clears_board x = board_clearance_holds x.0 x.1
+
+abbrev pub board_certificate : List Copper → List Copper → Interval → Outcome → Type 0
+board_certificate lo hi c result = certifies result (possible_board lo hi c) clears_board
+
+pub board_extremes : (lo hi : List Copper) (c : Interval) →
+  board_le lo hi → valid_interval c →
+  (low high : Bool) →
+  ((low ≡ true) ↔ board_clearance_holds lo c.0) →
+  ((high ≡ true) ↔ board_clearance_holds hi c.1) →
+  board_certificate lo hi c (verdict low high)
+board_extremes lo hi c order valid =
+  classify (possible_board lo hi c) clears_board (lo, c.0) (hi, c.1)
+    (reflexive lo, order, (omega, valid)) (order, reflexive hi, (valid, omega))
+    (λ x h. board_weaken x.0 hi x.1 c.1 h.1 h.2.1)
+    (λ x h. board_weaken lo x.0 c.0 x.1 h.0 h.2.0)
+
+-- A nonempty family has at most one certifiable outcome. The low endpoint
+-- supplies the inhabitant for both public APIs.
+pub unique_outcome : {T : Type 0} (allowed holds : T → Type 0) (x : T) → allowed x →
+  (a b : Outcome) → certifies a allowed holds → certifies b allowed holds → a ≡ b
+unique_outcome _ _ x hx CertainPass CertainPass p q = refl
+unique_outcome _ _ x hx CertainFail CertainFail p q = refl
+unique_outcome _ _ x hx Indeterminate Indeterminate p q = refl
+unique_outcome _ _ x hx CertainPass CertainFail p q = absurd (q x hx (p x hx))
+unique_outcome _ _ x hx CertainFail CertainPass p q = absurd (p x hx (q x hx))
+unique_outcome _ _ x hx CertainPass Indeterminate p q = absurd (q.1.2 (p q.1.0 q.1.1))
+unique_outcome _ _ x hx Indeterminate CertainPass p q = absurd (p.1.2 (q p.1.0 p.1.1))
+unique_outcome _ _ x hx CertainFail Indeterminate p q = absurd (p q.0.0 q.0.1 q.0.2)
+unique_outcome _ _ x hx Indeterminate CertainFail p q = absurd (q p.0.0 p.0.1 p.0.2)
+
+pub valid_below : (xs ys : List Copper) (c d : ℕ) → board_le xs ys → c ≤ d →
+  valid_board ys d → valid_board xs c
+valid_below xs ys c d order cd valid i j ij hj eligible =
+  let p = order.1 i omega in
+  let q = order.1 j hj in
+  let limits = valid i j ij (omega order.0)
+        (grind (p.2, q.2, eligible.0), grind (p.3, q.3, eligible.1)) in
+  (rw p.0 limits.0, rw p.1 limits.1, rw q.0 limits.2, rw q.1 limits.3,
+   omega (limits.4, p.4, q.4))

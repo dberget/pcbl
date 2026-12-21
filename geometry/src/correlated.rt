@@ -1,0 +1,128 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Shared endpoint translations across a whole board.
+
+use crate::tolerance::{Band, Interval};
+use crate::segments::Point;
+use crate::placement::{Region, span_region, cut_region, merge};
+use crate::board::Copper;
+use crate::Outcome;
+
+/// (geometry with radius interval, layer, net, start group, end group).
+pub type Part = (Band, u32, u32, usize, usize);
+
+fn offset(groups: &[Region], i: usize) -> Point
+    requires { i < length groups.now }
+    ensures { result ≡ specs.shift_at (specs.anchors groups.now) i }
+{
+    let g = groups[i];
+    (g.0.0, g.1.0)
+}
+
+fn material(x: Part, groups: &[Region], high: bool) -> Copper
+    requires { specs.usable x (specs.anchors groups.now) }
+    ensures { result ≡ specs.material (specs.anchors groups.now) high x }
+{
+    let p = offset(groups, x.3);
+    let q = offset(groups, x.4);
+    let radius = if high { x.0.2.1 } else { x.0.2.0 };
+    (((x.0.0.0 + p.0, x.0.0.1 + p.1), (x.0.1.0 + q.0, x.0.1.1 + q.1), radius), x.1, x.2)
+}
+
+fn build(xs: &[Part], groups: &[Region], high: bool, c: Interval) -> Vec<Copper>
+    requires { specs.ready xs.now (specs.anchors groups.now) c }
+    ensures { result ≡ specs.layout xs.now (specs.anchors groups.now) high }
+{
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < xs.len() {
+        out.push(material(xs[i], groups, high));
+        i += 1;
+    }
+    out
+}
+
+fn evaluate(xs: &[Part], groups: &[Region], c: Interval) -> Outcome
+    requires valid { specs.valid_groups groups.now }
+    requires fixed { specs.fixed_groups groups.now ⊎ (length groups.now ≡ 1) }
+    requires safe { specs.safe_groups xs.now groups.now c }
+    requires gap { specs.valid_interval c }
+    ensures { specs.joint_certificate xs.now groups.now c result }
+{
+    let lo = build(xs, groups, false, c);
+    let hi = build(xs, groups, true, c);
+    crate::tolerance::classify_board(&lo, &hi, c)
+}
+
+fn read_group(groups: &[Region], i: usize) -> Region
+    requires { i < length groups.now }
+    ensures { result ≡ specs.region groups.now i }
+{
+    groups[i]
+}
+
+// Return the length when every group is fixed.
+fn select(groups: &[Region]) -> usize
+    requires { specs.valid_groups groups.now }
+    ensures bound { result ≤ length groups.now }
+    ensures open { result < length groups.now → 0 < specs.span_region (specs.region groups.now result) }
+    ensures fixed { result ≡ length groups.now → specs.fixed_groups groups.now }
+{
+    let mut i = 0;
+    while i < groups.len() {
+        if span_region(read_group(groups, i)) > 0 {
+            return i;
+        }
+        i += 1;
+    }
+    i
+}
+
+fn replace(groups: &mut [Region], i: usize, r: Region)
+    requires { i < length groups.old }
+    ensures { groups.new ≡ specs.replaced groups.old i r }
+{
+    groups[i] = r;
+}
+
+/// Groups are temporary search state. Each return restores the input table.
+fn classify(xs: &[Part], groups: &mut [Region], c: Interval) -> Outcome
+    requires valid { specs.valid_groups groups.old }
+    requires safe { specs.safe_groups xs.now groups.old c }
+    requires gap { specs.valid_interval c }
+    ensures restored { groups.new ≡ groups.old }
+    ensures verdict { specs.joint_certificate xs.now groups.old c result }
+{
+    // A common translation preserves every relative distance.
+    if groups.len() == 1 {
+        return evaluate(xs, groups, c);
+    }
+    let i = select(groups);
+    if i == groups.len() {
+        return evaluate(xs, groups, c);
+    }
+    let original = read_group(groups, i);
+    let (l, r) = cut_region(original);
+    replace(groups, i, l);
+    let left = classify(xs, groups, c);
+    if matches!(left, Outcome::Indeterminate) {
+        replace(groups, i, original);
+        return Outcome::Indeterminate;
+    }
+    replace(groups, i, r);
+    let right = classify(xs, groups, c);
+    replace(groups, i, original);
+    merge(left, right)
+}
+
+/// Every index refers to a shared translation region. A fixed group uses
+/// ((0, 0), (0, 0)). Give a pad the same group at both ends.
+pub fn classify_board(xs: &[Part], groups: &mut [Region], c: Interval) -> Outcome
+    requires valid { specs.valid_groups groups.old }
+    requires links { specs.connected_parts xs.now groups.old }
+    requires sums { specs.sums_fit xs.now c }
+    requires gap { specs.valid_interval c }
+    ensures restored { groups.new ≡ groups.old }
+    ensures verdict { specs.joint_certificate xs.now groups.old c result }
+{
+    classify(xs, groups, c)
+}

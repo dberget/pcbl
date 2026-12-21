@@ -1,0 +1,219 @@
+-- SPDX-License-Identifier: Apache-2.0
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+use Rattle.copper_check.crate.needs as needs
+from std.Bool use false
+from Rattle.geometry.specs use Copper, item, board_clearance_holds, pair_rule, intersection_axes, traces_exact, weaken
+from Rattle.copper_check.specs.Routing use Travel, internal, Scan, Inside, links, Node, Walk, node, forest, touches, owner, binding
+from Rattle.copper_check.specs.Routing.Travel use local_path, through, common
+from Rattle.copper_check.specs.Routing.Inside use base, hop, join
+from Rattle.copper_check.specs.Routing.Scan use empty, extend
+from Rattle.copper_check.specs.Routing.Walk use stay, step, meet, follow
+from std.Logic use inl, inr, ◌⊎◌, ◌≢◌
+from Rattle.copper_check.specs use Claim, canonical_claims, exactly_once, Land, Pad, pad_prefix, witnessed, pad_contract
+from std.List use List
+from Prim.Native.Nat use ℕ, zero, suc, ◌<◌, ◌+◌
+from std.Path use sym, ◌∙◌, ◌≡◌
+from native.List use get_elem?-eq-get_or, get_or, length
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+pub get-returns {𝓁} : needs.get-returns-goal {𝓁}
+get-returns k = grind (get_elem?-eq-get_or k.args.xs.now (((0, 0), (0, 0), 0), 0, 0) k.requires)
+
+pub part_at-returns {𝓁} : needs.part_at-returns-goal {𝓁}
+part_at-returns k = grind (get_elem?-eq-get_or k.args.ps.now (false, 0, 0) k.requires)
+
+pub report-in_bounds-value-3 {𝓁} : needs.report-in_bounds-value-3-goal {𝓁}
+report-in_bounds-value-3 k =
+  let hits = k.conflicts_in_row-hits.result in
+  let j = k.element-value-2.value in
+  let bound = rw k.len-2.ensures.value at k.loop-k-test.is in
+  let h = k.conflicts_in_row-hits.ensures.value.1 j
+        (k.loop-k.k, grind, grind (get_elem?-eq-get_or hits 0 bound)) in
+  grind (h.1, k.deref.ensures.value, k.deref-b.ensures.value)
+
+pub claim_at-returns {𝓁} : needs.claim_at-returns-goal {𝓁}
+claim_at-returns k = grind (get_elem?-eq-get_or k.args.cs.now (0, 0, 0) k.requires)
+
+pub unique_owner : (cs : List Claim) (pins nets : ℕ) →
+    canonical_claims cs pins nets → exactly_once cs pins nets
+unique_owner cs pins nets h p bound =
+  let row = h.1 p (grind only (h.0, bound)) in
+  (p, grind only (h.0, bound), row.0, row.1,
+    λ j valid same. sym (h.1 j valid).0 ∙ same)
+
+pub validate_pins-returns-clause-coverage {𝓁} : needs.validate_pins-returns-clause-coverage-goal {𝓁}
+validate_pins-returns-clause-coverage k pass =
+  unique_owner k.args.cs.now k.args.pins k.args.nets (grind)
+
+pub land_at-returns {𝓁} : needs.land_at-returns-goal {𝓁}
+land_at-returns k = grind (get_elem?-eq-get_or k.args.ds.now
+  ((0, 0, 0, 0), (0, 0, 0, 0), (0, 0, 0, 0)) k.requires)
+
+pub pad_at-returns {𝓁} : needs.pad_at-returns-goal {𝓁}
+pad_at-returns k = grind (get_elem?-eq-get_or k.args.ps.now
+  ((0, 0, 0, 0), (0, 0), (0, 0, 0, 0)) k.requires)
+
+pub witness_at-returns {𝓁} : needs.witness_at-returns-goal {𝓁}
+witness_at-returns k = grind (get_elem?-eq-get_or k.args.ws.now 0 k.requires)
+
+pub pad_sound : (cs : List Claim) (pins nets : ℕ) (ds : List Land) (ps : List Pad) (ws : List ℕ) →
+    canonical_claims cs pins nets → length ws ≡ pins → length ds ≡ length ps →
+    pad_prefix cs ds ps (length ps) → witnessed ps ws (length ws) →
+    pad_contract cs pins nets ds ps
+pad_sound cs pins nets ds ps ws owners size same paired covers =
+  (unique_owner cs pins nets owners, same, paired,
+   λ i valid.
+     let row = paired i valid in
+     (grind only (owners.0, row.1),
+      λ j bound owner. grind only ((owners.1 j bound).0, owner, row.2)),
+   λ p bound.
+     let i = get_or ws p 0 in
+     let found = covers p (grind only (size, bound)) in
+     let row = paired i found.0 in
+     (i, found.0, found.1, sym row.0 ∙ found.1, grind only (found.1, row.2)))
+
+pub validate_pads-returns-clause-sound {𝓁} : needs.validate_pads-returns-clause-sound-goal {𝓁}
+validate_pads-returns-clause-sound k pass =
+  pad_sound k.args.cs.now k.args.pins k.args.nets k.args.ds.now k.args.ps.now k.args.ws.now
+    (grind) (grind) (grind) (grind) (grind)
+
+pub node-returns {𝓁} : needs.node-returns-goal {𝓁}
+node-returns k = grind (get_elem?-eq-get_or k.args.ns.now (0, 0, 0, 0) k.requires)
+
+-- Parent indices strictly decrease. The proof constructs a geometric
+-- walk to any index equal to the required net's canonical terminal.
+pub to_root : (xs : List Copper) (os : List ℕ) (ns : List Node) →
+  forest xs os ns (length ns) → (fuel i root : ℕ) →
+  i < fuel → i < length ns → (node ns i).0 ≡ root →
+  (Walk xs os i root) × (root < length ns) × ((node ns root).0 ≡ root)
+to_root xs os ns tree zero i root smaller valid target = absurd (omega)
+to_root xs os ns tree (suc fuel) i root smaller valid target =
+  let n = node ns i in
+  elim (tree i valid).2 [
+    inl here ↦ (stay i root (sym here ∙ target), grind, grind)
+  | inr parent ↦
+      let down = to_root xs os ns tree fuel n.1 root
+            (omega (smaller, parent.0)) (omega (valid, parent.0)) (parent.1 ∙ target) in
+      (follow i n.1 root root (step i n.1 n.2 n.3 parent.2) down.0 (grind), down.1, down.2)
+  ]
+
+-- A nonzero clearance separates all distinct nets, including crossings of
+-- zero-radius boundary records. This does not rely on enumerating contacts.
+pub no_short : (a b : Copper) (g : ℕ) → 0 < g → pair_rule a b g →
+  touches a b → a.2 ≡ b.2
+no_short a b g pos rule contact =
+  let cases : (a.2 ≡ b.2) ⊎ (a.2 ≢ b.2) = grind in
+  elim cases [
+    inl same ↦ same
+  | inr different ↦
+      let safe = rule (contact.0, different) in
+      elim contact.1 [
+        inl cross ↦ elim safe [
+          inl zero-gap ↦ absurd (omega (pos, zero-gap))
+        | inr separated ↦ absurd (separated.0
+            ((intersection_axes a.0.0 a.0.1 b.0.0 b.0.1).0 cross))
+        ]
+      | inr close ↦
+          let weak = weaken a.0.0 a.0.1 b.0.0 b.0.1 (a.0.2 + b.0.2) _ (omega) safe in
+          grind only (close, (traces_exact a.0.0 a.0.1 b.0.0 b.0.1 _).1 weak)
+      ]
+  ]
+
+pub isolated : (xs : List Copper) (os : List ℕ) (ns : List Node) (g : ℕ) →
+  0 < g → binding xs os ns (length xs) → board_clearance_holds xs g →
+  (a b : ℕ) → a < b → b < length xs → touches (item xs a) (item xs b) →
+  (node ns (owner os a)).0 ≡ (node ns (owner os b)).0
+isolated xs os ns g pos tied safe a b ab hi h =
+  sym (tied a (omega (ab, hi))).1 ∙
+    no_short (item xs a) (item xs b) g pos (safe a b ab hi) h ∙ (tied b hi).1
+
+pub routed-returns {𝓁} : needs.routed-returns-goal {𝓁}
+routed-returns k pass =
+  let ns = k.args.ns.now in
+  let walk = to_root k.args.xs.now k.args.os.now ns (grind) (length ns) in
+  (grind, grind, grind, grind,
+   isolated k.args.xs.now k.args.os.now ns k.args.gap (grind) (grind) (grind),
+   λ i j a b same. meet i j (node ns j).0 (walk i (node ns j).0 a a same).0 (walk j (node ns j).0 b b (grind)).0,
+   λ v h. walk v (node ns v).0 h h (grind), grind)
+
+-- The canonical root cannot be a nonterminal. Recover its actual pad
+-- index through the checked inverse, even for single-terminal nets.
+pub route_contract-returns-clause-anchored {𝓁} : needs.route_contract-returns-clause-anchored-goal {𝓁}
+route_contract-returns-clause-anchored k pass v h =
+  let path = k.routed-paths.ensures.value (grind) in
+  let tied = k.terminals-tied.ensures.value (grind) in
+  let r = (node k.args.ns.now v).0 in
+  let rooted = path.6 v h in
+  elim (tied.3 r rooted.1) [
+    inl pad ↦ (get_or k.args.back.now r 0, pad.0, pad.1, grind only (pad.1, rooted.0))
+  | inr nonpad ↦ absurd (nonpad.2 rooted.2)
+  ]
+
+-- Record depth is used only for termination. The resulting path mentions
+-- neither depths nor parent links and stays entirely inside one feature.
+pub to_record : (xs : List Copper) (os : List ℕ) (ns ds ls : List Node) →
+  links xs os ns ds ls (length xs) → (fuel i v : ℕ) →
+  (node ls i).1 < fuel → i < length xs → owner os i ≡ v →
+  Inside xs os ns ds v i (node ns v).2
+to_record xs os ns ds ls tree zero i v smaller valid owned = absurd (omega)
+to_record xs os ns ds ls tree (suc fuel) i v smaller valid owned =
+  let l = node ls i in
+  elim (tree i valid).2 [
+    inl root ↦ base i (node ns v).2 valid owned (grind)
+  | inr parent ↦
+      let down = to_record xs os ns ds ls tree fuel l.0 v
+        (omega (smaller, parent.2)) parent.0 (parent.1 ∙ owned) in
+      hop i l.0 (node ns v).2 valid owned (grind only (owned, parent.3)) down
+  ]
+
+pub internal-returns {𝓁} : needs.internal-returns-goal {𝓁}
+internal-returns k pass v i j a b u w =
+  let xs = k.args.xs.now in
+  let ns = k.args.ns.now in
+  let tree : links xs k.args.os.now ns k.args.holes.now k.args.ls.now (length xs) = grind in
+  let walk = to_record xs k.args.os.now ns k.args.holes.now k.args.ls.now tree (length xs) in
+  join i j (node ns v).2 (walk i v (tree i a).1 a u) (walk j v (tree j b).1 b w)
+
+pub filled-loop-k-init {𝓁} : needs.filled-loop-k-init-goal {𝓁}
+filled-loop-k-init k = (grind, grind, grind, grind, empty)
+
+pub filled-loop-k-preserved {𝓁} : needs.filled-loop-k-preserved-goal {𝓁}
+filled-loop-k-preserved k =
+  let i = k.loop-k.k in
+  let next : Scan k.args.xs.now k.args.os.now k.args.p k.args.v k.args.start k.args.end (i + 1) k.odd.result =
+    extend i k.loop-k.odd k.odd.result k.loop-k.invariant.4 (grind) (grind) in
+  (grind, grind, grind, grind, grind only (next, k.k.is))
+
+-- Descend through the inter-feature tree, joining the incoming record to
+-- the actual outgoing contact at each step, including the terminal pad.
+pub travel_root : (xs : List Copper) (os : List ℕ) (ns hs ds : List Node) →
+  forest xs os ns (length ns) → internal xs os hs ds → (fuel v i r : ℕ) →
+  v < fuel → v < length ns → i < length xs → owner os i ≡ v → (node ns v).0 ≡ r →
+  Travel xs os hs ds i (node ns r).2
+travel_root xs os ns hs ds tree paths zero v i r smaller valid hi owned target = absurd (omega)
+travel_root xs os ns hs ds tree paths (suc fuel) v i r smaller valid hi owned target =
+  let n = node ns v in
+  let edge = tree v valid in
+  let within = paths v i n.2 hi edge.0 owned edge.1 in
+  elim edge.2 [
+    inl here ↦ local_path v i (node ns r).2 (grind only (within, here, target))
+  | inr parent ↦
+      let down = travel_root xs os ns hs ds tree paths fuel n.1 n.3 r
+        (omega (smaller, parent.0)) (omega (valid, parent.0))
+        parent.2.1 parent.2.3 (parent.1 ∙ target) in
+      through v n.1 i n.2 n.3 (node ns r).2 within parent.2 down
+  ]
+
+pub route_contract-returns-clause-end_to_end {𝓁} : needs.route_contract-returns-clause-end_to_end-goal {𝓁}
+route_contract-returns-clause-end_to_end k pass i j a b same =
+  let xs = k.args.xs.now in
+  let os = k.args.os.now in
+  let ns = k.args.ns.now in
+  let path = k.routed-paths.ensures.value (grind) in
+  let inside = k.internal-connected.ensures.value (grind) in
+  let walk = travel_root xs os ns k.args.hs.now k.args.holes.now path.7 inside (length ns) in
+  let u = path.2 i a in let v = path.2 j b in let r = (item xs j).2 in
+  common i j (node ns r).2
+    (walk (owner os i) i r u.0 u.0 a (grind) (sym u.1 ∙ same))
+    (walk (owner os j) j r v.0 v.0 b (grind) (sym v.1))

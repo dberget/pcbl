@@ -1,0 +1,1106 @@
+// SPDX-License-Identifier: Apache-2.0
+//! TPC1 copper clearance, TPD1 manufacturing dimensions, TPP1 pins, TPA1 pads and TPR2 routes.
+#![targets("x86_64-linux")]
+
+use geometry::board::Copper;
+ghost { use Rattle.copper_check.specs.Routing as wires };
+ghost { from native.List use get_or };
+ghost { from Rattle.geometry.specs use board_clearance_holds, item, fits, valid_board, schedule };
+
+#[total]
+fn get(xs: &[Copper], i: usize) -> Copper
+    requires { i < length xs.now }
+    ensures { result ≡ item xs.now i }
+{
+    xs[i]
+}
+
+/// Fail closed on out-of-domain input before invoking the verified sweep.
+#[total]
+fn check(xs: &[Copper], gap: u32) -> u8
+    ensures ready { result ≡ 1 → valid_board xs.now gap }
+    ensures pass { result ≡ 0 → board_clearance_holds xs.now gap }
+    ensures fail { board_clearance_holds xs.now gap → result ≢ 1 }
+{
+    if xs.len() == 0 || gap > 1073741823 {
+        return 2;
+    }
+    let mut i = 0;
+    while i < xs.len() {
+        let t = get(xs, i).0;
+        if t.0.0 > 2147483647 || t.0.1 > 2147483647 ||
+           t.1.0 > 2147483647 || t.1.1 > 2147483647 ||
+           t.2 > 1073741823 {
+            return 2;
+        }
+        i += 1;
+    }
+    if geometry::check_all_clearances_sweep(xs, gap) { 0 } else { 1 }
+}
+
+#[unconfined]
+fn main() -> u8 {
+    let mut args = std::env::args().skip(1);
+    let Some(path) = args.next() else { return 2 };
+    if args.next().is_some() { return 2; }
+    let Ok(text) = std::fs::read_to_string(&path) else { return 2 };
+    let mut words = text.split_ascii_whitespace();
+    let Some(format) = words.next() else { return 2 };
+    let mut field = || words.next().and_then(|s| s.parse::<u32>().ok());
+    if format == "TPP1" || format == "TPA1" || format == "TPR2" || format == "TPI1" {
+        let Some(pins) = field() else { return 2 };
+        let Some(nets) = field() else { return 2 };
+        let Some(count) = field() else { return 2 };
+        let mut cs = Vec::new();
+        while cs.len() < count as usize {
+            let Some(pin) = field() else { return 2 };
+            let Some(net) = field() else { return 2 };
+            let Some(reason) = field() else { return 2 };
+            cs.push((pin, net, reason));
+        }
+        if format != "TPP1" {
+            let Some(declared) = field() else { return 2 };
+            let Some(actual) = field() else { return 2 };
+            let mut ds = Vec::new();
+            let mut ps = Vec::new();
+            let mut ws = Vec::new();
+            while ds.len() < declared as usize {
+                let Some(d0) = field() else { return 2 };
+                let Some(d1) = field() else { return 2 };
+                let Some(d2) = field() else { return 2 };
+                let Some(d3) = field() else { return 2 };
+                let Some(d4) = field() else { return 2 };
+                let Some(d5) = field() else { return 2 };
+                let Some(d6) = field() else { return 2 };
+                let Some(d7) = field() else { return 2 };
+                let Some(d8) = field() else { return 2 };
+                let Some(d9) = field() else { return 2 };
+                let Some(d10) = field() else { return 2 };
+                let Some(d11) = field() else { return 2 };
+                ds.push(((d0, d1, d2, d3), (d4, d5, d6, d7), (d8, d9, d10, d11)));
+            }
+            while ps.len() < actual as usize {
+                let Some(a0) = field() else { return 2 };
+                let Some(a1) = field() else { return 2 };
+                let Some(a2) = field() else { return 2 };
+                let Some(a3) = field() else { return 2 };
+                let Some(a4) = field() else { return 2 };
+                let Some(a5) = field() else { return 2 };
+                let Some(a6) = field() else { return 2 };
+                let Some(a7) = field() else { return 2 };
+                let Some(a8) = field() else { return 2 };
+                let Some(a9) = field() else { return 2 };
+                ps.push(((a0, a1, a2, a3), (a4, a5), (a6, a7, a8, a9)));
+            }
+            while ws.len() < pins as usize {
+                let Some(index) = field() else { return 2 };
+                ws.push(index);
+            }
+            if format == "TPR2" || format == "TPI1" {
+                let Some(gap) = field() else { return 2 };
+                let Some(nodes) = field() else { return 2 };
+                let Some(count) = field() else { return 2 };
+                let mut ns = Vec::new();
+                let mut xs = Vec::new();
+                let mut os = Vec::new();
+                while ns.len() < nodes as usize {
+                    let Some(net) = field() else { return 2 };
+                    let Some(parent) = field() else { return 2 };
+                    let Some(a) = field() else { return 2 };
+                    let Some(b) = field() else { return 2 };
+                    ns.push((net, parent, a, b));
+                }
+                while xs.len() < count as usize {
+                    let Some(x) = field() else { return 2 };
+                    let Some(y) = field() else { return 2 };
+                    let Some(u) = field() else { return 2 };
+                    let Some(v) = field() else { return 2 };
+                    let Some(r) = field() else { return 2 };
+                    let Some(layer) = field() else { return 2 };
+                    let Some(net) = field() else { return 2 };
+                    let Some(owner) = field() else { return 2 };
+                    xs.push((((x, y), (u, v), r), layer, net));
+                    os.push(owner);
+                }
+                let mut ids = Vec::new();
+                let mut back = Vec::new();
+                while ids.len() < ps.len() {
+                    let Some(v) = field() else { return 2 };
+                    ids.push(v);
+                }
+                while back.len() < ns.len() {
+                    let Some(i) = field() else { return 2 };
+                    back.push(i);
+                }
+                let Some(layers) = field() else { return 2 };
+                let mut hs = Vec::new();
+                let mut holes = Vec::new();
+                let mut ls = Vec::new();
+                while holes.len() < ns.len() {
+                    let Some(kind) = field() else { return 2 };
+                    let Some(first) = field() else { return 2 };
+                    let Some(root) = field() else { return 2 };
+                    let Some(stop) = field() else { return 2 };
+                    hs.push((kind, first, root, stop));
+                    let Some(x) = field() else { return 2 };
+                    let Some(y) = field() else { return 2 };
+                    let Some(drill) = field() else { return 2 };
+                    let Some(radius) = field() else { return 2 };
+                    holes.push((x, y, drill, radius));
+                }
+                while ls.len() < xs.len() {
+                    let Some(parent) = field() else { return 2 };
+                    let Some(depth) = field() else { return 2 };
+                    let Some(end) = field() else { return 2 };
+                    ls.push((parent, depth, end, 0));
+                }
+                if format == "TPI1" {
+                    let Some(w) = field() else { return 2 };
+                    let Some(h) = field() else { return 2 };
+                    let Some(edge) = field() else { return 2 };
+                    let Some(gap_nm) = field() else { return 2 };
+                    let Some(parts) = field() else { return 2 };
+                    let mut pts = Vec::new();
+                    let mut es = Vec::new();
+                    let mut gs = Vec::new();
+                    while es.len() < parts as usize {
+                        let Some(x) = field() else { return 2 };
+                        let Some(y) = field() else { return 2 };
+                        let Some(rot) = field() else { return 2 };
+                        let Some(turn) = field() else { return 2 };
+                        let Some(l) = field() else { return 2 };
+                        let Some(t) = field() else { return 2 };
+                        let Some(r) = field() else { return 2 };
+                        let Some(b) = field() else { return 2 };
+                        let Some(kind) = field() else { return 2 };
+                        let Some(a) = field() else { return 2 };
+                        let Some(c) = field() else { return 2 };
+                        pts.push((x,y,rot,turn));
+                        es.push((l,t,r,b));
+                        gs.push((kind,a,c,0));
+                    }
+                    let mut owners = Vec::new();
+                    while owners.len() < ps.len() {
+                        let Some(v) = field() else { return 2 };
+                        let p = ps[owners.len()].0;
+                        pts.push((p.2,p.3,0,0));
+                        owners.push(v);
+                    }
+                    let mut ranks = Vec::new();
+                    while ranks.len() < ns.len() {
+                        let Some(rank) = field() else { return 2 };
+                        ranks.push(rank);
+                    }
+                    let Some(pairs) = field() else { return 2 };
+                    let Some(requests) = field() else { return 2 };
+                    let mut bs = Vec::new();
+                    while bs.len() < pairs as usize {
+                        let Some(a) = field() else { return 2 };
+                        let Some(b) = field() else { return 2 };
+                        let Some(limit) = field() else { return 2 };
+                        let Some(net) = field() else { return 2 };
+                        bs.push((a,b,limit,net));
+                    }
+                    let mut qs = Vec::new();
+                    let mut zs = Vec::new();
+                    while qs.len() < requests as usize {
+                        let Some(net) = field() else { return 2 };
+                        let Some(width) = field() else { return 2 };
+                        let Some(cap) = field() else { return 2 };
+                        let Some(face) = field() else { return 2 };
+                        let Some(x) = field() else { return 2 };
+                        let Some(y) = field() else { return 2 };
+                        let Some(u) = field() else { return 2 };
+                        let Some(v) = field() else { return 2 };
+                        qs.push((net,width,cap,face));
+                        zs.push((x,y,u,v));
+                    }
+                    let Some(inset) = field() else { return 2 };
+                    let Some(nlimits) = field() else { return 2 };
+                    let mut limits = Vec::new();
+                    while limits.len() < nlimits as usize {
+                        let Some(width) = field() else { return 2 };
+                        let Some(clearance) = field() else { return 2 };
+                        limits.push((width,clearance,0,0));
+                    }
+                    if words.next().is_some() { return 2; }
+                    return if intent_contract(&cs,pins,nets,&ds,&ps,&ws,&xs,&os,&ns,gap,&ids,&back,
+                        &holes,&ls,&hs,layers,&pts,&es,&owners,&gs,(w,h,edge,gap_nm),
+                        &bs,&ranks,&qs,&zs,&limits,inset) { 0 } else { 1 };
+                }
+                if words.next().is_some() { return 2; }
+                return if route_contract(&cs, pins, nets, &ds, &ps, &ws,
+                    &xs, &os, &ns, gap, &ids, &back, &holes, &ls, &hs, layers as usize) { 0 } else { 1 };
+            }
+            if words.next().is_some() { return 2; }
+            return if validate_pads(&cs, pins, nets, &ds, &ps, &ws) { 0 } else { 1 };
+        }
+        if words.next().is_some() { return 2; }
+        return if validate_pins(&cs, pins, nets) { 0 } else { 1 };
+    }
+    if format == "TPD1" {
+        let Some(width) = field() else { return 2 };
+        let Some(drill) = field() else { return 2 };
+        let Some(ring) = field() else { return 2 };
+        let Some(count) = field() else { return 2 };
+        if width == 0 || drill == 0 || ring == 0 || count == 0 { return 2; }
+        let limits = (width, drill, ring);
+        let mut ps = Vec::new();
+        while ps.len() < count as usize {
+            let Some(kind) = field() else { return 2 };
+            let Some(span) = field() else { return 2 };
+            let Some(hole) = field() else { return 2 };
+            if kind > 1 || span == 0 || hole >= span || (kind == 0 && hole != 0) { return 2; }
+            ps.push((kind == 1, span, hole));
+        }
+        if words.next().is_some() { return 2; }
+        if dimensions(&ps, limits) { return 0; }
+        let mut i = 0;
+        while i < ps.len() {
+            let v = assess(ps[i], limits);
+            if !v.0 { println!("{i} min_trace_width"); }
+            if !v.1 { println!("{i} min_via_drill"); }
+            if !v.2 { println!("{i} min_annular_ring"); }
+            i += 1;
+        }
+        return 1;
+    }
+    if format != "TPC1" { return 2; }
+    let Some(gap) = field() else { return 2 };
+    let Some(count) = field() else { return 2 };
+    let mut xs = Vec::new();
+    while xs.len() < count as usize {
+        let Some(x) = field() else { return 2 };
+        let Some(y) = field() else { return 2 };
+        let Some(u) = field() else { return 2 };
+        let Some(v) = field() else { return 2 };
+        let Some(r) = field() else { return 2 };
+        let Some(layer) = field() else { return 2 };
+        let Some(net) = field() else { return 2 };
+        xs.push((((x, y), (u, v), r), layer, net));
+    }
+    if words.next().is_some() { return 2; }
+    let status = check(&xs, gap);
+    if status == 1 {
+        report(&xs, gap);
+    }
+    status
+}
+
+type Part = (bool, u32, u32);
+type Limits = (u32, u32, u32);
+
+#[total]
+fn part_at(ps: &[Part], i: usize) -> Part
+    requires { i < length ps.now }
+    ensures { result ≡ specs.at_index ps.now i }
+{
+    ps[i]
+}
+
+#[total]
+fn assess(p: Part, limits: Limits) -> (bool, bool, bool)
+    ensures width { (result.0 ≡ true) ↔ specs.width_ok p limits }
+    ensures drill { (result.1 ≡ true) ↔ specs.drill_ok p limits }
+    ensures ring { (result.2 ≡ true) ↔ specs.ring_ok p limits }
+{
+    let width = p.0 || p.1 >= limits.0;
+    let drill = p.2 == 0 || p.2 >= limits.1;
+    let ring = p.2 == 0 || p.2 as u64 + limits.2 as u64 + limits.2 as u64 <= p.1 as u64;
+    (width, drill, ring)
+}
+
+#[total]
+fn dimensions(ps: &[Part], limits: Limits) -> bool
+    ensures { (result ≡ true) ↔ specs.dimensions_hold ps.now limits }
+{
+    let mut i = 0;
+    let mut ok = true;
+    while i < ps.len() {
+        let verdict = assess(part_at(ps, i), limits);
+        ok = ok && verdict.0 && verdict.1 && verdict.2;
+        i += 1;
+    }
+    ok
+}
+
+
+// Serialize each complete sweep row before allocating the next one.
+#[unconfined]
+fn report(xs: &[Copper], gap: u32)
+    requires { valid_board xs.now gap }
+{
+    let es = geometry::sweep::events(xs);
+    let mut i = 0;
+    while i < es.len() {
+        let hits = geometry::sweep::conflicts_in_row(xs, gap, &es, i);
+        let a = es[i].1;
+        let mut k = 0;
+        while k < hits.len() {
+            let j = hits[k];
+            k += 1;
+            let b = es[j].1;
+            if a < b {
+                println!("{a} {b}");
+            } else {
+                println!("{b} {a}");
+            }
+        }
+        i += 1;
+    }
+    println!("END");
+}
+
+// (zero-based pin ID, one-based net ID or zero, unused reason byte count).
+type Claim = (u32, u32, u32);
+
+#[total]
+fn claim_at(cs: &[Claim], i: usize) -> Claim
+    requires { i < length cs.now }
+    ensures { result ≡ specs.claim_at cs.now i }
+{
+    cs[i]
+}
+
+#[total]
+fn disposition(c: Claim, nets: u32) -> bool
+    ensures { (result ≡ true) ↔ specs.disposition c nets }
+{
+    (c.1 > 0 && c.1 <= nets && c.2 == 0) || (c.1 == 0 && c.2 > 0)
+}
+
+#[total]
+fn validate_pins(cs: &[Claim], pins: u32, nets: u32) -> bool
+    ensures decision { (result ≡ true) ↔ specs.canonical_claims cs.now pins nets }
+    ensures coverage { result ≡ true → specs.exactly_once cs.now pins nets }
+{
+    let mut i = 0;
+    let mut ok = true;
+    while i < cs.len() {
+        let c = claim_at(cs, i);
+        ok = ok && c.0 as usize == i && disposition(c, nets);
+        i += 1;
+    }
+    ok && cs.len() == pins as usize
+}
+
+type Quad = (u32, u32, u32, u32);
+type Land = (Quad, Quad, Quad);
+type Pad = (Quad, (u32, u32), Quad);
+
+#[total]
+fn land_at(ds: &[Land], i: usize) -> Land
+    requires { i < length ds.now }
+    ensures { result ≡ specs.land_at ds.now i }
+{
+    ds[i]
+}
+
+#[total]
+fn pad_at(ps: &[Pad], i: usize) -> Pad
+    requires { i < length ps.now }
+    ensures { result ≡ specs.pad_at ps.now i }
+{
+    ps[i]
+}
+
+#[total]
+fn witness_at(ws: &[u32], i: usize) -> usize
+    requires { i < length ws.now }
+    ensures { result ≡ get_or ws.now i 0 }
+{
+    ws[i] as usize
+}
+
+#[total]
+fn placed(d: Land, a: Pad) -> bool
+    ensures { (result ≡ true) ↔ specs.placed d a }
+{
+    let x = d.0.1 as u64;
+    let y = d.0.2 as u64;
+    let t = d.0.3;
+    let u = d.1.0 as u64;
+    let v = d.1.1 as u64;
+    let b = 2147483648u64;
+    let l = a.0.2 as u64;
+    let m = a.0.3 as u64;
+    let center = (t == 0 && l + b == x + u && m + b == y + v)
+        || (t == 1 && l + b == x + v && m + u == y + b)
+        || (t == 2 && l + u == x + b && m + v == y + b)
+        || (t == 3 && l + v == x + b && m + b == y + u);
+    let size = ((t == 0 || t == 2) && a.1.0 == d.1.2 && a.1.1 == d.1.3)
+        || ((t == 1 || t == 3) && a.1.0 == d.1.3 && a.1.1 == d.1.2);
+    let attrs = d.2.0 == a.2.0 && d.2.1 == a.2.1 && d.2.2 == a.2.2 && d.2.3 == a.2.3;
+    center && size && attrs
+}
+
+#[total]
+fn matches(cs: &[Claim], d: Land, a: Pad) -> bool
+    ensures { (result ≡ true) ↔ specs.matches cs.now d a }
+{
+    let p = a.0.0 as usize;
+    d.0.0 == a.0.0 && p < cs.len() && claim_at(cs, p).1 == a.0.1 && placed(d, a)
+}
+
+#[total]
+fn correspondence(cs: &[Claim], ds: &[Land], ps: &[Pad]) -> bool
+    ensures {
+        (result ≡ true) ↔ ((length ds.now ≡ length ps.now) ×
+        specs.pad_prefix cs.now ds.now ps.now (length ps.now))
+    }
+{
+    if ds.len() != ps.len() { return false; }
+    let mut i = 0;
+    let mut ok = true;
+    while i < ps.len() {
+        ok = ok && matches(cs, land_at(ds, i), pad_at(ps, i));
+        i += 1;
+    }
+    ok
+}
+
+#[total]
+fn coverage(ps: &[Pad], ws: &[u32]) -> bool
+    ensures { (result ≡ true) ↔ specs.witnessed ps.now ws.now (length ws.now) }
+{
+    let mut i = 0;
+    let mut ok = true;
+    while i < ws.len() {
+        let j = witness_at(ws, i);
+        ok = ok && j < ps.len() && pad_at(ps, j).0.0 as usize == i;
+        i += 1;
+    }
+    ok
+}
+
+#[total]
+fn validate_pads(cs: &[Claim], pins: u32, nets: u32, ds: &[Land], ps: &[Pad], ws: &[u32]) -> bool
+    ensures sound { result ≡ true → specs.pad_contract cs.now pins nets ds.now ps.now }
+    ensures decision {
+        (result ≡ true) ↔ (specs.canonical_claims cs.now pins nets ×
+        (length ws.now ≡ pins) × (length ds.now ≡ length ps.now) ×
+        specs.pad_prefix cs.now ds.now ps.now (length ps.now) ×
+        specs.witnessed ps.now ws.now (length ws.now))
+    }
+{
+    let owners = validate_pins(cs, pins, nets);
+    let paired = correspondence(cs, ds, ps);
+    let covered = coverage(ps, ws);
+    owners && paired && covered && ws.len() == pins as usize
+}
+
+
+#[total]
+fn node(ns: &[Quad], i: usize) -> Quad
+    requires { i < length ns.now }
+    ensures { result ≡ wires.node ns.now i }
+{
+    ns[i]
+}
+
+#[total]
+fn bound_record(xs: &[Copper], os: &[u32], ns: &[Quad], k: usize) -> bool
+    requires { k < length xs.now }
+    requires { k < length os.now }
+    ensures {
+        result ≡ true → (wires.owner os.now k < length ns.now) ×
+          ((item xs.now k).2 ≡ (wires.node ns.now (wires.owner os.now k)).0)
+    }
+{
+    let i = witness_at(os, k);
+    i < ns.len() && get(xs, k).2 == node(ns, i).0
+}
+
+#[total]
+fn contact(a: Copper, b: Copper) -> bool
+    ensures { result ≡ true → wires.touches a b }
+{
+    if a.1 != b.1 { return false; }
+    let u = a.0;
+    let v = b.0;
+    if u.0.0 > 2147483647 || u.0.1 > 2147483647 ||
+       u.1.0 > 2147483647 || u.1.1 > 2147483647 ||
+       v.0.0 > 2147483647 || v.0.1 > 2147483647 ||
+       v.1.0 > 2147483647 || v.1.1 > 2147483647 ||
+       u.2 > 1073741823 || v.2 > 1073741823 { return false; }
+    geometry::segments::intersects(u.0, u.1, v.0, v.1) ||
+        !geometry::segments::pair_clear(u, v, 0)
+}
+
+#[total]
+fn branch(xs: &[Copper], os: &[u32], ns: &[Quad], i: usize) -> bool
+    requires { i < length ns.now }
+    requires { length os.now ≡ length xs.now }
+    ensures { result ≡ true → wires.branch xs.now os.now ns.now i }
+{
+    let n = node(ns, i);
+    let a = n.2 as usize;
+    if a >= xs.len() || witness_at(os, a) != i { return false; }
+    if n.0 as usize == i { return true; }
+    let j = n.1 as usize;
+    let b = n.3 as usize;
+    j < i && node(ns, j).0 == n.0 && b < xs.len() &&
+        witness_at(os, b) == j && contact(get(xs, a), get(xs, b))
+}
+
+#[total]
+fn routed(xs: &[Copper], os: &[u32], ns: &[Quad], gap: u32) -> bool
+    ensures { result ≡ true → wires.routed xs.now os.now ns.now gap }
+{
+    if gap == 0 || os.len() != xs.len() || check(xs, gap) != 0 { return false; }
+    let mut k = 0;
+    while k < xs.len() {
+        if !bound_record(xs, os, ns, k) { return false; }
+        k += 1;
+    }
+    let mut i = 0;
+    while i < ns.len() {
+        if !branch(xs, os, ns, i) { return false; }
+        i += 1;
+    }
+    true
+}
+
+#[total]
+fn terminals(ps: &[Pad], ns: &[Quad], ids: &[u32], back: &[u32], nets: u32) -> bool
+    ensures { result ≡ true → specs.assigned ps.now ns.now ids.now back.now nets }
+{
+    if ids.len() != ps.len() || back.len() != ns.len() { return false; }
+    let mut i = 0;
+    while i < ps.len() {
+        let v = witness_at(ids, i);
+        if v >= ns.len() || witness_at(back, v) != i { return false; }
+        let m = node(ns, v).0;
+        let net = pad_at(ps, i).0.1;
+        if net == 0 {
+            if m < nets { return false; }
+        } else if m as u64 + 1 != net as u64 { return false; }
+        i += 1;
+    }
+    let mut v = 0;
+    while v < ns.len() {
+        let k = witness_at(back, v);
+        if k < ps.len() {
+            if witness_at(ids, k) != v { return false; }
+        } else {
+            let m = node(ns, v).0;
+            if k != ps.len() || m >= nets || m as usize == v { return false; }
+        }
+        v += 1;
+    }
+    true
+}
+
+#[total]
+fn route_contract(cs: &[Claim], pins: u32, nets: u32, ds: &[Land], ps: &[Pad], ws: &[u32],
+                  xs: &[Copper], os: &[u32], ns: &[Quad], gap: u32, ids: &[u32], back: &[u32],
+                  holes: &[Quad], ls: &[Quad], hs: &[Quad], layers: usize) -> bool
+    ensures plated {
+        result ≡ true → (2 ≤ layers) × (layers ≤ 32) × (length hs.now ≡ length ns.now) ×
+        specs.fabrication xs.now os.now ps.now back.now hs.now holes.now layers (length hs.now)
+    }
+    ensures end_to_end { result ≡ true → wires.connected xs.now os.now hs.now holes.now }
+    ensures continuity { result ≡ true → wires.internal xs.now os.now hs.now holes.now }
+    ensures pads { result ≡ true → specs.pad_contract cs.now pins nets ds.now ps.now }
+    ensures owners { result ≡ true → specs.assigned ps.now ns.now ids.now back.now nets }
+    ensures isolation { result ≡ true → wires.routed xs.now os.now ns.now gap }
+    ensures anchored { result ≡ true → specs.anchored xs.now os.now ps.now ns.now ids.now }
+    ensures complete { result ≡ true → specs.complete xs.now os.now ps.now ids.now }
+{
+    let pads = validate_pads(cs, pins, nets, ds, ps, ws);
+    let tied = terminals(ps, ns, ids, back, nets);
+    let paths = routed(xs, os, ns, gap);
+    let connected = internal(xs, os, hs, holes, ls);
+    let spans = fabrication(xs, os, ps, back, hs, holes, layers);
+    pads && tied && paths && connected && spans && hs.len() == ns.len() && layers >= 2 && layers <= 32
+}
+
+#[total]
+fn crossing(p: Copper, e: Copper) -> bool
+    requires { fits p.0.0 }
+    requires { fits e.0.0 }
+    requires { fits e.0.1 }
+    ensures { (result ≡ true) ↔ wires.crossing p e }
+{
+    let a = e.0.0;
+    let b = e.0.1;
+    let q = p.0.0;
+    ((a.1 <= q.1 && q.1 < b.1) || (b.1 <= q.1 && q.1 < a.1)) &&
+        geometry::segments::intersects(q, (2147483647, q.1), a, b)
+}
+
+#[total]
+fn filled(xs: &[Copper], os: &[u32], p: Copper, v: usize, start: usize, end: usize) -> bool
+    requires { length xs.now ≡ length os.now }
+    ensures { result ≡ true → wires.filled xs.now os.now p v start end }
+{
+    if start >= end || end > xs.len() || p.0.0.0 > 2147483647 || p.0.0.1 > 2147483647 {
+        return false;
+    }
+    let mut k = start;
+    let mut odd = false;
+    while k < end {
+        let e = get(xs, k);
+        if witness_at(os, k) != v || e.1 != p.1 || e.0.2 != 0 ||
+            e.0.0.0 > 2147483647 || e.0.0.1 > 2147483647 ||
+            e.0.1.0 > 2147483647 || e.0.1.1 > 2147483647 { return false; }
+        let next = if k + 1 == end { start } else { k + 1 };
+        let q = get(xs, next).0.0;
+        if e.0.1.0 != q.0 || e.0.1.1 != q.1 { return false; }
+        odd = odd != crossing(p, e);
+        k += 1;
+    }
+    odd
+}
+
+#[total]
+fn disk(d: Quad, a: Copper) -> bool
+    ensures { result ≡ true → wires.disk d a }
+{
+    a.0.0.0 == d.0 && a.0.0.1 == d.1 && a.0.1.0 == d.0 && a.0.1.1 == d.1 && a.0.2 == d.3
+}
+
+#[total]
+fn barrel(d: Quad, a: Copper, b: Copper) -> bool
+    ensures { result ≡ true → wires.barrel d a b }
+{
+    d.2 > 0 && (d.2 as u64) < d.3 as u64 + d.3 as u64 && disk(d,a) && disk(d,b) &&
+        a.1 > 0 && b.1 > 0 && a.1 <= 32 && b.1 <= 32 &&
+        (a.1 + 1 == b.1 || b.1 + 1 == a.1)
+}
+
+#[total]
+fn adjacent(xs: &[Copper], os: &[u32], ns: &[Quad], holes: &[Quad], v: usize, i: usize, j: usize, end: usize) -> bool
+    requires { length xs.now ≡ length os.now }
+    requires { v < length holes.now }
+    requires { v < length ns.now }
+    requires { i < length xs.now }
+    requires { j < length xs.now }
+    ensures { result ≡ true → wires.adjacent xs.now os.now ns.now holes.now v i j }
+{
+    let a = get(xs,i);
+    let b = get(xs,j);
+    let h = node(ns,v);
+    contact(a,b) || barrel(node(holes,v),a,b) ||
+        (h.0 == 1 && filled(xs,os,a,v,j,end)) ||
+        (h.0 == 3 && j == h.2 as usize && filled(xs,os,a,v,j,h.3 as usize))
+}
+
+#[total]
+fn link(xs: &[Copper], os: &[u32], ns: &[Quad], holes: &[Quad], ls: &[Quad], i: usize) -> bool
+    requires { length xs.now ≡ length os.now }
+    requires { length xs.now ≡ length ls.now }
+    requires { length ns.now ≡ length holes.now }
+    requires { i < length xs.now }
+    ensures { result ≡ true → wires.link xs.now os.now ns.now holes.now ls.now i }
+{
+    let v = witness_at(os,i);
+    let l = node(ls,i);
+    if v >= ns.len() || l.1 as usize >= xs.len() { return false; }
+    let h = node(ns,v);
+    let a = get(xs,i);
+    // Every non-horizontal pour edge must be included in the canonical
+    // boundary. A witness cannot cut out an inconvenient hole.
+    if h.0 == 3 && (a.0.2 != 0 || (a.0.0.1 != a.0.1.1 &&
+            (i < h.2 as usize || i >= h.3 as usize))) { return false; }
+    if h.0 == 2 && !disk(node(holes,v),a) { return false; }
+    if i == h.2 as usize { return true; }
+    let j = l.0 as usize;
+    j < xs.len() && witness_at(os,j) == v && node(ls,j).1 < l.1 &&
+        adjacent(xs,os,ns,holes,v,i,j,l.2 as usize)
+}
+
+#[total]
+fn internal(xs: &[Copper], os: &[u32], ns: &[Quad], holes: &[Quad], ls: &[Quad]) -> bool
+    ensures { result ≡ true → wires.internal xs.now os.now ns.now holes.now }
+{
+    if xs.len() != os.len() || xs.len() != ls.len() || ns.len() != holes.len() { return false; }
+    let mut i = 0;
+    while i < xs.len() {
+        if !link(xs,os,ns,holes,ls,i) { return false; }
+        i += 1;
+    }
+    true
+}
+
+#[total]
+fn faces(xs: &[Copper], os: &[u32], d: Quad, v: usize, first: usize, layers: usize) -> bool
+    requires { length xs.now ≡ length os.now }
+    ensures { result ≡ true → specs.faces xs.now os.now d v first layers }
+{
+    if first > xs.len() || layers > xs.len() - first { return false; }
+    let mut i = 0;
+    while i < layers {
+        let k = first + i;
+        let a = get(xs,k);
+        if witness_at(os,k) != v || a.1 as usize != i + 1 || !disk(d,a) { return false; }
+        i += 1;
+    }
+    true
+}
+
+#[total]
+fn bore(p: Pad, d: Quad) -> bool
+    ensures { result ≡ true → specs.bore p d }
+{
+    let w = d.3 as u64 + d.3 as u64;
+    p.2.2 == d.2 && (d.2 == 0 || (p.0.2 == d.0 && p.0.3 == d.1 &&
+        w <= p.1.0 as u64 && w <= p.1.1 as u64))
+}
+
+#[total]
+fn fabrication(xs: &[Copper], os: &[u32], ps: &[Pad], back: &[u32], hs: &[Quad], holes: &[Quad], layers: usize) -> bool
+    ensures {
+        result ≡ true → specs.fabrication xs.now os.now ps.now back.now hs.now holes.now layers (length hs.now)
+    }
+{
+    if xs.len() != os.len() || hs.len() != holes.len() || hs.len() != back.len() { return false; }
+    let mut v = 0;
+    while v < hs.len() {
+        let h = node(hs,v);
+        let d = node(holes,v);
+        let i = witness_at(back,v);
+        if i < ps.len() {
+            if h.0 != 1 || !bore(pad_at(ps,i),d) { return false; }
+        } else {
+            if i != ps.len() { return false; }
+            if h.0 == 2 {
+                if d.2 == 0 { return false; }
+            } else if (h.0 != 0 && h.0 != 3) || d.2 != 0 { return false; }
+        }
+        if d.2 > 0 {
+            if d.2 as u64 >= d.3 as u64 + d.3 as u64 ||
+               !faces(xs,os,d,v,h.1 as usize,layers) { return false; }
+        }
+        v += 1;
+    }
+    true
+}
+
+// TPI1. Check full swept width, including both endpoints and via annuli.
+#[total]
+fn axis_free(a:u32,b:u32,r:u32,lo:u32,hi:u32) -> bool
+    ensures { result ≡ true → specs.axis_free a b r lo hi }
+{
+    let d = r as u64;
+    (a as u64 + d <= lo as u64 && b as u64 + d <= lo as u64) ||
+    (hi as u64 + d <= a as u64 && hi as u64 + d <= b as u64)
+}
+
+#[total]
+fn outside(c:Copper,z:Quad) -> bool
+    ensures { result ≡ true → specs.outside c z }
+{
+    let s = c.0;
+    (z.0 == 0 && z.1 == 0 && z.2 == 0 && z.3 == 0) ||
+    (z.0 < z.2 && z.1 < z.3 &&
+     (axis_free(s.0.0,s.1.0,s.2,z.0,z.2) || axis_free(s.0.1,s.1.1,s.2,z.1,z.3)))
+}
+
+#[total]
+fn wire_rule(c:Copper,kind:u32,q:Quad,z:Quad) -> bool
+    ensures { result ≡ true → specs.wire_rule c kind q z }
+{
+    c.2 != q.0 || kind == 1 || (outside(c,z) &&
+      (kind == 2 || (kind == 0 && c.0.2 as u64 + c.0.2 as u64 == q.1 as u64 &&
+       (c.0.0.0 == c.0.1.0 || c.0.0.1 == c.0.1.1))))
+}
+
+#[total]
+fn wires_ok(xs:&[Copper],os:&[u32],hs:&[Quad],q:Quad,z:Quad) -> bool
+    ensures { result ≡ true → specs.wire_prefix xs.now os.now hs.now q z (length xs.now) }
+{
+    if xs.len() != os.len() { return false; }
+    let mut i = 0;
+    while i < xs.len() {
+        let v = witness_at(os,i);
+        if v >= hs.len() || !wire_rule(get(xs,i),node(hs,v).0,q,z) { return false; }
+        i += 1;
+    }
+    true
+}
+
+#[total]
+fn earlier(ns:&[Quad],hs:&[Quad],ranks:&[u32],net:u32,slot:usize,n:usize) -> bool
+    requires { length ns.now ≡ length hs.now }
+    requires { length ns.now ≡ length ranks.now }
+    requires { n ≤ length ns.now }
+    ensures { result ≡ true → specs.earlier ns.now hs.now ranks.now net slot n }
+{
+    let mut j = 0;
+    while j < n {
+        if node(ns,j).0 == net && node(hs,j).0 == 2 && witness_at(ranks,j) >= slot { return false; }
+        j += 1;
+    }
+    true
+}
+
+#[total]
+fn budget(ns:&[Quad],hs:&[Quad],ranks:&[u32],q:Quad) -> bool
+    ensures { result ≡ true → specs.budget ns.now hs.now ranks.now q (length ns.now) }
+{
+    if ns.len() != hs.len() || ns.len() != ranks.len() { return false; }
+    let mut i = 0;
+    while i < ns.len() {
+        if node(ns,i).0 == q.0 && node(hs,i).0 == 2 {
+            let slot = witness_at(ranks,i);
+            if slot >= q.2 as usize || !earlier(ns,hs,ranks,q.0,slot,i) { return false; }
+        }
+        i += 1;
+    }
+    true
+}
+
+#[total]
+fn jobs(xs:&[Copper],os:&[u32],ns:&[Quad],hs:&[Quad],ranks:&[u32],qs:&[Quad],zs:&[Quad],nets:u32,layers:u32) -> bool
+    ensures { result ≡ true → specs.jobs xs.now os.now ns.now hs.now ranks.now qs.now zs.now nets layers (length qs.now) }
+{
+    if qs.len() != zs.len() { return false; }
+    let mut i = 0;
+    while i < qs.len() {
+        let q = node(qs,i);
+        if q.0 >= nets || q.1 == 0 || q.3 == 0 || q.3 > layers ||
+            !budget(ns,hs,ranks,q) || !wires_ok(xs,os,hs,q,node(zs,i)) { return false; }
+        i += 1;
+    }
+    true
+}
+
+#[total]
+fn close_to(p:Quad,a:Quad,r:u32) -> bool
+    ensures { result ≡ true → specs.close_to p a r }
+{
+    if p.0 > 2147483647 || p.1 > 2147483647 || a.0 > 2147483647 || a.1 > 2147483647 { return false; }
+    let (n,d) = geometry::segments::distance_squared((p.0,p.1),(a.0,a.1),(a.0,a.1));
+    n <= r as u128 * r as u128 * d
+}
+
+#[total]
+fn interior(p:Quad,a:Quad,b:Quad) -> bool
+    ensures { result ≡ true → specs.interior p a b }
+{
+    if p.0 > 2147483647 || p.1 > 2147483647 || a.0 > 2147483647 || a.1 > 2147483647 ||
+        b.0 > 2147483647 || b.1 > 2147483647 { return false; }
+    geometry::segments::distance_squared((p.0,p.1),(a.0,a.1),(b.0,b.1)).0 == 0 &&
+        (p.0 != a.0 || p.1 != a.1) && (p.0 != b.0 || p.1 != b.1)
+}
+
+#[total]
+fn centered(x:u32,w:u32) -> bool
+    ensures { result ≡ true → specs.centered x w }
+{
+    let t = x as u64 + x as u64;
+    t <= w as u64 && w as u64 <= t + 1
+}
+
+#[total]
+fn goal(pts:&[Quad],p:Quad,e:Quad,g:Quad,board:Quad) -> bool
+    ensures { result ≡ true → specs.goal pts.now p e g board }
+{
+    if g.0 == 0 { return p.0 == g.1 && p.1 == g.2; }
+    if g.0 == 1 { return true; }
+    if g.0 == 2 { return centered(p.0,board.0) && centered(p.1,board.1); }
+    if g.0 == 3 { return e.0 == board.2; }
+    if g.0 == 4 { return e.2 as u64 + board.2 as u64 == board.0 as u64; }
+    if g.0 == 5 { return e.1 == board.2; }
+    if g.0 == 6 { return e.3 as u64 + board.2 as u64 == board.1 as u64; }
+    let i = g.1 as usize;
+    if i >= pts.len() { return false; }
+    let a = node(pts,i);
+    if g.0 == 7 { return close_to(p,a,g.2); }
+    let j = g.2 as usize;
+    g.0 == 8 && j < pts.len() && interior(p,a,node(pts,j))
+}
+
+#[total]
+fn apart(a:Quad,b:Quad,g:u32) -> bool
+    ensures { result ≡ true → specs.apart a b g }
+{
+    let d = g as u64;
+    a.2 as u64 + d <= b.0 as u64 || b.2 as u64 + d <= a.0 as u64 ||
+    a.3 as u64 + d <= b.1 as u64 || b.3 as u64 + d <= a.1 as u64
+}
+
+#[total]
+fn spaced(es:&[Quad],i:usize,e:Quad,gap:u32) -> bool
+    ensures { result ≡ true → specs.spaced es.now i e gap (length es.now) }
+{
+    let mut j = 0;
+    while j < es.len() {
+        if j != i && !apart(e,node(es,j),gap) { return false; }
+        j += 1;
+    }
+    true
+}
+
+#[total]
+fn pose_rule(pts:&[Quad],es:&[Quad],g:Quad,board:Quad,i:usize) -> bool
+    requires { i < length pts.now }
+    requires { i < length es.now }
+    ensures { result ≡ true → specs.pose_rule pts.now es.now g board i }
+{
+    let p = node(pts,i);
+    let e = node(es,i);
+    if p.2 >= 4 || (p.3 != 4 && p.2 != p.3) || e.0 > p.0 || p.0 > e.2 ||
+        e.1 > p.1 || p.1 > e.3 || !goal(pts,p,e,g,board) { return false; }
+    g.0 == 0 || (board.2 <= e.0 && board.2 <= e.1 &&
+        e.2 as u64 + board.2 as u64 <= board.0 as u64 &&
+        e.3 as u64 + board.2 as u64 <= board.1 as u64 &&
+        spaced(es,i,e,board.3))
+}
+
+#[total]
+fn poses(pts:&[Quad],es:&[Quad],gs:&[Quad],board:Quad) -> bool
+    ensures { result ≡ true → specs.poses pts.now es.now gs.now board (length es.now) }
+{
+    if es.len() != gs.len() || es.len() > pts.len() { return false; }
+    let mut i = 0;
+    while i < es.len() {
+        if !pose_rule(pts,es,node(gs,i),board,i) { return false; }
+        i += 1;
+    }
+    true
+}
+
+#[total]
+fn binds(p:Quad,e:Quad,a:Quad,d:Land,b:Pad) -> bool
+    ensures { result ≡ true → specs.binds p e a d b }
+{
+    let x = a.0 as u64 + a.0 as u64;
+    let y = a.1 as u64 + a.1 as u64;
+    let w = b.1.0 as u64;
+    let h = b.1.1 as u64;
+    d.0.1 == p.0 && d.0.2 == p.1 && d.0.3 == p.2 && a.0 == b.0.2 && a.1 == b.0.3 &&
+    e.0 as u64 + e.0 as u64 + w <= x && x + w <= e.2 as u64 + e.2 as u64 &&
+    e.1 as u64 + e.1 as u64 + h <= y && y + h <= e.3 as u64 + e.3 as u64
+}
+
+#[total]
+fn bindings(pts:&[Quad],es:&[Quad],ids:&[u32],ds:&[Land],ps:&[Pad]) -> bool
+    ensures {
+        result ≡ true → (length pts.now ≡ length es.now + length ps.now) ×
+        specs.bindings pts.now es.now ids.now ds.now ps.now (length ps.now)
+    }
+{
+    if pts.len() < es.len() || pts.len() - es.len() != ps.len() ||
+        ids.len() != ps.len() || ds.len() != ps.len() { return false; }
+    let mut i = 0;
+    while i < ps.len() {
+        let v = witness_at(ids,i);
+        if v >= es.len() || !binds(node(pts,v),node(es,v),node(pts,es.len()+i),land_at(ds,i),pad_at(ps,i)) { return false; }
+        i += 1;
+    }
+    true
+}
+
+#[total]
+fn bypass(ps:&[Pad],bs:&[Quad]) -> bool
+    ensures { result ≡ true → specs.bypass ps.now bs.now (length bs.now) }
+{
+    let mut i = 0;
+    while i < bs.len() {
+        let q = node(bs,i);
+        let j = q.0 as usize;
+        let k = q.1 as usize;
+        if j >= ps.len() || k >= ps.len() || j == k || q.3 == 0 { return false; }
+        let a = pad_at(ps,j).0;
+        let b = pad_at(ps,k).0;
+        if a.1 != q.3 || b.1 != q.3 ||
+            !close_to((a.2,a.3,0,0),(b.2,b.3,0,0),q.2) { return false; }
+        i += 1;
+    }
+    true
+}
+
+#[total]
+fn class_row(xs:&[Copper],a:Copper,gap:u32) -> bool
+    ensures { result ≡ true → specs.class_row xs.now a gap (length xs.now) }
+{
+    let u = a.0;
+    if u.0.0 > 2147483647 || u.0.1 > 2147483647 || u.1.0 > 2147483647 || u.1.1 > 2147483647 { return false; }
+    let mut j = 0;
+    while j < xs.len() {
+        let b = get(xs,j);
+        if a.1 == b.1 && a.2 != b.2 {
+            let v = b.0;
+            if v.0.0 > 2147483647 || v.0.1 > 2147483647 || v.1.0 > 2147483647 || v.1.1 > 2147483647 ||
+                u.2 as u64 + v.2 as u64 + gap as u64 > 4294967295 ||
+                !geometry::segments::pair_clear(u,v,gap) { return false; }
+        }
+        j += 1;
+    }
+    true
+}
+
+#[total]
+fn in_board(a:Copper,board:Quad) -> bool
+    ensures { result ≡ true → specs.in_board a board }
+{
+    let m = a.0.2 as u64 + board.2 as u64;
+    let x = a.0.0.0 as u64;
+    let y = a.0.0.1 as u64;
+    let u = a.0.1.0 as u64;
+    let v = a.0.1.1 as u64;
+    a.1 > 0 && a.1 <= board.3 &&
+    m <= x && x + m <= board.0 as u64 && m <= u && u + m <= board.0 as u64 &&
+    m <= y && y + m <= board.1 as u64 && m <= v && v + m <= board.1 as u64
+}
+
+#[total]
+fn classes(xs:&[Copper],os:&[u32],hs:&[Quad],limits:&[Quad],board:Quad) -> bool
+    ensures { result ≡ true → specs.classes xs.now os.now hs.now limits.now board (length xs.now) }
+{
+    if xs.len() != os.len() { return false; }
+    let mut i = 0;
+    while i < xs.len() {
+        let a = get(xs,i);
+        let v = witness_at(os,i);
+        if v >= hs.len() || a.2 as usize >= limits.len() || !in_board(a,board) { return false; }
+        let rule = node(limits,a.2 as usize);
+        if node(hs,v).0 == 0 && a.0.2 as u64 + (a.0.2 as u64) < rule.0 as u64 { return false; }
+        if !class_row(xs,a,rule.1) { return false; }
+        i += 1;
+    }
+    true
+}
+
+// One acceptance theorem binds layout obligations and connectivity to
+// the same immutable board. Only decoding and dispatch are unconfined.
+#[total]
+fn intent_contract(cs:&[Claim],pins:u32,nets:u32,ds:&[Land],ps:&[Pad],ws:&[u32],
+    xs:&[Copper],os:&[u32],ns:&[Quad],gap:u32,ids:&[u32],back:&[u32],
+    holes:&[Quad],ls:&[Quad],hs:&[Quad],layers:u32,pts:&[Quad],es:&[Quad],
+    owners:&[u32],gs:&[Quad],board:Quad,bs:&[Quad],ranks:&[u32],qs:&[Quad],
+    zs:&[Quad],limits:&[Quad],inset:u32) -> bool
+    ensures layout {
+        result ≡ true → (length gs.now ≡ length es.now) ×
+        (length pts.now ≡ length es.now + length ps.now) ×
+        specs.poses pts.now es.now gs.now board (length es.now) ×
+        specs.bindings pts.now es.now owners.now ds.now ps.now (length ps.now)
+    }
+    ensures proximity { result ≡ true → specs.bypass ps.now bs.now (length bs.now) }
+    ensures routing {
+        result ≡ true → (length qs.now ≡ length zs.now) ×
+        specs.jobs xs.now os.now ns.now hs.now ranks.now qs.now zs.now nets layers (length qs.now)
+    }
+    ensures dimensions {
+        result ≡ true → specs.classes xs.now os.now hs.now limits.now
+          (board.0,board.1,inset,layers) (length xs.now)
+    }
+    ensures end_to_end { result ≡ true → wires.connected xs.now os.now hs.now holes.now }
+    ensures pads { result ≡ true → specs.pad_contract cs.now pins nets ds.now ps.now }
+    ensures owners_ok { result ≡ true → specs.assigned ps.now ns.now ids.now back.now nets }
+    ensures isolation { result ≡ true → wires.routed xs.now os.now ns.now gap }
+    ensures plated {
+        result ≡ true → specs.fabrication xs.now os.now ps.now back.now hs.now holes.now layers (length hs.now)
+    }
+{
+    if gs.len() != es.len() || qs.len() != zs.len() { return false; }
+    let tied = bindings(pts,es,owners,ds,ps);
+    let placed_ok = poses(pts,es,gs,board);
+    let near = bypass(ps,bs);
+    let routed_ok = jobs(xs,os,ns,hs,ranks,qs,zs,nets,layers);
+    let physical = classes(xs,os,hs,limits,(board.0,board.1,inset,layers));
+    let linked = route_contract(cs,pins,nets,ds,ps,ws,xs,os,ns,gap,ids,back,holes,ls,hs,layers as usize);
+    tied && placed_ok && near && routed_ok && physical && linked
+}

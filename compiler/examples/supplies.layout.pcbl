@@ -1,0 +1,31 @@
+// A layout for supplies.contract.pcbl. Each supply is placed with its copper.
+
+// In the block's own coordinates, with the regulator at the origin. The two
+// vias bring its ground to a pour on the back of the board.
+layout Supply3V3 {
+    place U1 at (0, 0) mm;
+    place CIN at (-3.6, -1.95) mm rotate 90;
+    place COUT at (3.6, -1.95) mm rotate 90;
+
+    route VIN 0.5 mm on F.Cu: CIN.1 -> U1.VIN;
+    route VIN 0.4 mm on F.Cu: U1.VIN -> (0 mm, U1.VIN.y) -> (0 mm, U1.EN.y) -> U1.EN;
+    route OUT 0.5 mm on F.Cu: U1.VOUT -> COUT.1;
+    route GND 0.5 mm on F.Cu: CIN.2 -> COUT.2;
+    via GND at (0 mm, CIN.2.y) size 0.7 mm drill 0.3 mm;
+    route GND 0.4 mm on F.Cu: U1.GND -> (-2.4 mm, U1.GND.y) -> (-2.4 mm, 2.2 mm);
+    via GND at (-2.4, 2.2) mm size 0.7 mm drill 0.3 mm;
+}
+
+layout Supplies 34 x 22 mm {
+    place JIN at (3, 9.7) mm;
+    place JA at (31, 4) mm;
+    place JB at (31, 17) mm;
+    place A at (17, 7) mm;
+    place B at (17, 15) mm;
+
+    route V5 0.5 mm on F.Cu: JIN.1 -> (9 mm, JIN.1.y);
+    route V5 0.5 mm on F.Cu: A.CIN.1 -> (9 mm, A.CIN.1.y) -> (9 mm, B.CIN.1.y) -> B.CIN.1;
+    route V3A 0.5 mm on F.Cu: A.COUT.1 -> (25 mm, A.COUT.1.y) -> (25 mm, JA.1.y) -> JA.1;
+    route V3B 0.5 mm on F.Cu: B.COUT.1 -> (25 mm, B.COUT.1.y) -> (25 mm, JB.1.y) -> JB.1;
+    pour GND on B.Cu;
+}

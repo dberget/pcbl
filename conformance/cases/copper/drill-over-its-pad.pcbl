@@ -1,0 +1,22 @@
+// expect: fail via | drill | ring | pad
+
+fab P {
+    min_trace_width: 0.15 mm;
+    min_clearance: 0.2 mm;
+    min_via_drill: 0.3 mm;
+    min_annular_ring: 0.15 mm;
+    copper_layers: 2;
+}
+part H {
+    kind: connector;
+    pin 1: Passive;
+    pad 1 at (0, 0) mm circle 1 mm drill 0.6 mm;
+}
+board One 20 x 10 mm {
+    place A: H at (3, 5) mm;
+    place B: H at (17, 5) mm;
+    net X { A.1, B.1 }
+    route X 0.3 mm on F.Cu: A.1 -> (10, 5) mm;
+    route X 0.3 mm on B.Cu: (10, 5) mm -> B.1;
+    via X at (10, 5) mm size 0.3 mm drill 0.4 mm;
+}

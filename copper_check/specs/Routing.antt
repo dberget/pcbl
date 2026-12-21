@@ -1,0 +1,147 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- TPR2. Vertices are proposed features (one pad, plated span, continuous
+-- polyline, or filled island). os assigns every copper primitive to its
+-- vertex. Net IDs are the indices of their chosen terminal vertices.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
+from Rattle.geometry.specs use fits
+from Prim.Native.Nat use ◌≤◌
+from std.Bool use Bool
+from Rattle.geometry.specs use Copper, item, hit, trace_far, board_clearance_holds
+from native.List use get_or, length
+from std.Bool use true, false
+from std.List use List
+from std.Logic use ◌⊎◌, ◌≢◌, ◌↔◌
+from std.Path use ◌≡◌
+
+-- (intended net, parent, own contact record, parent contact record).
+abbrev pub Node : Type 0
+Node = ℕ × ℕ × ℕ × ℕ
+
+abbrev pub node : List Node → ℕ → Node
+node ns i = get_or ns i (0, 0, 0, 0)
+
+abbrev pub owner : List ℕ → ℕ → ℕ
+owner os i = get_or os i 0
+
+abbrev pub binding : List Copper → List ℕ → List Node → ℕ → Type 0
+binding xs os ns n = (k : ℕ) → k < n →
+  (owner os k < length ns) × ((item xs k).2 ≡ (node ns (owner os k)).0)
+
+abbrev pub touches : Copper → Copper → Type 0
+touches a b = (a.1 ≡ b.1) ×
+  ((hit a.0.0 a.0.1 b.0.0 b.0.1 ≡ true) ⊎
+   (trace_far a.0.0 a.0.1 b.0.0 b.0.1 (a.0.2 + b.0.2) ≡ false))
+
+abbrev pub joint : List Copper → List ℕ → ℕ → ℕ → ℕ → ℕ → Type 0
+joint xs os i j a b = (a < length xs) × (b < length xs) ×
+  (owner os a ≡ i) × (owner os b ≡ j) × touches (item xs a) (item xs b)
+
+-- No parent pointers or component labels in this definition of a path.
+pub data Walk (xs : List Copper) (os : List ℕ) : ℕ → ℕ → Type 0 where
+  stay : (i j : ℕ) → i ≡ j → Walk xs os i j
+  step : (i j a b : ℕ) → joint xs os i j a b → Walk xs os i j
+  meet : (i j k : ℕ) → Walk xs os i k → Walk xs os j k → Walk xs os i j
+  follow : (i j k l : ℕ) → Walk xs os i j → Walk xs os j k → k ≡ l → Walk xs os i l
+
+abbrev pub branch : List Copper → List ℕ → List Node → ℕ → Type 0
+branch xs os ns i =
+  let n = node ns i in
+  (n.2 < length xs) × (owner os n.2 ≡ i) ×
+  ((n.0 ≡ i) ⊎ ((n.1 < i) × ((node ns n.1).0 ≡ n.0) ×
+    joint xs os i n.1 n.2 n.3))
+
+abbrev pub forest : List Copper → List ℕ → List Node → ℕ → Type 0
+forest xs os ns n = (i : ℕ) → i < n → branch xs os ns i
+
+abbrev pub routed : List Copper → List ℕ → List Node → ℕ → Type 0
+routed xs os ns gap =
+  (0 < gap) × (length os ≡ length xs) ×
+  binding xs os ns (length xs) × board_clearance_holds xs gap ×
+  ((a b : ℕ) → a < b → b < length xs → touches (item xs a) (item xs b) →
+    (node ns (owner os a)).0 ≡ (node ns (owner os b)).0) ×
+  ((i j : ℕ) → i < length ns → j < length ns → (node ns i).0 ≡ (node ns j).0 →
+      Walk xs os i j) ×
+  ((v : ℕ) → v < length ns → let r = (node ns v).0 in
+    (Walk xs os v r) × (r < length ns) × ((node ns r).0 ≡ r)) ×
+  forest xs os ns (length ns)
+
+-- TPR2. Physical adjacency is independent of the proposed record tree.
+
+-- A horizontal ray to the maximum representable coordinate. Half-open
+-- y intervals count a vertex once at crossings and twice at extrema.
+abbrev pub crossing : Copper → Copper → Type 0
+crossing p e =
+  let a = e.0.0 in let b = e.0.1 in let q = p.0.0 in
+  (((a.1 ≤ q.1) × (q.1 < b.1)) ⊎ ((b.1 ≤ q.1) × (q.1 < a.1))) ×
+  (hit q (2147483647, q.1) a b ≡ true)
+
+abbrev pub edge : List Copper → List ℕ → Copper → ℕ → ℕ → ℕ → ℕ → Type 0
+edge xs os p v start end k =
+  let e = item xs k in
+  (k < length xs) × (owner os k ≡ v) × (e.1 ≡ p.1) × (e.0.2 ≡ 0) ×
+  fits e.0.0 × fits e.0.1 ×
+  (((k + 1 ≡ end) × (e.0.1 ≡ (item xs start).0.0)) ⊎
+   ((k + 1 < end) × (e.0.1 ≡ (item xs (k + 1)).0.0)))
+
+pub data Scan (xs : List Copper) (os : List ℕ) (p : Copper) (v start end : ℕ) : ℕ → Bool → Type 0 where
+  empty : Scan xs os p v start end start false
+  extend : (k : ℕ) (before after : Bool) → Scan xs os p v start end k before →
+    edge xs os p v start end k →
+    ((crossing p (item xs k) × (before ≢ after)) ⊎
+     ((crossing p (item xs k) → true ≡ false) × (before ≡ after))) →
+    Scan xs os p v start end (k + 1) after
+
+abbrev pub filled : List Copper → List ℕ → Copper → ℕ → ℕ → ℕ → Type 0
+filled xs os p v start end = (start < end) × (end ≤ length xs) × fits p.0.0 ×
+  Scan xs os p v start end end true
+
+-- Normalized plated hole (centre x/y, drill diameter, outer radius).
+abbrev pub disk : Node → Copper → Type 0
+disk d a = (a.0.0.0 ≡ d.0) × (a.0.0.1 ≡ d.1) × (a.0.1 ≡ a.0.0) × (a.0.2 ≡ d.3)
+
+abbrev pub barrel : Node → Copper → Copper → Type 0
+barrel d a b = (0 < d.2) × (d.2 < d.3 + d.3) × disk d a × disk d b ×
+  (0 < a.1) × (0 < b.1) × (a.1 ≤ 32) × (b.1 ≤ 32) ×
+  ((a.1 + 1 ≡ b.1) ⊎ (b.1 + 1 ≡ a.1))
+
+abbrev pub adjacent : List Copper → List ℕ → List Node → List Node → ℕ → ℕ → ℕ → Type 0
+adjacent xs os ns ds v i j =
+  let a = item xs i in let b = item xs j in
+  let h = node ns v in
+  touches a b ⊎ (barrel (node ds v) a b ⊎
+    (((h.0 ≡ 1) × ((end : ℕ) × filled xs os a v j end)) ⊎
+     ((h.0 ≡ 3) × (j ≡ h.2) × filled xs os a v j h.3)))
+
+pub data Inside (xs : List Copper) (os : List ℕ) (ns ds : List Node) (v : ℕ) : ℕ → ℕ → Type 0 where
+  base : (i j : ℕ) → i < length xs → owner os i ≡ v → i ≡ j → Inside xs os ns ds v i j
+  hop : (i j r : ℕ) → i < length xs → owner os i ≡ v →
+    adjacent xs os ns ds v i j → Inside xs os ns ds v j r → Inside xs os ns ds v i r
+  join : (i j r : ℕ) → Inside xs os ns ds v i r → Inside xs os ns ds v j r → Inside xs os ns ds v i j
+
+abbrev pub internal : List Copper → List ℕ → List Node → List Node → Type 0
+internal xs os ns ds = (v i j : ℕ) → i < length xs → j < length xs →
+  owner os i ≡ v → owner os j ≡ v → Inside xs os ns ds v i j
+
+-- Witness (parent record, depth, optional contour end, reserved).
+abbrev pub link : List Copper → List ℕ → List Node → List Node → List Node → ℕ → Type 0
+link xs os ns ds ls i =
+  let v = owner os i in let l = node ls i in
+  (v < length ns) × (l.1 < length xs) ×
+  ((i ≡ (node ns v).2) ⊎
+    ((l.0 < length xs) × (owner os l.0 ≡ v) × ((node ls l.0).1 < l.1) ×
+     adjacent xs os ns ds v i l.0))
+
+abbrev pub links : List Copper → List ℕ → List Node → List Node → List Node → ℕ → Type 0
+links xs os ns ds ls n = (i : ℕ) → i < n → link xs os ns ds ls i
+
+-- Composition at primitive granularity. Crossing a feature boundary
+-- requires a physical joint. Within a feature only Inside paths suffice.
+pub data Travel (xs : List Copper) (os : List ℕ) (hs ds : List Node) : ℕ → ℕ → Type 0 where
+  local_path : (v i j : ℕ) → Inside xs os hs ds v i j → Travel xs os hs ds i j
+  through : (v w i a b r : ℕ) → Inside xs os hs ds v i a →
+    joint xs os v w a b → Travel xs os hs ds b r → Travel xs os hs ds i r
+  common : (i j r : ℕ) → Travel xs os hs ds i r → Travel xs os hs ds j r → Travel xs os hs ds i j
+
+abbrev pub connected : List Copper → List ℕ → List Node → List Node → Type 0
+connected xs os hs ds = (i j : ℕ) → i < length xs → j < length xs →
+  (item xs i).2 ≡ (item xs j).2 → Travel xs os hs ds i j

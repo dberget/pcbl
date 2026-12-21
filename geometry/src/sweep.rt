@@ -1,0 +1,158 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Sweep by left copper edge. Events retain the original board index.
+
+use crate::board::{Copper, check_pair};
+
+pub type Event = (u64, usize);
+
+fn start(a: Copper) -> u64
+    ensures { result ≡ specs.start a }
+{
+    let x = if a.0.0.0 < a.0.1.0 { a.0.0.0 } else { a.0.1.0 };
+    x as u64 + 4294967295 - a.0.2 as u64
+}
+
+fn finish(a: Copper, clearance: u32) -> u64
+    ensures { result ≡ specs.finish a clearance }
+{
+    let x = if a.0.0.0 > a.0.1.0 { a.0.0.0 } else { a.0.1.0 };
+    x as u64 + 4294967295 + a.0.2 as u64 + clearance as u64
+}
+
+pub fn events(xs: &[Copper]) -> Vec<Event>
+    ensures { specs.schedule xs.now result }
+{
+    let mut es = Vec::new();
+    let mut i = 0;
+    while i < xs.len() {
+        es.push((start(xs[i]), i));
+        i += 1;
+    }
+    es.sort_unstable_by_key(|e| e.0);
+    es
+}
+
+fn get(xs: &[Copper], i: usize) -> Copper
+    requires { i < length xs.now }
+    ensures { result ≡ specs.item xs.now i }
+{
+    xs[i]
+}
+
+fn entry(xs: &[Copper], es: &[Event], k: usize) -> Event
+    requires plan { specs.schedule xs.now es.now }
+    requires inside { k < length es.now }
+    ensures value { result ≡ specs.event es.now k }
+    ensures bound { result.1 < length xs.now }
+{
+    es[k]
+}
+
+fn compare(xs: &[Copper], c: u32, a: usize, b: usize) -> bool
+    requires valid { specs.valid_board xs.now c }
+    requires left { a < length xs.now }
+    requires right { b < length xs.now }
+    ensures { (result ≡ true) ↔ specs.rule xs.now c a b }
+{
+    if a < b {
+        return check_pair(get(xs, a), get(xs, b), c);
+    }
+    if b < a {
+        return check_pair(get(xs, b), get(xs, a), c);
+    }
+    true
+}
+
+// Sweep forward from one start event. The first disjoint left edge
+// certifies the entire remaining suffix, including equal keys.
+fn scan(xs: &[Copper], c: u32, es: &[Event], i: usize) -> bool
+    requires valid { specs.valid_board xs.now c }
+    requires plan { specs.schedule xs.now es.now }
+    requires inside { i < length es.now }
+    ensures { (result ≡ true) ↔ specs.sweep_row xs.now es.now c i }
+{
+    let a = entry(xs, es, i).1;
+    let limit = finish(get(xs, a), c);
+    let mut j = i + 1;
+    let mut ok = true;
+    while j < es.len() {
+        let e = entry(xs, es, j);
+        if limit <= e.0 {
+            return ok;
+        }
+        let passes = compare(xs, c, a, e.1);
+        ok = ok && passes;
+        j += 1;
+    }
+    ok
+}
+
+fn run(xs: &[Copper], c: u32, es: &[Event]) -> bool
+    requires valid { specs.valid_board xs.now c }
+    requires plan { specs.schedule xs.now es.now }
+    ensures { (result ≡ true) ↔ specs.swept xs.now es.now c }
+{
+    let mut i = 0;
+    let mut ok = true;
+    while i < es.len() {
+        let passes = scan(xs, c, es, i);
+        ok = ok && passes;
+        i += 1;
+    }
+    ok
+}
+
+/// Same board contract as check_all_clearances. Input order is arbitrary.
+pub fn check_all_clearances_sweep(xs: &[Copper], clearance: u32) -> bool
+    requires { specs.valid_board xs.now clearance }
+    ensures { (result ≡ true) ↔ specs.board_clearance_holds xs.now clearance }
+{
+    let es = events(xs);
+    run(xs, clearance, &es)
+}
+
+/// Return the first failing position in [begin, es.len()), or es.len().
+/// The prefix contract covers both explicit comparisons and a pruned tail.
+pub fn next_conflict(xs: &[Copper], c: u32, es: &[Event], i: usize, begin: usize) -> usize
+    requires valid { specs.valid_board xs.now c }
+    requires plan { specs.schedule xs.now es.now }
+    requires range { (i < begin) × (begin ≤ length es.now) }
+    ensures bounds { (begin ≤ result) × (result ≤ length es.now) }
+    ensures skipped { (k : ℕ) → begin ≤ k → k < result → specs.candidate xs.now es.now c i k }
+    ensures hit { result < length es.now → ¬ (specs.candidate xs.now es.now c i result) }
+{
+    let a = entry(xs, es, i).1;
+    let limit = finish(get(xs, a), c);
+    let mut j = begin;
+    while j < es.len() {
+        let e = entry(xs, es, j);
+        if limit <= e.0 {
+            return es.len();
+        }
+        if !compare(xs, c, a, e.1) {
+            return j;
+        }
+        j += 1;
+    }
+    j
+}
+
+/// One row at a time bounds working memory even for a dense cluster.
+pub fn conflicts_in_row(xs: &[Copper], c: u32, es: &[Event], i: usize) -> Vec<usize>
+    requires valid { specs.valid_board xs.now c }
+    requires plan { specs.schedule xs.now es.now }
+    requires inside { i < length es.now }
+    ensures { specs.row_report xs.now es.now c i (length es.now) result }
+{
+    let mut hits = Vec::new();
+    let mut j = i + 1;
+    while j < es.len() {
+        let found = next_conflict(xs, c, es, i, j);
+        if found == es.len() {
+            return hits;
+        }
+        hits.push(found);
+        j = found + 1;
+    }
+    hits
+}

@@ -1,0 +1,164 @@
+-- SPDX-License-Identifier: Apache-2.0
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+from Rattle.copper_check.crate.given use class_row-given, classes-given
+from Rattle.copper_check.crate.given use bypass-given
+from Rattle.copper_check.crate.given use spaced-given, poses-given, bindings-given
+from Rattle.copper_check.crate.given use wires_ok-given, earlier-given, budget-given, jobs-given
+use Rattle.copper_check.specs as intent
+from Rattle.copper_check.crate.given use check-given, routed-given, terminals-given
+from Rattle.geometry.specs use item, fits
+from Rattle.copper_check.specs.Routing use Scan, links
+from Rattle.copper_check.crate.given use filled-given, internal-given, faces-given, fabrication-given
+from Prim.Native.Nat use ℕ, ◌-◌, ◌≤◌, ◌<◌
+from native.List use length
+
+from Rattle.copper_check.crate.given use dimensions-given, validate_pins-given, correspondence-given, coverage-given
+from Rattle.copper_check.specs use faces as face_prefix, fabrication as fab_prefix, terminal_prefix, feature_prefix, prefix, pin_prefix, pad_prefix, witnessed
+from std.Logic use ◌↔◌
+from std.Path use ◌≡◌
+from std.Bool use true
+from Rattle.copper_check.specs.Routing use binding, forest
+abbrev pub check {𝓁} : check-given {𝓁, _}
+check = record {
+  loop-i = λ now. (now.i ≤ length now.xs.now) ×
+    ((k : ℕ) → k < now.i →
+      let t = (item now.xs.now k).0 in fits t.0 × fits t.1 × (t.2 ≤ 1073741823));
+  loop-i-measure = λ now. length now.xs - now.i;
+}
+
+
+abbrev pub dimensions {𝓁} : dimensions-given {𝓁, _}
+dimensions = record {
+  loop-i = λ now. (now.i ≤ length now.ps.now) ×
+    ((now.ok ≡ true) ↔ prefix now.ps.now now.limits now.i);
+  loop-i-measure = λ now. length now.ps - now.i;
+}
+
+
+abbrev pub validate_pins {𝓁} : validate_pins-given {𝓁, _}
+validate_pins = record {
+  loop-i = λ now. (now.i ≤ length now.cs.now) ×
+    ((now.ok ≡ true) ↔ pin_prefix now.cs.now now.nets now.i);
+  loop-i-measure = λ now. length now.cs - now.i;
+}
+
+abbrev pub correspondence {𝓁} : correspondence-given {𝓁, _}
+correspondence = record {
+  loop-i = λ now. (now.i ≤ length now.ps.now) × (length now.ds.now ≡ length now.ps.now) ×
+    ((now.ok ≡ true) ↔ pad_prefix now.cs.now now.ds.now now.ps.now now.i);
+  loop-i-measure = λ now. length now.ps - now.i;
+}
+
+abbrev pub coverage {𝓁} : coverage-given {𝓁, _}
+coverage = record {
+  loop-i = λ now. (now.i ≤ length now.ws.now) ×
+    ((now.ok ≡ true) ↔ witnessed now.ps.now now.ws.now now.i);
+  loop-i-measure = λ now. length now.ws - now.i;
+}
+
+abbrev pub routed {𝓁} : routed-given {𝓁, _}
+routed = record {
+  loop-k = λ now. (now.k ≤ length now.xs.now) × binding now.xs.now now.os.now now.ns.now now.k;
+  loop-k-measure = λ now. length now.xs - now.k;
+  loop-i = λ now. (now.i ≤ length now.ns.now) × forest now.xs.now now.os.now now.ns.now now.i;
+  loop-i-measure = λ now. length now.ns - now.i;
+}
+
+abbrev pub terminals {𝓁} : terminals-given {𝓁, _}
+terminals = record {
+  loop-i = λ now. (now.i ≤ length now.ps.now) ×
+    terminal_prefix now.ps.now now.ns.now now.ids.now now.back.now now.nets now.i;
+  loop-i-measure = λ now. length now.ps - now.i;
+  loop-v = λ now. (now.v ≤ length now.ns.now) ×
+    feature_prefix now.ps.now now.ns.now now.ids.now now.back.now now.nets now.v;
+  loop-v-measure = λ now. length now.ns - now.v;
+}
+
+abbrev pub filled {𝓁} : filled-given {𝓁, _}
+filled = record {
+  loop-k = λ now. (now.k ≤ now.end) × (now.start < now.end) × (now.end ≤ length now.xs.now) ×
+    fits now.p.0.0 × Scan now.xs.now now.os.now now.p now.v now.start now.end now.k now.odd;
+  loop-k-measure = λ now. now.end - now.k;
+}
+
+abbrev pub internal {𝓁} : internal-given {𝓁, _}
+internal = record {
+  loop-i = λ now. (now.i ≤ length now.xs.now) ×
+    links now.xs.now now.os.now now.ns.now now.holes.now now.ls.now now.i;
+  loop-i-measure = λ now. length now.xs - now.i;
+}
+
+abbrev pub faces {𝓁} : faces-given {𝓁, _}
+faces = record {
+  loop-i = λ now. (now.i ≤ now.layers) × face_prefix now.xs.now now.os.now now.d now.v now.first now.i;
+  loop-i-measure = λ now. now.layers - now.i;
+}
+
+abbrev pub fabrication {𝓁} : fabrication-given {𝓁, _}
+fabrication = record {
+  loop-v = λ now. (now.v ≤ length now.hs.now) ×
+    fab_prefix now.xs.now now.os.now now.ps.now now.back.now now.hs.now now.holes.now now.layers now.v;
+  loop-v-measure = λ now. length now.hs - now.v;
+}
+
+
+abbrev pub wires_ok {𝓁} : wires_ok-given {𝓁, _}
+wires_ok = record {
+  loop-i = λ s. (s.i ≤ length s.xs.now) × intent.wire_prefix s.xs.now s.os.now s.hs.now s.q s.z s.i;
+  loop-i-measure = λ s. length s.xs - s.i;
+}
+
+abbrev pub earlier {𝓁} : earlier-given {𝓁, _}
+earlier = record {
+  loop-j = λ s. (s.j ≤ s.n) × intent.earlier s.ns.now s.hs.now s.ranks.now s.net s.slot s.j;
+  loop-j-measure = λ s. s.n - s.j;
+}
+
+abbrev pub budget {𝓁} : budget-given {𝓁, _}
+budget = record {
+  loop-i = λ s. (s.i ≤ length s.ns.now) × intent.budget s.ns.now s.hs.now s.ranks.now s.q s.i;
+  loop-i-measure = λ s. length s.ns - s.i;
+}
+
+abbrev pub jobs {𝓁} : jobs-given {𝓁, _}
+jobs = record {
+  loop-i = λ s. (s.i ≤ length s.qs.now) × intent.jobs s.xs.now s.os.now s.ns.now s.hs.now s.ranks.now s.qs.now s.zs.now s.nets s.layers s.i;
+  loop-i-measure = λ s. length s.qs - s.i;
+}
+
+abbrev pub spaced {𝓁} : spaced-given {𝓁, _}
+spaced = record {
+  loop-j = λ s. (s.j ≤ length s.es.now) × intent.spaced s.es.now s.i s.e s.gap s.j;
+  loop-j-measure = λ s. length s.es - s.j;
+}
+
+abbrev pub poses {𝓁} : poses-given {𝓁, _}
+poses = record {
+  loop-i = λ s. (s.i ≤ length s.es.now) × intent.poses s.pts.now s.es.now s.gs.now s.board s.i;
+  loop-i-measure = λ s. length s.es - s.i;
+}
+
+abbrev pub bindings {𝓁} : bindings-given {𝓁, _}
+bindings = record {
+  loop-i = λ s. (s.i ≤ length s.ps.now) × intent.bindings s.pts.now s.es.now s.ids.now s.ds.now s.ps.now s.i;
+  loop-i-measure = λ s. length s.ps - s.i;
+}
+
+abbrev pub bypass {𝓁} : bypass-given {𝓁, _}
+bypass = record {
+  loop-i = λ s. (s.i ≤ length s.bs.now) × intent.bypass s.ps.now s.bs.now s.i;
+  loop-i-measure = λ s. length s.bs - s.i;
+}
+
+abbrev pub class_row {𝓁} : class_row-given {𝓁, _}
+class_row = record {
+  loop-j = λ s. (s.j ≤ length s.xs.now) × intent.class_row s.xs.now s.a s.gap s.j;
+  loop-j-measure = λ s. length s.xs - s.j;
+}
+
+abbrev pub classes {𝓁} : classes-given {𝓁, _}
+classes = record {
+  loop-i = λ s. (s.i ≤ length s.xs.now) × intent.classes s.xs.now s.os.now s.hs.now s.limits.now s.board s.i;
+  loop-i-measure = λ s. length s.xs - s.i;
+}

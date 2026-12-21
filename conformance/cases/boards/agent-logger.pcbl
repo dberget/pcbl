@@ -1,0 +1,326 @@
+// expect: pass
+// Written by an agent. The parts came from KiCad's libraries, CC-BY-SA with an exception for designs.
+
+// Temperature and humidity logger: USB-C 5 V in, 3.3 V regulator, SHTC3 on I2C,
+// ATtiny1614, programming (UPDI) and serial header, status LED.
+
+fab Cheap_2L {
+    min_trace_width:  0.150 mm;
+    min_clearance:    0.150 mm;
+    min_via_drill:    0.300 mm;
+    min_annular_ring: 0.150 mm;
+    copper_layers:    2;
+    min_hole_spacing: 0.300 mm;
+    min_part_spacing: 0.250 mm;
+}
+
+netclass Power {
+    trace_width       >= 0.300 mm;
+    clearance_to(any) >= 0.200 mm;
+}
+netclass Signal {
+    trace_width       >= 0.200 mm;
+}
+
+// USB_C_Receptacle_PowerOnly_6P from KiCad's libraries: symbol Connector:USB_C_Receptacle_PowerOnly_6P, footprint Connector_USB:USB_C_Receptacle_GCT_USB4135-GF-A_6P_TopMnt_Horizontal
+// USB Power-Only 6P Type-C Receptacle connector
+// Datasheet: https://www.usb.org/sites/default/files/documents/usb_type-c.zip
+part UsbC {
+    kind: connector;
+    body 8.94 x 6.905 mm;
+    pin A5 CC1: Bidirectional;
+    pin A9 VBUS: Passive;
+    pin A12 GND: Passive;
+    pin B5 CC2: Bidirectional;
+    pin B9 VBUS: Passive;
+    pin B12 GND: Passive;
+    pin SH SHIELD: Passive;
+    pad A5 at (-0.5, -3.0325) mm roundrect 0.7 x 1.2 mm radius 0.175 mm;
+    pad A9 at (1.52, -3.0325) mm roundrect 0.76 x 1.2 mm radius 0.19 mm;
+    pad A12 at (2.75, -3.0325) mm roundrect 0.8 x 1.2 mm radius 0.2 mm;
+    pad B5 at (0.5, -3.0325) mm roundrect 0.7 x 1.2 mm radius 0.175 mm;
+    pad B9 at (-1.52, -3.0325) mm roundrect 0.76 x 1.2 mm radius 0.19 mm;
+    pad B12 at (-2.75, -3.0325) mm roundrect 0.8 x 1.2 mm radius 0.2 mm;
+    pad SH at (-5.125, -2.9775) mm roundrect 1.8 x 1.35 mm radius 0.25 mm;
+    pad SH at (-5.125, 0.6025) mm roundrect 1.8 x 1.5 mm radius 0.25 mm;
+    pad SH at (5.125, -2.9775) mm roundrect 1.8 x 1.35 mm radius 0.25 mm;
+    pad SH at (5.125, 0.6025) mm roundrect 1.8 x 1.5 mm radius 0.25 mm;
+}
+// AP2112K-3.3 from KiCad's libraries: symbol Regulator_Linear:AP2112K-3.3, footprint Package_TO_SOT_SMD:SOT-23-5
+// 600mA low dropout linear regulator, with enable pin, 3.8V-6V input voltage range, 3.3V fixed positive output, SOT-23-5
+// Datasheet: https://www.diodes.com/assets/Datasheets/AP2112.pdf
+part Ldo {
+    kind: ic;
+    body 1.6 x 2.9 mm;
+    pin 1 VIN: Power accepts 3.8 to 6 V;
+    pin 2 GND: Power;
+    pin 3 EN: Input accepts 0 V to VIN low 0.4 V high 1.5 V;
+    pin 4 NC: Passive;   // not connected inside, says the library
+    pin 5 VOUT: Power drives 3.3 V +- 2%;
+    pad 1 at (-1.1375, -0.95) mm roundrect 1.325 x 0.6 mm radius 0.15 mm;
+    pad 2 at (-1.1375, 0) mm roundrect 1.325 x 0.6 mm radius 0.15 mm;
+    pad 3 at (-1.1375, 0.95) mm roundrect 1.325 x 0.6 mm radius 0.15 mm;
+    pad 4 at (1.1375, 0.95) mm roundrect 1.325 x 0.6 mm radius 0.15 mm;
+    pad 5 at (1.1375, -0.95) mm roundrect 1.325 x 0.6 mm radius 0.15 mm;
+}
+// ATtiny1614-SS from KiCad's libraries: symbol MCU_Microchip_ATtiny:ATtiny1614-SS, footprint Package_SO:SOIC-14_3.9x8.7mm_P1.27mm
+// 20MHz, 16kB Flash, 2kB SRAM, 256B EEPROM, SOIC-14
+// Datasheet: http://ww1.microchip.com/downloads/en/DeviceDoc/ATtiny1614-data-sheet-40001995A.pdf
+part Mcu {
+    kind: ic;
+    body 3.9 x 8.65 mm;
+    pin 1 VCC: Power accepts 1.8 to 5.5 V;
+    pin 2 PA4: Bidirectional;
+    pin 3 PA5: Bidirectional;
+    pin 4 PA6: Bidirectional;
+    pin 5 PA7: Bidirectional;
+    pin 6 PB3: Bidirectional accepts -0.3 V to VCC + 0.3 V low 0.3 x VCC high 0.7 x VCC;
+    pin 7 PB2: Bidirectional drives 0 V to VCC low 0.6 V high VCC - 0.6 V;
+    pin 8 PB1: Bidirectional accepts -0.3 V to VCC + 0.3 V low 0.3 x VCC high 0.7 x VCC;
+    pin 9 PB0: Bidirectional accepts -0.3 V to VCC + 0.3 V low 0.3 x VCC high 0.7 x VCC;
+    pin 10 RESET_N_PA0: Bidirectional accepts -0.3 V to VCC + 0.3 V low 0.3 x VCC high 0.7 x VCC;
+    pin 11 PA1: Bidirectional;
+    pin 12 PA2: Bidirectional;
+    pin 13 PA3: Bidirectional drives 0 V to VCC low 0.6 V high VCC - 0.6 V;
+    pin 14 GND: Power;
+    pad 1 at (-2.475, -3.81) mm roundrect 1.95 x 0.6 mm radius 0.15 mm;
+    pad 2 at (-2.475, -2.54) mm roundrect 1.95 x 0.6 mm radius 0.15 mm;
+    pad 3 at (-2.475, -1.27) mm roundrect 1.95 x 0.6 mm radius 0.15 mm;
+    pad 4 at (-2.475, 0) mm roundrect 1.95 x 0.6 mm radius 0.15 mm;
+    pad 5 at (-2.475, 1.27) mm roundrect 1.95 x 0.6 mm radius 0.15 mm;
+    pad 6 at (-2.475, 2.54) mm roundrect 1.95 x 0.6 mm radius 0.15 mm;
+    pad 7 at (-2.475, 3.81) mm roundrect 1.95 x 0.6 mm radius 0.15 mm;
+    pad 8 at (2.475, 3.81) mm roundrect 1.95 x 0.6 mm radius 0.15 mm;
+    pad 9 at (2.475, 2.54) mm roundrect 1.95 x 0.6 mm radius 0.15 mm;
+    pad 10 at (2.475, 1.27) mm roundrect 1.95 x 0.6 mm radius 0.15 mm;
+    pad 11 at (2.475, 0) mm roundrect 1.95 x 0.6 mm radius 0.15 mm;
+    pad 12 at (2.475, -1.27) mm roundrect 1.95 x 0.6 mm radius 0.15 mm;
+    pad 13 at (2.475, -2.54) mm roundrect 1.95 x 0.6 mm radius 0.15 mm;
+    pad 14 at (2.475, -3.81) mm roundrect 1.95 x 0.6 mm radius 0.15 mm;
+}
+// SHTC3 from KiCad's libraries: symbol Sensor_Humidity:SHTC3, footprint Sensor_Humidity:Sensirion_DFN-4-1EP_2x2mm_P1mm_EP0.7x1.6mm
+// Humidity and Temperature Sensor, ±2%RH, ±0.2°C, I2C, 1.62-3.6V, DFN-4
+// Datasheet: https://www.sensirion.com/fileadmin/user_upload/customers/sensirion/Dokumente/0_Datasheets/Humidity/Sensirion_Humidity_Sensors_SHTC3_Datasheet.pdf
+part Sensor {
+    kind: ic;
+    body 2 x 2 mm;
+    pin 1 VDD: Power accepts 1.62 to 3.6 V;
+    pin 2 SCL: Input accepts -0.3 V to VDD + 0.3 V low 0.3 x VDD high 0.7 x VDD;
+    pin 3 SDA: Bidirectional accepts -0.3 V to VDD + 0.3 V low 0.3 x VDD high 0.7 x VDD;
+    pin 4 VSS: Power;
+    pin 5 NC: Passive;   // not connected inside, says the library
+    pad 1 at (-0.925, -0.5) mm roundrect 0.55 x 0.35 mm radius 0.0875 mm;
+    pad 2 at (-0.925, 0.5) mm roundrect 0.55 x 0.35 mm radius 0.0875 mm;
+    pad 3 at (0.925, 0.5) mm roundrect 0.55 x 0.35 mm radius 0.0875 mm;
+    pad 4 at (0.925, -0.5) mm roundrect 0.55 x 0.35 mm radius 0.0875 mm;
+    pad 5 at (0, 0) mm roundrect 0.7 x 1.6 mm radius 0.175 mm;
+}
+// Conn_01x05 from KiCad's libraries: symbol Connector_Generic:Conn_01x05, footprint Connector_PinHeader_2.54mm:PinHeader_1x05_P2.54mm_Vertical
+// Generic connector, single row, 01x05, script generated (kicad-library-utils/schlib/autogen/connector/)
+part Header5 {
+    kind: connector;
+    body 2.54 x 12.7 mm at (0, 5.08) mm;
+    pin 1 Pin_1: Passive;
+    pin 2 Pin_2: Passive;
+    pin 3 Pin_3: Passive;
+    pin 4 Pin_4: Passive;
+    pin 5 Pin_5: Passive;
+    pad 1 at (0, 0) mm rect 1.7 x 1.7 mm drill 1 mm;
+    pad 2 at (0, 2.54) mm circle 1.7 mm drill 1 mm;
+    pad 3 at (0, 5.08) mm circle 1.7 mm drill 1 mm;
+    pad 4 at (0, 7.62) mm circle 1.7 mm drill 1 mm;
+    pad 5 at (0, 10.16) mm circle 1.7 mm drill 1 mm;
+}
+// LED from KiCad's libraries: symbol Device:LED, footprint LED_SMD:LED_0603_1608Metric
+// Light emitting diode
+part Led0603 {
+    kind: led;
+    body 1.6 x 0.8 mm;
+    pin 1 K: Passive;
+    pin 2 A: Passive;
+    pad 1 at (-0.7875, 0) mm roundrect 0.875 x 0.95 mm radius 0.21875 mm;
+    pad 2 at (0.7875, 0) mm roundrect 0.875 x 0.95 mm radius 0.21875 mm;
+}
+// R from KiCad's libraries: symbol Device:R, footprint Resistor_SMD:R_0603_1608Metric
+// Resistor
+part R0603 {
+    kind: resistor;
+    body 1.6 x 0.825 mm;
+    pin 1: Passive;
+    pin 2: Passive;
+    pad 1 at (-0.825, 0) mm roundrect 0.8 x 0.95 mm radius 0.2 mm;
+    pad 2 at (0.825, 0) mm roundrect 0.8 x 0.95 mm radius 0.2 mm;
+}
+// C from KiCad's libraries: symbol Device:C, footprint Capacitor_SMD:C_0603_1608Metric
+// Unpolarized capacitor
+part C0603 {
+    kind: capacitor;
+    rated 16 V;
+    body 1.6 x 0.8 mm;
+    pin 1: Passive;
+    pin 2: Passive;
+    pad 1 at (-0.775, 0) mm roundrect 0.9 x 0.95 mm radius 0.225 mm;
+    pad 2 at (0.775, 0) mm roundrect 0.9 x 0.95 mm radius 0.225 mm;
+}
+// C from KiCad's libraries: symbol Device:C, footprint Capacitor_SMD:C_0805_2012Metric
+// Unpolarized capacitor
+part C0805 {
+    kind: capacitor;
+    rated 16 V;
+    body 2 x 1.25 mm;
+    pin 1: Passive;
+    pin 2: Passive;
+    pad 1 at (-0.95, 0) mm roundrect 1 x 1.45 mm radius 0.25 mm;
+    pad 2 at (0.95, 0) mm roundrect 1 x 1.45 mm radius 0.25 mm;
+}
+
+circuit Logger {
+    size           <= 45 x 35 mm;
+    edge_clearance >= 0.300 mm;
+
+    use J1: UsbC "USB4135-GF-A";
+    use U1: Ldo "AP2112K-3.3";
+    use U2: Mcu "ATtiny1614-SS";
+    use U3: Sensor "SHTC3";
+    use J2: Header5 "3V3 RX TX UPDI GND";
+    use D1: Led0603 "green";
+    use R1: R0603 "5k1";      // USB-C sink pull-down on CC1
+    use R2: R0603 "5k1";      // and on CC2, each its own
+    use R3: R0603 "4k7";      // SCL pull-up
+    use R4: R0603 "4k7";      // SDA pull-up
+    use R5: R0603 "1k";       // LED, about 1.2 mA
+    use C1: C0805 "4u7 16V X5R";   // regulator input, below USB's 10 uF limit
+    use C2: C0805 "4u7 16V X5R";   // regulator output, needs at least 1 uF
+    use C3: C0603 "100n 16V X7R";  // MCU
+    use C4: C0603 "100n 16V X7R";  // sensor
+
+    // The plug has to face the left edge.
+    place J1 at (3, 8) mm rotate 270;
+
+    net VBUS: Power at 4.4 to 5.5 V { J1.A9, J1.B9, U1.VIN, U1.EN, C1.1 }
+    net GND: Power at 0 V { J1.A12, J1.B12, J1.SH, R1.2, R2.2, C1.2, U1.GND, C2.2, C3.2, U2.GND,
+                     C4.2, U3.VSS, D1.K, J2.5 }
+    net V3V3: Power { U1.VOUT, C2.1, C3.1, U2.VCC, C4.1, U3.VDD, R3.1, R4.1, J2.1 }
+    net CC1: Signal { J1.A5, R1.1 }
+    net CC2: Signal { J1.B5, R2.1 }
+    // Open drain: the pull-ups make the high level.
+    net SCL: Signal at 0 to 3.3 V low 0.4 V high 3.1 V { U2.PB0, U3.SCL, R3.2 }
+    net SDA: Signal at 0 to 3.3 V low 0.4 V high 3.1 V { U2.PB1, U3.SDA, R4.2 }
+    // Driven by a 3.3 V programmer or serial adapter through the header.
+    net UPDI: Signal at 0 to 3.3 V low 0.4 V high 2.4 V { U2.RESET_N_PA0, J2.4 }
+    net RX: Signal at 0 to 3.3 V low 0.4 V high 2.4 V { U2.PB3, J2.2 }
+    net TX: Signal { U2.PB2, J2.3 }
+    net LED_DRIVE: Signal { U2.PA3, R5.1 }
+    net LED_A: Signal { R5.2, D1.A }
+
+    unused U1.NC: "Not connected inside the regulator";
+    unused U3.NC: "Center pad: soldered for strength, left floating to keep heat out of the sensor";
+    unused U2.PA1: "Spare; firmware turns its input buffer off";
+    unused U2.PA2: "Spare; firmware turns its input buffer off";
+    unused U2.PA4: "Spare; firmware turns its input buffer off";
+    unused U2.PA5: "Spare; firmware turns its input buffer off";
+    unused U2.PA6: "Spare; firmware turns its input buffer off";
+    unused U2.PA7: "Spare; firmware turns its input buffer off";
+}
+
+rule every_pin_joined {
+    forall p in board.pins: connected(p) || explicitly_terminated(p);
+}
+rule decoupling_proximity {
+    forall ic in board.ics, p in ic.power_pins where p.net != GND:
+        exists c in board.capacitors where c.connects(p.net, GND):
+            distance(p.pad, c.pad_on(p.net)) <= 3.000 mm;
+}
+rule regulator_has_bulk_caps {
+    forall u in board.ics, p in u.power_pins where u.value == "AP2112K-3.3" && p.net != GND:
+        exists c in board.capacitors where c.connects(p.net, GND) && c.value == "4u7 16V X5R":
+            distance(p.pad, c.pad_on(p.net)) <= 3.000 mm;
+}
+rule usb_pull_downs {
+    forall j in board.connectors, p in j.pins where p.net == CC1 || p.net == CC2:
+        exists r in board.resistors: r.connects(p.net, GND) && r.value == "5k1";
+}
+rule i2c_pull_ups {
+    forall u in board.ics, p in u.pins where p.net == SCL || p.net == SDA:
+        exists r in board.resistors: r.connects(p.net, V3V3) && r.value == "4k7";
+}
+rule sensor_away_from_regulator {
+    forall s in board.ics, u in board.ics where s.value == "SHTC3" && u.value == "AP2112K-3.3":
+        distance(s.pad, u.pad) >= 15.000 mm;
+}
+// --- layout ---
+layout Logger 39.5 x 18 mm {
+    // USB-C on the left edge, regulator, MCU, then the sensor at the far end.
+    place R1 at (8.6, 7.2) mm;
+    place R2 at (8.6, 8.8) mm;
+    place C1 at (12.3, 8) mm rotate 270;
+    place U1 at (16, 8) mm;
+    place C2 at (19.8, 8) mm rotate 270;
+    place C3 at (21.6, 3.965) mm rotate 270;
+    place U2 at (26, 7) mm;
+    place R5 at (31.5, 4.46) mm;
+    place D1 at (35.2, 4.46) mm rotate 180;
+    place R3 at (30.9, 8.715) mm rotate 270;
+    place R4 at (33, 9.54) mm rotate 270;
+    place C4 at (36.5, 7) mm;
+    place U3 at (36.5, 9.04) mm;
+    place J2 at (18.9, 16.5) mm rotate 90;
+
+    // USB CC pull-downs
+    route CC1 0.25 mm on F.Cu: J1.A5 -> (7 mm, J1.A5.y) -> R1.1;
+    route CC2 0.25 mm on F.Cu: J1.B5 -> (7 mm, J1.B5.y) -> R2.1;
+    route GND 0.4 mm on F.Cu: R1.2 -> R2.2;
+    via GND at (R1.2.x, 8 mm) size 0.6 mm drill 0.3 mm;
+
+    // 5 V, around the pull-downs
+    route VBUS 0.4 mm on F.Cu: J1.B9 -> (6.3125, 6.2) mm -> (10.9, 6.2) mm -> (10.9, 9.8) mm -> (6.3125, 9.8) mm -> J1.A9;
+    route VBUS 0.4 mm on F.Cu: (10.9 mm, C1.1.y) -> C1.1 -> U1.VIN;
+    route VBUS 0.4 mm on F.Cu: (13.7 mm, U1.VIN.y) -> (13.7 mm, U1.EN.y) -> U1.EN;
+
+    // 3.3 V
+    route V3V3 0.4 mm on F.Cu: U1.VOUT -> C2.1 -> (C2.1.x, C3.1.y) -> C3.1 -> U2.VCC;
+    route V3V3 0.4 mm on F.Cu: (18.4 mm, C2.1.y) -> (18.4 mm, 16 mm) -> J2.1;
+    route V3V3 0.3 mm on F.Cu: U2.VCC -> (U2.VCC.x, 0.8 mm) -> (31.5 mm, 0.8 mm);
+    route V3V3 0.3 mm on F.Cu: (31.5, 0.8) mm -> (31.5, 7) mm -> C4.1 -> U3.VDD;
+    route V3V3 0.3 mm on F.Cu: (31.5 mm, 7 mm) -> (R3.1.x, 7.6 mm) -> R3.1;
+    route V3V3 0.3 mm on F.Cu: (R4.1.x, 7 mm) -> R4.1;
+
+    // I2C
+    route SCL 0.25 mm on F.Cu: U2.PB0 -> R3.2 -> U3.SCL;
+    route SDA 0.25 mm on F.Cu: U2.PB1 -> (U3.SDA.x, U2.PB1.y) -> U3.SDA;
+    route SDA 0.25 mm on F.Cu: R4.2 -> (R4.2.x, U2.PB1.y);
+
+    // Header
+    route RX 0.25 mm on F.Cu: U2.PB3 -> (J2.2.x, U2.PB3.y) -> J2.2;
+    route TX 0.25 mm on F.Cu: U2.PB2 -> (U2.PB2.x, 16 mm) -> J2.3;
+    route UPDI 0.25 mm on F.Cu: U2.RESET_N_PA0 -> (J2.4.x, U2.RESET_N_PA0.y) -> J2.4;
+
+    // Status LED
+    route LED_DRIVE 0.25 mm on F.Cu: U2.PA3 -> R5.1;
+    route LED_A 0.25 mm on F.Cu: R5.2 -> D1.A;
+
+    // Ground: a plane on the back, and a via beside each ground pad
+    route GND 0.4 mm on F.Cu: J1.B12 -> (7.5, 5.1) mm;
+    via GND at (7.5, 5.1) mm size 0.6 mm drill 0.3 mm;
+    route GND 0.4 mm on F.Cu: J1.A12 -> (7.5, 10.9) mm;
+    via GND at (7.5, 10.9) mm size 0.6 mm drill 0.3 mm;
+    route GND 0.4 mm on F.Cu: (2.3975, 2.875) mm -> (7.3, 2.875) mm;
+    via GND at (7.3, 2.875) mm size 0.6 mm drill 0.3 mm;
+    route GND 0.4 mm on F.Cu: (2.3975, 13.125) mm -> (7.3, 13.125) mm;
+    via GND at (7.3, 13.125) mm size 0.6 mm drill 0.3 mm;
+    route GND 0.4 mm on F.Cu: C1.2 -> (C1.2.x, 10.4 mm);
+    via GND at (C1.2.x, 10.4 mm) size 0.6 mm drill 0.3 mm;
+    route GND 0.4 mm on F.Cu: U1.GND -> (16, 8) mm;
+    via GND at (16, 8) mm size 0.6 mm drill 0.3 mm;
+    route GND 0.4 mm on F.Cu: C2.2 -> (C2.2.x, 10.4 mm);
+    via GND at (C2.2.x, 10.4 mm) size 0.6 mm drill 0.3 mm;
+    route GND 0.4 mm on F.Cu: C3.2 -> (C3.2.x, 6 mm);
+    via GND at (C3.2.x, 6 mm) size 0.6 mm drill 0.3 mm;
+    route GND 0.4 mm on F.Cu: U2.GND -> (29.95 mm, U2.GND.y);
+    via GND at (29.95 mm, U2.GND.y) size 0.6 mm drill 0.3 mm;
+    route GND 0.3 mm on F.Cu: D1.K -> (37.2 mm, D1.K.y);
+    via GND at (37.2 mm, D1.K.y) size 0.6 mm drill 0.3 mm;
+    route GND 0.3 mm on F.Cu: U3.VSS -> (38.6 mm, U3.VSS.y) -> (38.6 mm, C4.2.y) -> C4.2;
+    via GND at (38.6 mm, C4.2.y) size 0.6 mm drill 0.3 mm;
+    pour GND on B.Cu;
+}

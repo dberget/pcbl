@@ -1,0 +1,256 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Exact placement on an inclusive integer grid.
+
+use crate::tolerance::{Band, Interval, classify_pair};
+use crate::segments::Point;
+use crate::Outcome;
+use crate::Outcome::{CertainPass, CertainFail, Indeterminate};
+
+/// Closed x and y offset intervals.
+pub type Region = (Interval, Interval);
+/// Offsets for the two endpoints of a trace.
+pub type Window = (Region, Region);
+pub type Space = (Window, Window);
+
+fn width(i: Interval) -> u32
+    requires { specs.valid_interval i }
+    ensures { result ≡ specs.width i }
+{
+    i.1 - i.0
+}
+
+fn cut(i: Interval) -> (Interval, Interval)
+    requires { specs.valid_interval i }
+    requires { 0 < specs.width i }
+    ensures left { specs.valid_interval result.0 }
+    ensures right { specs.valid_interval result.1 }
+    ensures smaller { specs.width result.0 < specs.width i }
+    ensures shorter { specs.width result.1 < specs.width i }
+    ensures cover { specs.divides (specs.within i) (specs.within result.0) (specs.within result.1) }
+{
+    let mid = i.0 + (i.1 - i.0) / 2;
+    ((i.0, mid), (mid + 1, i.1))
+}
+
+pub(crate) fn span_region(s: Region) -> u64
+    requires { specs.valid_region s }
+    ensures value { result ≡ specs.span_region s }
+    ensures limit { result ≤ 8589934590 }
+{
+    width(s.0) as u64 + width(s.1) as u64
+}
+
+pub(crate) fn cut_region(s: Region) -> (Region, Region)
+    requires { specs.valid_region s }
+    requires { 0 < specs.span_region s }
+    ensures left { specs.valid_region result.0 }
+    ensures right { specs.valid_region result.1 }
+    ensures smaller { specs.span_region result.0 < specs.span_region s }
+    ensures shorter { specs.span_region result.1 < specs.span_region s }
+    ensures cover { specs.divides (specs.in_region s) (specs.in_region result.0) (specs.in_region result.1) }
+{
+    if width(s.0) > 0 {
+        let (l, r) = cut(s.0);
+        return ((l, s.1), (r, s.1));
+    }
+    let (l, r) = cut(s.1);
+    ((s.0, l), (s.0, r))
+}
+
+fn span_window(s: Window) -> u64
+    requires { specs.valid_window s }
+    ensures value { result ≡ specs.span_window s }
+    ensures limit { result ≤ 17179869180 }
+{
+    span_region(s.0) as u64 + span_region(s.1) as u64
+}
+
+fn cut_window(s: Window) -> (Window, Window)
+    requires { specs.valid_window s }
+    requires { 0 < specs.span_window s }
+    ensures left { specs.valid_window result.0 }
+    ensures right { specs.valid_window result.1 }
+    ensures smaller { specs.span_window result.0 < specs.span_window s }
+    ensures shorter { specs.span_window result.1 < specs.span_window s }
+    ensures cover { specs.divides (specs.in_window s) (specs.in_window result.0) (specs.in_window result.1) }
+{
+    if span_region(s.0) > 0 {
+        let (l, r) = cut_region(s.0);
+        return ((l, s.1), (r, s.1));
+    }
+    let (l, r) = cut_region(s.1);
+    ((s.0, l), (s.0, r))
+}
+
+fn span_space(s: Space) -> u64
+    requires { specs.valid_space s }
+    ensures value { result ≡ specs.span_space s }
+    ensures limit { result ≤ 34359738360 }
+{
+    span_window(s.0) as u64 + span_window(s.1) as u64
+}
+
+fn cut_space(s: Space) -> (Space, Space)
+    requires { specs.valid_space s }
+    requires { 0 < specs.span_space s }
+    ensures left { specs.valid_space result.0 }
+    ensures right { specs.valid_space result.1 }
+    ensures smaller { specs.span_space result.0 < specs.span_space s }
+    ensures shorter { specs.span_space result.1 < specs.span_space s }
+    ensures cover { specs.divides (specs.in_space s) (specs.in_space result.0) (specs.in_space result.1) }
+{
+    if span_window(s.0) > 0 {
+        let (l, r) = cut_window(s.0);
+        return ((l, s.1), (r, s.1));
+    }
+    let (l, r) = cut_window(s.1);
+    ((s.0, l), (s.0, r))
+}
+
+/// (reference start, reference end, shared translation, radius interval).
+/// When shared, both endpoints use the first region of the window.
+pub type Shape = (Point, Point, bool, Interval);
+
+fn place(a: Shape, w: Window) -> Band
+    requires { specs.safe_move a (specs.base w) }
+    ensures value { result ≡ specs.moved a (specs.base w) }
+    ensures start { specs.fits result.0 }
+    ensures end { specs.fits result.1 }
+{
+    let p = w.0;
+    let q = if a.2 { p } else { w.1 };
+    ((a.0.0 + p.0.0, a.0.1 + p.1.0), (a.1.0 + q.0.0, a.1.1 + q.1.0), a.3)
+}
+
+pub(crate) fn merge(l: Outcome, r: Outcome) -> Outcome
+    ensures { result ≡ specs.merge l r }
+{
+    match l {
+        CertainPass => match r {
+            CertainPass => CertainPass,
+            CertainFail => Indeterminate,
+            Indeterminate => Indeterminate,
+        },
+        CertainFail => match r {
+            CertainFail => CertainFail,
+            CertainPass => Indeterminate,
+            Indeterminate => Indeterminate,
+        },
+        Indeterminate => Indeterminate,
+    }
+}
+
+// Use u64 even for the intermediate sum before validity is established.
+type Envelope = (u64, u64, u64, u64);
+
+fn envelope(a: Shape, w: Window) -> Envelope
+    ensures bounds { result ≡ specs.envelope a w }
+    ensures right { result.1 ≤ 8589934590 }
+    ensures top { result.3 ≤ 8589934590 }
+{
+    let u = w.0;
+    let v = if a.2 { w.0 } else { w.1 };
+    let x = a.0.0 as u64;
+    let y = a.0.1 as u64;
+    let z = a.1.0 as u64;
+    let t = a.1.1 as u64;
+    let l = x + u.0.0 as u64;
+    let r = x + u.0.1 as u64;
+    let b = y + u.1.0 as u64;
+    let h = y + u.1.1 as u64;
+    let ll = z + v.0.0 as u64;
+    let rr = z + v.0.1 as u64;
+    let bb = t + v.1.0 as u64;
+    let hh = t + v.1.1 as u64;
+    (if l < ll { l } else { ll }, if r > rr { r } else { rr },
+     if b < bb { b } else { bb }, if h > hh { h } else { hh })
+}
+
+fn apart(a: Shape, b: Shape, s: Space, r: u32) -> bool
+    ensures { result ≡ true → specs.apart (specs.envelope a s.0) (specs.envelope b s.1) r }
+{
+    let p = envelope(a, s.0);
+    let q = envelope(b, s.1);
+    let gap = r as u64;
+    p.1 + gap <= q.0 || q.1 + gap <= p.0 || p.3 + gap <= q.2 || q.3 + gap <= p.2
+}
+
+// Maximum possible start-to-start distance along one coordinate.
+fn reach(a: u32, x: Interval, b: u32, y: Interval) -> u64
+    ensures value { result ≡ specs.reach a x b y }
+    ensures bound { result ≤ 8589934590 }
+{
+    let left = (a as u64 + x.1 as u64).saturating_sub(b as u64 + y.0 as u64);
+    let right = (b as u64 + y.1 as u64).saturating_sub(a as u64 + x.0 as u64);
+    if left > right { left } else { right }
+}
+
+fn max_taxi(a: Shape, b: Shape, s: Space) -> u64
+    ensures { result ≡ specs.max_taxi a b s }
+{
+    reach(a.0.0, s.0.0.0, b.0.0, s.1.0.0) + reach(a.0.1, s.0.0.1, b.0.1, s.1.0.1)
+}
+
+/// Search the full integer displacement space. Subdivision depth is
+/// logarithmic in each range. A mixed subspace settles its parent.
+pub fn classify_placement(a: Shape, b: Shape, c: Interval, s: Space) -> Outcome
+    requires ar { specs.valid_interval a.3 }
+    requires br { specs.valid_interval b.3 }
+    requires gap { specs.valid_interval c }
+    requires bounds { a.3.1 + b.3.1 + c.1 ≤ 4294967295 }
+    requires valid { specs.valid_space s }
+    requires safe { specs.safe_space a b s }
+    ensures { specs.placement_certificate a b c s result }
+{
+    if apart(a, b, s, a.3.1 + b.3.1 + c.1) {
+        return CertainPass;
+    }
+    if max_taxi(a, b, s) < (a.3.0 + b.3.0 + c.0) as u64 {
+        return CertainFail;
+    }
+    if span_space(s) == 0 {
+        return classify_pair(place(a, s.0), place(b, s.1), c);
+    }
+    let (l, r) = cut_space(s);
+    let left = classify_placement(a, b, c, l);
+    if matches!(left, Indeterminate) {
+        return Indeterminate;
+    }
+    let right = classify_placement(a, b, c, r);
+    merge(left, right)
+}
+
+pub type Placement = (Shape, Window);
+
+/// Absolute center coordinates. A pad always remains a point centerline.
+pub fn pad(center: Region, radius: Interval) -> Placement
+    ensures { result ≡ (((0, 0), (0, 0), true, radius), (center, ((0, 0), (0, 0)))) }
+{
+    (((0, 0), (0, 0), true, radius), (center, ((0, 0), (0, 0))))
+}
+
+/// Absolute endpoint coordinates. Both endpoints may move independently.
+pub fn trace(start: Region, end: Region, radius: Interval) -> Placement
+    ensures { result ≡ (((0, 0), (0, 0), false, radius), (start, end)) }
+{
+    (((0, 0), (0, 0), false, radius), (start, end))
+}
+
+/// Apply the same offset to both reference endpoints, preserving the vector.
+pub fn rigid(start: Point, end: Point, offsets: Region, radius: Interval) -> Placement
+    ensures { result ≡ ((start, end, true, radius), (offsets, ((0, 0), (0, 0)))) }
+{
+    ((start, end, true, radius), (offsets, ((0, 0), (0, 0))))
+}
+
+pub fn classify(a: Placement, b: Placement, clearance: Interval) -> Outcome
+    requires { specs.valid_interval a.0.3 }
+    requires { specs.valid_interval b.0.3 }
+    requires { specs.valid_interval clearance }
+    requires { a.0.3.1 + b.0.3.1 + clearance.1 ≤ 4294967295 }
+    requires { specs.valid_space (a.1, b.1) }
+    requires { specs.safe_space a.0 b.0 (a.1, b.1) }
+    ensures { specs.placement_certificate a.0 b.0 clearance (a.1, b.1) result }
+{
+    classify_placement(a.0, b.0, clearance, (a.1, b.1))
+}

@@ -1,0 +1,28 @@
+// expect: fail clearance | TPC1 | close
+
+fab P {
+    min_trace_width: 0.15 mm;
+    min_clearance: 0.2 mm;
+    min_via_drill: 0.3 mm;
+    min_annular_ring: 0.15 mm;
+    copper_layers: 2;
+}
+part S {
+    pin 1: Passive;
+    pad 1 at (0, 0) mm roundrect 4 x 4 mm radius 1 mm;
+}
+part H {
+    kind: connector;
+    pin 1: Passive;
+    pad 1 at (0, 0) mm circle 1 mm drill 0.6 mm;
+}
+board Corner 20 x 12 mm {
+    place A: S at (6, 6) mm;
+    place B: H at (15, 6) mm;
+    place C: H at (1.2, 10) mm;
+    place D: H at (12, 1.2) mm;
+    net X { A.1, B.1 }
+    net Y { C.1, D.1 }
+    route X 0.3 mm on F.Cu: A.1 -> B.1;
+    route Y 0.2 mm on F.Cu: C.1 -> (1.2, 6.961600) mm -> (6.961600, 1.2) mm -> D.1;
+}

@@ -1,0 +1,22 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod ForTests ⦃this_target : ThisTarget⦄ where
+
+use Rattle.geometry.crate.needs as needs
+from std.Path use refl
+
+-- Exhibit the sole violating pair when it does not involve the first trace.
+pub tests-first_middle_and_last_pairs-assert!abort-else-not-check_all_clearances-2-allowed {𝓁} :
+  needs.tests-first_middle_and_last_pairs-assert!abort-else-not-check_all_clearances-2-allowed-goal {𝓁}
+tests-first_middle_and_last_pairs-assert!abort-else-not-check_all_clearances-2-allowed k _ =
+  let all = k.assert!check_all_clearances-then-not-check_all_clearances.ensures.value.0
+    k.assert!if-not-check_all_clearances-then-not-check_all_clearances.is in
+  grind only (all 1 2 omega omega (refl, omega))
+
+pub tests-first_middle_and_last_pairs-assert!abort-else-not-check_all_clearances-3-allowed {𝓁} :
+  needs.tests-first_middle_and_last_pairs-assert!abort-else-not-check_all_clearances-3-allowed-goal {𝓁}
+tests-first_middle_and_last_pairs-assert!abort-else-not-check_all_clearances-3-allowed k _ =
+  let all = k.assert!check_all_clearances-then-not-check_all_clearances-2.ensures.value.0
+    k.assert!if-not-check_all_clearances-then-not-check_all_clearances-2.is in
+  grind only (all 2 3 omega omega (refl, omega))

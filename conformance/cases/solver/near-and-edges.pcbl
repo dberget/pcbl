@@ -1,0 +1,32 @@
+// expect: pass
+// check: parts 3
+// check: distance A J.1 <= 5
+// check: net A.2 Y
+
+fab P {
+    min_trace_width: 0.15 mm;
+    min_clearance: 0.2 mm;
+    min_via_drill: 0.3 mm;
+    min_annular_ring: 0.15 mm;
+    copper_layers: 2;
+    min_hole_spacing: 0.25 mm;
+    min_part_spacing: 0.3 mm;
+}
+part H {
+    kind: connector;
+    pin 1: Passive;
+    pad 1 at (0, 0) mm circle 1 mm drill 0.6 mm;
+}
+part R {
+    kind: resistor;
+    pin 1: Passive; pad 1 at (-1, 0) mm rect 1 x 1.4 mm;
+    pin 2: Passive; pad 2 at (1, 0) mm rect 1 x 1.4 mm;
+}
+board Solve 24 x 16 mm {
+    place J: H on edge.left;
+    place K: H on edge.right;
+    place A: R near J.1 within 5 mm;
+    net X { J.1, A.1 }
+    net Y { A.2, K.1 }
+    route all {}
+}

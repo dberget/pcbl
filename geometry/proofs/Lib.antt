@@ -1,0 +1,628 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+from Rattle.geometry.specs use safe_inputs
+from Rattle.geometry.specs use Region, replaced, replace_valid, smaller_work, assigned, split_assignments, world_split, witness, passes_world, possible_world
+from native.List use set-set, set-get_or
+from Rattle.geometry.specs use anchor_at, anchored, anchors, region, part, material, material_at, radii_ordered, sufficient, ready, layout
+from native.List use length-map, ext_get_or
+from std.Bool use false
+from Rattle.geometry.specs use reject_space, prune_space, origin, origin_inside, leaf, split_samples, possible_move, passes_move, mixed_left, combine, sample
+from Rattle.geometry.types use Indeterminate
+from Rattle.geometry.specs use divides
+from Rattle.core.specs.Lemmas.Lists use moves_to, at_pushed
+from Rattle.core.specs.Lemmas.Traits.Calls use each_call
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
+from std.List use Permᴰ, [], ◌++◌, ◌∷◌
+use std.List.Permᴰ
+from std.Path use refl, sym, ◌∙◌
+from native.List use get_or, get_or-append, lengths
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+use Rattle.geometry.crate.needs as needs
+from Rattle.geometry.specs use
+  Copper, Event, reported, row_report, built, candidate, covers, event, finish, from_board, item, pair_rule, prune,
+  rising, row, schedule, start, sweep_row, to_board, traces_exact, pair_extremes, board_extremes
+from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌, ◌<◌
+from native.List use get_elem?, get_elem?-eq-get_or, length
+from std.List use List
+from std.Option use some
+from std.Bool use Bool, true, ◌&&◌
+from std.Logic use inl, inr, ◌⊎◌, ◌↔◌
+from std.Path use ◌≡◌
+
+-- Extend a half-open interval by precisely its next index. Both loops
+-- use the same lemma, once for individual pairs and once for whole rows.
+extend : (P : ℕ → Type 0) (lo hi : ℕ) (ok passes next : Bool) →
+  lo ≤ hi → covers P lo hi ok → ((passes ≡ true) ↔ P hi) →
+  next ≡ (ok && passes) → covers P lo (hi + 1) next
+extend P lo hi ok passes next lower prev last step = (forward, back)
+  where
+    forward : next ≡ true → (k : ℕ) → lo ≤ k → k < hi + 1 → P k
+    forward accepted k low high =
+      let cases : (k < hi) ⊎ (k ≡ hi) = omega in
+      elim cases [
+        inl before ↦ prev.0 grind k low before
+      | inr same ↦ rw same (last.0 grind)
+      ]
+    back : ((k : ℕ) → lo ≤ k → k < hi + 1 → P k) → next ≡ true
+    back all =
+      let earlier : ok ≡ true = prev.1 (λ k low high. all k low omega) in
+      let current : passes ≡ true = last.1 (all hi lower omega) in
+      grind
+
+indexed : (xs : List Copper) (i : ℕ) (a : Copper) → i < length xs →
+  get_elem? xs i ≡ some a → a ≡ item xs i
+indexed xs i a inside found =
+  grind (get_elem?-eq-get_or xs (((0, 0), (0, 0), 0), 0, 0) inside)
+
+pub board-check_pair-returns {𝓁} : needs.board-check_pair-returns-goal {𝓁}
+board-check_pair-returns k =
+  let a = k.args.a in
+  let b = k.args.b in
+  let exact = traces_exact a.0.0 a.0.1 b.0.0 b.0.1 (a.0.2 + b.0.2 + k.args.clearance) in
+  rw k.pair_clear.ensures.value
+    (λ ok _. exact.0 ok, λ rule. exact.1 (rule (k.if-a-b.is, k.if-a-b-2.is)))
+
+pub board-check_row-check_pair-passes-requires {𝓁} : needs.board-check_row-check_pair-passes-requires-goal {𝓁}
+board-check_row-check_pair-passes-requires k =
+  let xs = k.args.xs.now in
+  let i = k.args.i in
+  let j = k.loop-j.j in
+  let left = indexed xs i k.element-xs.value grind k.element-xs.is in
+  let right = indexed xs j k.element-xs-2.value grind k.element-xs-2.is in
+  rw (left, right) (k.requires.valid i j grind grind)
+
+pub board-check_row-loop-j-preserved {𝓁} : needs.board-check_row-loop-j-preserved-goal {𝓁}
+board-check_row-loop-j-preserved k =
+  let xs = k.args.xs.now in
+  let i = k.args.i in
+  let j = k.loop-j.j in
+  let left = indexed xs i k.element-xs.value grind k.element-xs.is in
+  let right = indexed xs j k.element-xs-2.value grind k.element-xs-2.is in
+  let checked = rw (left, right) at k.check_pair-passes.ensures.value in
+  (grind, grind, rw k.j-2.is
+    (extend (λ n. pair_rule (item xs i) (item xs n) k.args.clearance) (i + 1) j
+      k.loop-j.ok k.check_pair-passes.result k.after-if-ok.value
+      k.loop-j.invariant.0 k.loop-j.invariant.2 checked grind))
+
+pub board-check_all_clearances-loop-i-preserved {𝓁} : needs.board-check_all_clearances-loop-i-preserved-goal {𝓁}
+board-check_all_clearances-loop-i-preserved k =
+  (grind, rw k.i.is
+    (extend (row k.args.xs.now k.args.clearance) 0 k.loop-i.i
+      k.loop-i.ok k.check_row-passes.result k.after-if-ok.value
+      omega k.loop-i.invariant.1 k.check_row-passes.ensures.value grind))
+
+read_event : (es : List Event) (k : ℕ) → k < length es → get_elem? es k ≡ some (event es k)
+read_event es k h = get_elem?-eq-get_or es (0, 0) h
+
+located : (es : List Event) (k : ℕ) (e : Event) → get_elem? es k ≡ some e →
+  (k < length es) × (event es k ≡ e)
+located es k e at =
+  let h = at_bound es k at in
+  (h, grind (read_event es k h))
+
+permuted : (xs : List Copper) (old es : List Event) → length old ≡ length xs →
+  built xs old → Permᴰ old es → rising es → schedule xs es
+permuted xs old es len init moves sorted = (sound, complete, sorted)
+  where
+    sound : (k : ℕ) → k < length es → ((event es k).1 < length xs) ×
+        ((event es k).0 ≡ start (item xs (event es k).1))
+    sound k h =
+      let e = event es k in
+      let (i, found) = moves_to (Permᴰ.symm moves) k e (read_event es k h) in
+      let (bound, same) = located old i e found in
+      let eq = sym same ∙ init i bound in
+      rw eq (omega, refl)
+    complete : (i : ℕ) → i < length xs → (k : ℕ) × (k < length es) × ((event es k).1 ≡ i)
+    complete i h =
+      let (k, found) = moves_to moves i (event old i) (read_event old i omega) in
+      let (bound, same) = located es k (event old i) found in
+      (k, bound, rw (same, init i omega) refl)
+
+pub sweep-events-loop-i-preserved {𝓁} : needs.sweep-events-loop-i-preserved-goal {𝓁}
+sweep-events-loop-i-preserved k =
+  let xs = k.args.xs.now in
+  let old = k.loop-i.es in
+  let i = k.loop-i.i in
+  let e : Event = (k.start.result, i) in
+  let same = indexed xs i k.element-xs.value grind k.element-xs.is in
+  let last = located (old ++ [ e ]) i e (at_pushed old e i grind) in
+  (grind, grind lengths, λ j h.
+    let cases : (j < length old) ⊎ (j ≡ i) = grind lengths in
+    elim cases [
+      inl before ↦ rw k.push.ensures.value
+        (get_or-append old [ e ] (0, 0) j before ∙ k.loop-i.invariant.2 j before)
+    | inr end ↦ rw (end, k.push.ensures.value, last.1, ← same) (grind k.start.ensures.value)
+    ])
+
+pub sweep-events-returns {𝓁} : needs.sweep-events-returns-goal {𝓁}
+sweep-events-returns k =
+  let sorted = k.sort_unstable_by_key.ensures.sorts (λ x. x.0)
+        (each_call _ (λ _. Unit {0}) _ (λ _ _ _ _ _ called. (tt, grind called)) tt) in
+  let before : k.deref_mut.result.old ≡ k.loop-i.es = grind k.deref_mut.ensures.before in
+  let after : k.borrow-deref_mut.new ≡ k.deref_mut.result.new = grind k.deref_mut.ensures.after in
+  rw after (permuted k.args.xs.now k.deref_mut.result.old k.deref_mut.result.new
+    grind (rw before k.loop-i.invariant.2) k.sort_unstable_by_key.ensures.moves sorted)
+
+pub sweep-get-returns {𝓁} : needs.sweep-get-returns-goal {𝓁}
+sweep-get-returns k = indexed k.args.xs.now k.args.i k.element-xs.value k.requires k.element-xs.is
+
+pub sweep-entry-returns {𝓁} : needs.sweep-entry-returns-goal {𝓁}
+sweep-entry-returns k = sym (located k.args.es.now k.args.k k.element-es.value k.element-es.is).1
+
+pub sweep-entry-returns-clause-bound {𝓁} : needs.sweep-entry-returns-clause-bound-goal {𝓁}
+sweep-entry-returns-clause-bound k =
+  let found = located k.args.es.now k.args.k k.element-es.value k.element-es.is in
+  rw (← found.1) (k.requires.plan.0 k.args.k found.0).0
+
+ordered_keys : (es : List Event) (j n : ℕ) → rising es → j ≤ n → n < length es →
+  (event es j).0 ≤ (event es n).0
+ordered_keys es j n sorted jn hn =
+  let cases : (j ≡ n) ⊎ (j < n) = omega in
+  elim cases [
+    inl same ↦ rw same omega
+  | inr lt ↦ grind (sorted j n _ _ lt (read_event es j omega) (read_event es n hn))
+  ]
+
+-- The checked prefix supplies every earlier comparison. Monotonicity
+-- plus the geometric bound discharges every member of the unvisited tail.
+stop : (xs : List Copper) (es : List Event) (c i j : ℕ) (ok : Bool) →
+  schedule xs es → j ≤ length es → covers (candidate xs es c i) (i + 1) j ok →
+  finish (item xs (event es i).1) c ≤ (event es j).0 →
+  (ok ≡ true) ↔ sweep_row xs es c i
+stop xs es c i j ok plan bound prefix edge = (forward, back)
+  where
+    forward : ok ≡ true → sweep_row xs es c i
+    forward passed n gt hn =
+      let cases : (n < j) ⊎ (j ≤ n) = omega in
+      elim cases [
+        inl early ↦ prefix.0 passed n omega early
+      | inr late ↦
+          let order = ordered_keys es j n plan.2 late hn in
+          let key = (plan.0 n hn).1 in
+          prune xs c (event es i).1 (event es n).1 (rw (← key) omega)
+      ]
+    back : sweep_row xs es c i → ok ≡ true
+    back all = prefix.1 (λ n gt low. all n omega omega)
+
+pub sweep-scan-returns-then-limit-e {𝓁} : needs.sweep-scan-returns-then-limit-e-goal {𝓁}
+sweep-scan-returns-then-limit-e k =
+  stop k.args.xs.now k.args.es.now k.args.c k.args.i k.loop-j.j k.loop-j.ok
+    k.requires.plan k.loop-j.invariant.1 k.loop-j.invariant.2
+    (rw (← k.entry-a.ensures.value, ← k.entry-e.ensures.value, ← k.get.ensures.value,
+         ← k.finish-limit.ensures.value) k.if-limit-e.is)
+
+pub sweep-scan-loop-j-preserved {𝓁} : needs.sweep-scan-loop-j-preserved-goal {𝓁}
+sweep-scan-loop-j-preserved k =
+  (grind, grind, rw k.j-2.is
+    (extend (candidate k.args.xs.now k.args.es.now k.args.c k.args.i) (k.args.i + 1) k.loop-j.j
+      k.loop-j.ok k.compare-passes.result k.after-if-ok.value
+      k.loop-j.invariant.0 k.loop-j.invariant.2
+      (rw (k.entry-a.ensures.value, k.entry-e.ensures.value) at k.compare-passes.ensures.value) grind))
+
+pub sweep-run-loop-i-preserved {𝓁} : needs.sweep-run-loop-i-preserved-goal {𝓁}
+sweep-run-loop-i-preserved k =
+  (grind, rw k.i.is
+    (extend (sweep_row k.args.xs.now k.args.es.now k.args.c) 0 k.loop-i.i
+      k.loop-i.ok k.scan-passes.result k.after-if-ok.value
+      omega k.loop-i.invariant.1 k.scan-passes.ensures.value grind))
+
+pub sweep-check_all_clearances_sweep-returns {𝓁} : needs.sweep-check_all_clearances_sweep-returns-goal {𝓁}
+sweep-check_all_clearances_sweep-returns k =
+  let xs = k.args.xs.now in
+  let es = k.deref.result.now in
+  let c = k.args.clearance in
+  let same : es ≡ k.events-es.result = grind k.deref.ensures.value in
+  let plan : schedule xs es = rw same k.events-es.ensures.value in
+  (λ passed. to_board xs es c plan (k.run.ensures.value.0 passed),
+   λ all. k.run.ensures.value.1 (from_board xs es c plan all))
+
+pub tolerance-classify_pair-returns {𝓁} : needs.tolerance-classify_pair-returns-goal {𝓁}
+tolerance-classify_pair-returns k =
+  let a = k.args.a in
+  let b = k.args.b in
+  let c = k.args.clearance in
+  let low = k.traces_clear-low in
+  let high = k.traces_clear-high in
+  rw k.decide.ensures.value
+    (pair_extremes a b c k.requires.ar k.requires.br k.requires.gap low.result high.result
+      (rw (low.ensures.value, k.add-threshold.ensures.bounds, k.add.ensures.bounds)
+        (traces_exact a.0 a.1 b.0 b.1 (a.2.0 + b.2.0 + c.0)))
+      (rw (high.ensures.value, k.add-threshold.ensures.bounds, k.add.ensures.bounds)
+        (traces_exact a.0 a.1 b.0 b.1 (a.2.1 + b.2.1 + c.1))))
+
+pub tolerance-classify_board-returns {𝓁} : needs.tolerance-classify_board-returns-goal {𝓁}
+tolerance-classify_board-returns k =
+  let low = k.check_all_clearances_sweep-low in
+  let high = k.check_all_clearances_sweep-high in
+  rw k.decide.ensures.value
+    (board_extremes k.args.lo.now k.args.hi.now k.args.clearance k.requires.order k.requires.gap
+      low.result high.result low.ensures.value high.ensures.value)
+
+-- Cartesian subdivision changes exactly one factor at a time.
+left_cut : {T : Type 0} (p l r : T → Type 0) → divides p l r →
+  (x : T) (Q : Type 0) → (p x × Q) ↔ ((l x × Q) ⊎ (r x × Q))
+left_cut p l r cut x Q = grind (cut x)
+
+right_cut : {T : Type 0} (p l r : T → Type 0) → divides p l r →
+  (x : T) (Q : Type 0) → (Q × p x) ↔ ((Q × l x) ⊎ (Q × r x))
+right_cut p l r cut x Q = grind (cut x)
+
+pub placement-cut_region-returns-then-width-gt0-clause-cover {𝓁} : needs.placement-cut_region-returns-then-width-gt0-clause-cover-goal {𝓁}
+placement-cut_region-returns-then-width-gt0-clause-cover k x =
+  left_cut _ _ _ k.cut-l.ensures.cover x.0 _
+
+pub placement-cut_region-returns-clause-cover {𝓁} : needs.placement-cut_region-returns-clause-cover-goal {𝓁}
+placement-cut_region-returns-clause-cover k x =
+  right_cut _ _ _ k.cut-l-2.ensures.cover x.1 _
+
+pub placement-cut_window-returns-then-span_region-gt0-clause-cover {𝓁} : needs.placement-cut_window-returns-then-span_region-gt0-clause-cover-goal {𝓁}
+placement-cut_window-returns-then-span_region-gt0-clause-cover k x =
+  left_cut _ _ _ k.cut_region-l.ensures.cover x.0 _
+
+pub placement-cut_window-returns-clause-cover {𝓁} : needs.placement-cut_window-returns-clause-cover-goal {𝓁}
+placement-cut_window-returns-clause-cover k x =
+  right_cut _ _ _ k.cut_region-l-2.ensures.cover x.1 _
+
+pub placement-cut_space-returns-then-span_window-gt0-clause-cover {𝓁} : needs.placement-cut_space-returns-then-span_window-gt0-clause-cover-goal {𝓁}
+placement-cut_space-returns-then-span_window-gt0-clause-cover k x =
+  left_cut _ _ _ k.cut_window-l.ensures.cover x.0 _
+
+pub placement-cut_space-returns-clause-cover {𝓁} : needs.placement-cut_space-returns-clause-cover-goal {𝓁}
+placement-cut_space-returns-clause-cover k x =
+  right_cut _ _ _ k.cut_window-l-2.ensures.cover x.1 _
+
+pub placement-classify_placement-place-requires {𝓁} : needs.placement-classify_placement-place-requires-goal {𝓁}
+placement-classify_placement-place-requires k =
+  (k.requires.safe (origin k.args.s) (origin_inside k.args.s k.requires.valid)).0
+
+pub placement-classify_placement-place-then-span_space-eq0-requires {𝓁} :
+  needs.placement-classify_placement-place-then-span_space-eq0-requires-goal {𝓁}
+placement-classify_placement-place-then-span_space-eq0-requires k =
+  (k.requires.safe (origin k.args.s) (origin_inside k.args.s k.requires.valid)).1
+
+pub placement-classify_placement-returns-then-span_space-eq0 {𝓁} :
+  needs.placement-classify_placement-returns-then-span_space-eq0-goal {𝓁}
+placement-classify_placement-returns-then-span_space-eq0 k =
+  leaf k.args.a k.args.b k.args.c k.args.s k.requires.valid grind k.classify_pair.result
+    (rw (k.place.ensures.value, k.place-then-span_space-eq0.ensures.value) at k.classify_pair.ensures.value)
+
+pub placement-classify_placement-returns-then-matches {𝓁} :
+  needs.placement-classify_placement-returns-then-matches-goal {𝓁}
+placement-classify_placement-returns-then-matches k =
+  let a = k.args.a in
+  let b = k.args.b in
+  let c = k.args.c in
+  let cut = k.cut_space-l in
+  let l = cut.result.0 in
+  let r = cut.result.1 in
+  let mixed : k.classify_placement-left.result ≡ Indeterminate = grind in
+  mixed_left (possible_move a b c k.args.s) (possible_move a b c l) (possible_move a b c r)
+    (passes_move a b) (split_samples a b c k.args.s l r cut.ensures.cover)
+    (rw mixed at k.classify_placement-left.ensures.value)
+
+pub placement-classify_placement-returns {𝓁} : needs.placement-classify_placement-returns-goal {𝓁}
+placement-classify_placement-returns k =
+  let a = k.args.a in
+  let b = k.args.b in
+  let c = k.args.c in
+  let cut = k.cut_space-l in
+  let l = cut.result.0 in
+  let r = cut.result.1 in
+  let left = k.classify_placement-left in
+  let right = k.classify_placement-right in
+  let x = sample a b c l k.requires.ar k.requires.br k.requires.gap cut.ensures.left in
+  let y = sample a b c r k.requires.ar k.requires.br k.requires.gap cut.ensures.right in
+  rw k.merge.ensures.value (combine (possible_move a b c k.args.s) (possible_move a b c l)
+    (possible_move a b c r) (passes_move a b) (split_samples a b c k.args.s l r cut.ensures.cover)
+    x.0 y.0 x.1 y.1 left.result right.result left.ensures.value right.ensures.value)
+
+pub placement-classify_placement-returns-then-apart {𝓁} :
+  needs.placement-classify_placement-returns-then-apart-goal {𝓁}
+placement-classify_placement-returns-then-apart k =
+  prune_space k.args.a k.args.b k.args.c k.args.s (k.apart.ensures.value k.if-apart.is)
+
+pub placement-classify_placement-returns-then-max_taxi-a {𝓁} :
+  needs.placement-classify_placement-returns-then-max_taxi-a-goal {𝓁}
+placement-classify_placement-returns-then-max_taxi-a k =
+  reject_space k.args.a k.args.b k.args.c k.args.s grind
+
+pub correlated-offset-returns {𝓁} : needs.correlated-offset-returns-goal {𝓁}
+correlated-offset-returns k =
+  let rs = k.args.groups.now in
+  rw (anchor_at rs k.args.i k.requires)
+    (grind (get_elem?-eq-get_or rs ((0, 0), (0, 0)) k.requires))
+
+pub correlated-read_group-returns {𝓁} : needs.correlated-read_group-returns-goal {𝓁}
+correlated-read_group-returns k =
+  grind (get_elem?-eq-get_or k.args.groups.now ((0, 0), (0, 0)) k.requires)
+
+pub correlated-build-material-requires {𝓁} : needs.correlated-build-material-requires-goal {𝓁}
+correlated-build-material-requires k =
+  let xs = k.args.xs.now in
+  let h : k.loop-i.i < length xs = grind in
+  let same : k.element-xs.value ≡ part xs k.loop-i.i =
+        grind (get_elem?-eq-get_or xs (((0, 0), (0, 0), (0, 0)), 0, 0, 0, 0) h) in
+  rw same (k.requires.0 k.loop-i.i h)
+
+pub correlated-build-loop-i-preserved {𝓁} : needs.correlated-build-loop-i-preserved-goal {𝓁}
+correlated-build-loop-i-preserved k =
+  let xs = k.args.xs.now in
+  let old = k.loop-i.out in
+  let i = k.loop-i.i in
+  let h : i < length xs = grind in
+  let same : k.element-xs.value ≡ part xs i =
+        grind (get_elem?-eq-get_or xs (((0, 0), (0, 0), (0, 0)), 0, 0, 0, 0) h) in
+  let e = k.material.result in
+  let last = indexed (old ++ [ e ]) i e (grind lengths) (at_pushed old e i grind) in
+  (grind, grind lengths, λ j hj.
+    let cases : (j < length old) ⊎ (j ≡ i) = grind in
+    elim cases [
+      inl earlier ↦ rw k.push.ensures.value
+        (get_or-append old [ e ] (((0, 0), (0, 0), 0), 0, 0) j earlier ∙ k.loop-i.invariant.2 j grind)
+    | inr end ↦ rw (end, k.push.ensures.value, ← last, ← same) k.material.ensures.value
+    ])
+
+pub correlated-build-returns {𝓁} : needs.correlated-build-returns-goal {𝓁}
+correlated-build-returns k =
+  let xs = k.args.xs.now in
+  let ps = anchors k.args.groups.now in
+  let high = k.args.high in
+  ext_get_or (((0, 0), (0, 0), 0), 0, 0) k.loop-i.out (layout xs ps high)
+    (grind (length-map xs (material ps high)))
+    (λ i h. k.loop-i.invariant.2 i grind ∙ sym (material_at xs ps high i grind))
+
+pub correlated-evaluate-build-lo-requires {𝓁} : needs.correlated-evaluate-build-lo-requires-goal {𝓁}
+correlated-evaluate-build-lo-requires k = k.requires.safe _ (anchored _ k.requires.valid)
+
+pub correlated-evaluate-build-hi-requires {𝓁} : needs.correlated-evaluate-build-hi-requires-goal {𝓁}
+correlated-evaluate-build-hi-requires k = k.requires.safe _ (anchored _ k.requires.valid)
+
+pub correlated-evaluate-classify_board-requires-clause-order {𝓁} : needs.correlated-evaluate-classify_board-requires-clause-order-goal {𝓁}
+correlated-evaluate-classify_board-requires-clause-order k =
+  let xs = k.args.xs.now in
+  let rs = k.args.groups.now in
+  let ps = anchors rs in
+  let lo : k.deref.result.now ≡ layout xs ps false = grind (k.deref.ensures.value, k.build-lo.ensures.value) in
+  let hi : k.deref-2.result.now ≡ layout xs ps true = grind (k.deref-2.ensures.value, k.build-hi.ensures.value) in
+  rw (lo, hi) (radii_ordered xs ps k.args.c (k.requires.safe ps (anchored rs k.requires.valid)))
+
+pub correlated-evaluate-classify_board-requires-clause-upper {𝓁} : needs.correlated-evaluate-classify_board-requires-clause-upper-goal {𝓁}
+correlated-evaluate-classify_board-requires-clause-upper k =
+  let xs = k.args.xs.now in
+  let rs = k.args.groups.now in
+  let ps = anchors rs in
+  let hi : k.deref-2.result.now ≡ layout xs ps true = grind (k.deref-2.ensures.value, k.build-hi.ensures.value) in
+  rw hi (k.requires.safe ps (anchored rs k.requires.valid)).1
+
+pub correlated-evaluate-returns {𝓁} : needs.correlated-evaluate-returns-goal {𝓁}
+correlated-evaluate-returns k =
+  let xs = k.args.xs.now in
+  let rs = k.args.groups.now in
+  let ps = anchors rs in
+  let lo : k.deref.result.now ≡ layout xs ps false = grind (k.deref.ensures.value, k.build-lo.ensures.value) in
+  let hi : k.deref-2.result.now ≡ layout xs ps true = grind (k.deref-2.ensures.value, k.build-hi.ensures.value) in
+  sufficient xs rs k.args.c k.requires.valid k.requires.fixed k.requires.safe k.requires.gap k.classify_board.result
+    (rw (lo, hi) at k.classify_board.ensures.value)
+
+-- The two recursive calls see the same original table except at index i.
+overwrite : (rs : List Region) (i : ℕ) (l r : Region) (ls done hs : List Region) →
+  ls ≡ replaced rs i l → done ≡ ls → hs ≡ replaced done i r → hs ≡ replaced rs i r
+overwrite rs i l r ls done hs first restored second =
+  rw (second, restored, first) (set-set rs i l r)
+
+restore_group : (rs : List Region) (i : ℕ) (v : Region) (before after : List Region) →
+  before ≡ replaced rs i v → after ≡ replaced before i (region rs i) → after ≡ rs
+restore_group rs i v before after original final =
+  rw (final, original) (set-set rs i v (region rs i) ∙ set-get_or rs i ((0, 0), (0, 0)))
+
+pub correlated-classify-classify-left-requires-clause-valid {𝓁} : needs.correlated-classify-classify-left-requires-clause-valid-goal {𝓁}
+correlated-classify-classify-left-requires-clause-valid k =
+  let rs = k.args.groups.old in
+  let i = k.select-i.result in
+  let cut = k.cut_region-l in
+  let l = cut.result.0 in
+  let r = cut.result.1 in
+  rw k.replace.ensures.value (replace_valid rs i l k.requires.valid cut.ensures.left)
+
+pub correlated-classify-classify-left-requires-clause-safe {𝓁} : needs.correlated-classify-classify-left-requires-clause-safe-goal {𝓁}
+correlated-classify-classify-left-requires-clause-safe k =
+  let rs = k.args.groups.old in
+  let i = k.select-i.result in
+  let cut = k.cut_region-l in
+  let l = cut.result.0 in
+  let r = cut.result.1 in
+  let cut_at = rw k.read_group-original.ensures.value at cut.ensures.cover in
+  let split = split_assignments rs i l r grind cut_at in
+  rw k.replace.ensures.value (λ ps h. k.requires.safe ps ((split ps).1 (inl h)))
+
+pub correlated-classify-classify-left-smaller {𝓁} : needs.correlated-classify-classify-left-smaller-goal {𝓁}
+correlated-classify-classify-left-smaller k _ =
+  let rs = k.args.groups.old in
+  let i = k.select-i.result in
+  let cut = k.cut_region-l in
+  let l = cut.result.0 in
+  let r = cut.result.1 in
+  rw k.replace.ensures.value (smaller_work rs i l grind (rw (← k.read_group-original.ensures.value) cut.ensures.smaller))
+
+pub correlated-classify-classify-right-requires-clause-valid {𝓁} : needs.correlated-classify-classify-right-requires-clause-valid-goal {𝓁}
+correlated-classify-classify-right-requires-clause-valid k =
+  let rs = k.args.groups.old in
+  let i = k.select-i.result in
+  let cut = k.cut_region-l in
+  let l = cut.result.0 in
+  let r = cut.result.1 in
+  let second = overwrite rs i l r _ _ _ k.replace.ensures.value k.classify-left.ensures.restored k.replace-2.ensures.value in
+  rw second (replace_valid rs i r k.requires.valid cut.ensures.right)
+
+pub correlated-classify-classify-right-requires-clause-safe {𝓁} : needs.correlated-classify-classify-right-requires-clause-safe-goal {𝓁}
+correlated-classify-classify-right-requires-clause-safe k =
+  let rs = k.args.groups.old in
+  let i = k.select-i.result in
+  let cut = k.cut_region-l in
+  let l = cut.result.0 in
+  let r = cut.result.1 in
+  let second = overwrite rs i l r _ _ _ k.replace.ensures.value k.classify-left.ensures.restored k.replace-2.ensures.value in
+  let cut_at = rw k.read_group-original.ensures.value at cut.ensures.cover in
+  let split = split_assignments rs i l r grind cut_at in
+  rw second (λ ps h. k.requires.safe ps ((split ps).1 (inr h)))
+
+pub correlated-classify-classify-right-smaller {𝓁} : needs.correlated-classify-classify-right-smaller-goal {𝓁}
+correlated-classify-classify-right-smaller k _ =
+  let rs = k.args.groups.old in
+  let i = k.select-i.result in
+  let cut = k.cut_region-l in
+  let l = cut.result.0 in
+  let r = cut.result.1 in
+  let second = overwrite rs i l r _ _ _ k.replace.ensures.value k.classify-left.ensures.restored k.replace-2.ensures.value in
+  rw second (smaller_work rs i r grind (rw (← k.read_group-original.ensures.value) cut.ensures.shorter))
+
+pub correlated-classify-returns-then-matches-clause-restored {𝓁} : needs.correlated-classify-returns-then-matches-clause-restored-goal {𝓁}
+correlated-classify-returns-then-matches-clause-restored k =
+  let rs = k.args.groups.old in
+  let i = k.select-i.result in
+  let cut = k.cut_region-l in
+  let l = cut.result.0 in
+  let r = cut.result.1 in
+  let before = k.classify-left.ensures.restored ∙ k.replace.ensures.value in
+  k.end-groups ∙ restore_group rs i l _ _ before
+    (rw k.read_group-original.ensures.value at k.replace-then-matches.ensures.value)
+
+pub correlated-classify-returns-clause-restored {𝓁} : needs.correlated-classify-returns-clause-restored-goal {𝓁}
+correlated-classify-returns-clause-restored k =
+  let rs = k.args.groups.old in
+  let i = k.select-i.result in
+  let cut = k.cut_region-l in
+  let l = cut.result.0 in
+  let r = cut.result.1 in
+  let second = overwrite rs i l r _ _ _ k.replace.ensures.value k.classify-left.ensures.restored k.replace-2.ensures.value in
+  let before = k.classify-right.ensures.restored ∙ second in
+  k.end-groups ∙ restore_group rs i r _ _ before
+    (rw k.read_group-original.ensures.value at k.replace-3.ensures.value)
+
+pub correlated-classify-returns-then-matches-clause-verdict {𝓁} : needs.correlated-classify-returns-then-matches-clause-verdict-goal {𝓁}
+correlated-classify-returns-then-matches-clause-verdict k =
+  let rs = k.args.groups.old in
+  let i = k.select-i.result in
+  let cut = k.cut_region-l in
+  let l = cut.result.0 in
+  let r = cut.result.1 in
+  let cut_at = rw k.read_group-original.ensures.value at cut.ensures.cover in
+  let split = split_assignments rs i l r grind cut_at in
+  let xs = k.args.xs.now in
+  let c = k.args.c in
+  let ls = replaced rs i l in
+  let hs = replaced rs i r in
+  let worlds = world_split xs rs ls hs c split in
+  let mixed : k.classify-left.result ≡ Indeterminate = grind in
+  mixed_left (possible_world xs rs c) (possible_world xs ls c) (possible_world xs hs c)
+    passes_world worlds (rw (mixed, k.replace.ensures.value) at k.classify-left.ensures.verdict)
+
+pub correlated-classify-returns-clause-verdict {𝓁} : needs.correlated-classify-returns-clause-verdict-goal {𝓁}
+correlated-classify-returns-clause-verdict k =
+  let rs = k.args.groups.old in
+  let i = k.select-i.result in
+  let cut = k.cut_region-l in
+  let l = cut.result.0 in
+  let r = cut.result.1 in
+  let second = overwrite rs i l r _ _ _ k.replace.ensures.value k.classify-left.ensures.restored k.replace-2.ensures.value in
+  let cut_at = rw k.read_group-original.ensures.value at cut.ensures.cover in
+  let split = split_assignments rs i l r grind cut_at in
+  let xs = k.args.xs.now in
+  let c = k.args.c in
+  let ls = replaced rs i l in
+  let hs = replaced rs i r in
+  let worlds = world_split xs rs ls hs c split in
+  let x = witness xs ls c (replace_valid rs i l k.requires.valid cut.ensures.left)
+        (λ ps h. k.requires.safe ps ((split ps).1 (inl h))) k.requires.gap in
+  let y = witness xs hs c (replace_valid rs i r k.requires.valid cut.ensures.right)
+        (λ ps h. k.requires.safe ps ((split ps).1 (inr h))) k.requires.gap in
+  rw k.merge.ensures.value (combine (possible_world xs rs c) (possible_world xs ls c)
+    (possible_world xs hs c) passes_world worlds x.0 y.0 x.1 y.1
+    k.classify-left.result k.classify-right.result
+    (rw k.replace.ensures.value at k.classify-left.ensures.verdict)
+    (rw second at k.classify-right.ensures.verdict))
+
+pub correlated-classify_board-classify-requires-clause-safe {𝓁} :
+  needs.correlated-classify_board-classify-requires-clause-safe-goal {𝓁}
+correlated-classify_board-classify-requires-clause-safe k =
+  safe_inputs k.args.xs.now k.args.groups.old k.args.c k.requires.links k.requires.sums
+
+pub sweep-next_conflict-returns-then-limit-e-clause-skipped {𝓁} :
+  needs.sweep-next_conflict-returns-then-limit-e-clause-skipped-goal {𝓁}
+sweep-next_conflict-returns-then-limit-e-clause-skipped k n lower upper =
+  let es = k.args.es.now in
+  let plan = k.requires.plan in
+  let j = k.loop-j.j in
+  let hn : n < length es = grind in
+  let cases : (n < j) ⊎ (j ≤ n) = omega in
+  elim cases [
+    inl early ↦ k.loop-j.invariant.2 n lower early
+  | inr late ↦
+      let order = ordered_keys es j n plan.2 late hn in
+      let key = (plan.0 n hn).1 in
+      let bound : finish (item k.args.xs.now (event es k.args.i).1) k.args.c ≤ (event es j).0 =
+            rw (← k.entry-a.ensures.value, ← k.entry-e.ensures.value, ← k.get.ensures.value,
+                ← k.finish-limit.ensures.value) k.if-limit-e.is in
+      prune k.args.xs.now k.args.c (event es k.args.i).1 (event es n).1 grind
+  ]
+
+pushed_report : (hits : List ℕ) (x j : ℕ) →
+  reported (hits ++ [ x ]) j ↔ (reported hits j ⊎ (j ≡ x))
+pushed_report hits x j = (forward, back)
+  where
+    inside : length hits < length (hits ++ [ x ])
+    inside = grind lengths
+    last : get_or (hits ++ [ x ]) (length hits) 0 ≡ x
+    last = grind (at_pushed hits x (length hits) grind, get_elem?-eq-get_or (hits ++ [ x ]) 0
+      inside)
+    forward : reported (hits ++ [ x ]) j → (reported hits j ⊎ (j ≡ x))
+    forward (k, hk, same) =
+      let cases : (k < length hits) ⊎ (k ≡ length hits) = grind lengths in
+      elim cases [
+        inl before ↦ inl (k, before, sym (get_or-append hits [ x ] 0 k before) ∙ same)
+      | inr end ↦ inr (grind last)
+      ]
+    back : (reported hits j ⊎ (j ≡ x)) → reported (hits ++ [ x ]) j
+    back h = elim h [
+        inl old ↦ (old.0, grind lengths, get_or-append hits [ x ] 0 old.0 old.1 ∙ old.2)
+      | inr eq ↦ (length hits, inside, last ∙ sym eq)
+      ]
+
+extend_report : (xs : List Copper) (es : List Event) (c i j found : ℕ) (hits : List ℕ) →
+  i < j → j ≤ found → row_report xs es c i j hits →
+  ((k : ℕ) → j ≤ k → k < found → candidate xs es c i k) →
+  ¬ (candidate xs es c i found) →
+  row_report xs es c i (found + 1) (hits ++ [ found ])
+extend_report xs es c i j found hits lower bound old skipped bad = (complete, sound)
+  where
+    complete : (k : ℕ) → i < k → k < found + 1 →
+      (candidate xs es c i k ⊎ reported (hits ++ [ found ]) k)
+    complete k low high =
+      let cases : (k < j) ⊎ (((j ≤ k) × (k < found)) ⊎ (k ≡ found)) = omega in
+      elim cases [
+        inl before ↦ elim (old.0 k low before) [
+          inl safe ↦ inl safe
+        | inr hit ↦ inr ((pushed_report hits found k).1 (inl hit))
+        ]
+      | inr rest ↦ elim rest [
+          inl middle ↦ inl (skipped k middle.0 middle.1)
+        | inr eq ↦ inr ((pushed_report hits found k).1 (inr eq))
+        ]
+      ]
+    sound : (k : ℕ) → reported (hits ++ [ found ]) k →
+      (i < k) × (k < found + 1) × (¬ (candidate xs es c i k))
+    sound k h = elim ((pushed_report hits found k).0 h) [
+        inl earlier ↦ let prev = old.1 k earlier in (prev.0, omega (prev.1), prev.2)
+      | inr eq ↦ (omega, omega, rw eq bad)
+      ]
+
+pub sweep-conflicts_in_row-loop-j-preserved {𝓁} : needs.sweep-conflicts_in_row-loop-j-preserved-goal {𝓁}
+sweep-conflicts_in_row-loop-j-preserved k =
+  let args = k.args in
+  let step = k.next_conflict-found in
+  (grind, grind, rw (k.j-2.is, k.push.ensures.value)
+    (extend_report args.xs.now args.es.now args.c args.i k.loop-j.j step.result k.loop-j.hits
+      grind step.ensures.bounds.0 k.loop-j.invariant.2 step.ensures.skipped (step.ensures.hit grind)))

@@ -1,0 +1,25 @@
+// expect: fail route | path | via
+
+fab P {
+    min_trace_width: 0.15 mm;
+    min_clearance: 0.2 mm;
+    min_via_drill: 0.3 mm;
+    min_annular_ring: 0.15 mm;
+    copper_layers: 2;
+    min_hole_spacing: 0.25 mm;
+    min_part_spacing: 0.3 mm;
+}
+part S {
+    pin 1: Passive;
+    pad 1 at (0, 0) mm circle 1 mm;
+}
+board Solve 24 x 16 mm {
+    place A: S at (2, 8) mm;
+    place B: S at (22, 8) mm;
+    place C: S at (12, 2) mm;
+    place D: S at (12, 14) mm;
+    net X { A.1, B.1 }
+    net Y { C.1, D.1 }
+    route X 0.4 mm on F.Cu: A.1 -> (0.25, 8) mm -> (0.25, 8.2) mm -> (23.75, 8.2) mm -> (23.75, 8) mm -> B.1;
+    route Y { max_vias: 1; }
+}

@@ -1,0 +1,90 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+pub mod Correlated
+pub from Correlated use *
+pub mod Placement
+pub from Placement use *
+pub mod Tolerance
+pub from Tolerance use *
+pub mod Sweep
+pub from Sweep use *
+pub mod Board
+pub from Board use *
+pub mod Segments
+pub from Segments use *
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌≤◌, ◌<◌
+from native.Bool use leb, leb-eq-true_iff
+from native.Nat use mul-le-mul, add-le-add, le_trans
+from std.Bool use Bool, true
+from std.Logic use inl, inr, ◌⊎◌, ◌↔◌
+from std.Path use ◌≡◌
+
+-- Closed rectangular core and disk radius. A point gives a pad, a line a trace.
+abbrev pub Feature : Type 0
+Feature = ℕ × ℕ × ℕ × ℕ × ℕ
+
+abbrev pub ordered : Feature → Type 0
+ordered a = (a.0 ≤ a.1) × (a.2 ≤ a.3)
+
+abbrev pub inside : Feature → ℕ → ℕ → Type 0
+inside a x y = (a.0 ≤ x) × (x ≤ a.1) × (a.2 ≤ y) × (y ≤ a.3)
+
+abbrev pub square : ℕ → ℕ
+square x = x * x
+
+-- Natural subtraction truncates at zero.
+abbrev pub delta : ℕ → ℕ → ℕ
+delta x y = (x - y) + (y - x)
+
+-- Independent specification over every pair of core points.
+abbrev pub separated : Feature → Feature → ℕ → Type 0
+separated a b c = (x y u v : ℕ) → inside a x y → inside b u v →
+  square (a.4 + b.4 + c) ≤ square (delta x u) + square (delta y v)
+
+abbrev pub gap : ℕ → ℕ → ℕ → ℕ → ℕ
+gap l h s t = (l - t) + (s - h)
+
+abbrev pub clear : Feature → Feature → ℕ → Bool
+clear a b c = leb (square (a.4 + b.4 + c))
+  (square (gap a.0 a.1 b.0 b.1) + square (gap a.2 a.3 b.2 b.3))
+
+lower : (l h s t x u : ℕ) → l ≤ x → x ≤ h → s ≤ u → u ≤ t →
+  square (gap l h s t) ≤ square (delta x u)
+lower l h s t x u lx xh su ut =
+  let bound : gap l h s t ≤ delta x u = omega in
+  mul-le-mul bound bound
+
+-- The minimum is attained, including for degenerate or nested intervals.
+closest : (l h s t : ℕ) → l ≤ h → s ≤ t →
+  (x u : ℕ) × (l ≤ x) × (x ≤ h) × (s ≤ u) × (u ≤ t) × (delta x u ≡ gap l h s t)
+closest l h s t lh st =
+  let cases : (h < s) ⊎ (t < l) ⊎ ((s ≤ h) × (l ≤ t)) = omega in
+  elim cases [
+    inl left ↦ (h, s, omega, omega, omega, omega, omega)
+  | inr rest ↦ elim rest [
+      inl right ↦ (l, t, omega, omega, omega, omega, omega)
+    | inr overlap ↦
+      let order : (l ≤ s) ⊎ (s ≤ l) = omega in
+      elim order [
+        inl ls ↦ (s, s, omega, omega overlap.0, omega, omega, omega (overlap.0, overlap.1))
+      | inr sl ↦ (l, l, omega, omega, omega, omega overlap.1, omega (overlap.0, overlap.1))
+      ]
+    ]
+  ]
+
+pub exact : (a b : Feature) (c : ℕ) → ordered a → ordered b →
+  (clear a b c ≡ true) ↔ separated a b c
+exact a b c oa ob = (sound, complete)
+  where
+    sound : clear a b c ≡ true → separated a b c
+    sound ok x y u v p q =
+      le_trans ((leb-eq-true_iff _ _).0 ok)
+        (add-le-add (lower a.0 a.1 b.0 b.1 x u p.0 p.1 q.0 q.1)
+                    (lower a.2 a.3 b.2 b.3 y v p.2 p.3 q.2 q.3))
+
+    complete : separated a b c → clear a b c ≡ true
+    complete all =
+      let i = closest a.0 a.1 b.0 b.1 oa.0 ob.0 in
+      let j = closest a.2 a.3 b.2 b.3 oa.1 ob.1 in
+      let bound = all i.0 j.0 i.1 j.1 (i.2, i.3, j.2, j.3) (i.4, i.5, j.4, j.5) in
+      (leb-eq-true_iff _ _).1 (rw (i.6, j.6) at bound)

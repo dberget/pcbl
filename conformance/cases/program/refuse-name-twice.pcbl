@@ -1,0 +1,31 @@
+// expect: fail duplicate
+
+const a = 1;
+const a = 2;
+fab P {
+    min_trace_width: 0.15 mm;
+    min_clearance: 0.2 mm;
+    min_via_drill: 0.3 mm;
+    min_annular_ring: 0.15 mm;
+    copper_layers: 2;
+    min_hole_spacing: 0.25 mm;
+    min_part_spacing: 0.3 mm;
+}
+part H {
+    kind: connector;
+    pin 1: Passive;
+    pad 1 at (0, 0) mm circle 1 mm drill 0.6 mm;
+}
+part R {
+    kind: resistor;
+    pin 1: Passive; pad 1 at (-1, 0) mm rect 1 x 1.4 mm;
+    pin 2: Passive; pad 2 at (1, 0) mm rect 1 x 1.4 mm;
+}
+board Bar 30 x 12 mm {
+    for i in 0..5 {
+        place J[i]: H at ($(3 mm + i * 5 mm), 3 mm);
+        place K[i]: H at ($(3 mm + i * 5 mm), 9 mm);
+        net N[i] { J[i].1, K[i].1 }
+        route N[i] 0.3 mm on F.Cu: J[i].1 -> K[i].1;
+    }
+}

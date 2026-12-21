@@ -1,0 +1,413 @@
+// SPDX-License-Identifier: Apache-2.0
+
+use crate::{clear, horizontal, pad, vertical};
+
+#[test]
+fn pads_at_threshold() {
+    let a = pad(0, 0, 1);
+    let b = pad(3, 4, 2);
+    assert!(clear(a, b, 2));
+    assert!(clear(b, a, 1));
+    assert!(!clear(b, a, 3));
+    assert!(!clear(a, a, 0));
+}
+
+#[test]
+fn trace_side_and_end() {
+    let trace = horizontal(10, 20, 10, 1);
+    assert!(clear(trace, pad(15, 15, 2), 2));
+    assert!(!clear(pad(15, 15, 2), trace, 3));
+    assert!(clear(trace, pad(7, 6, 2), 2));
+    assert!(!clear(trace, pad(23, 14, 2), 3));
+}
+
+#[test]
+fn crossing_and_parallel() {
+    let a = vertical(8, 0, 30, 2);
+    assert!(!clear(a, horizontal(0, 20, 10, 1), 0));
+    assert!(clear(a, vertical(13, 10, 20, 2), 1));
+    assert!(!clear(a, vertical(13, 10, 20, 2), 2));
+    assert!(clear(a, horizontal(12, 16, 33, 2), 1));
+}
+
+#[test]
+fn degenerate_and_tangent() {
+    let a = vertical(0, 5, 5, 2);
+    let b = horizontal(0, 0, 10, 3);
+    assert!(clear(a, b, 0));
+    assert!(!clear(a, b, 1));
+    assert!(!clear(pad(0, 0, 0), pad(0, 0, 0), 1));
+}
+
+#[test]
+fn full_range() {
+    let m = u32::MAX;
+    let a = pad(0, 0, m);
+    assert!(clear(a, pad(m, m, 0), 1));
+    assert!(!clear(a, pad(m, m, m), m));
+    assert!(clear(pad(m, 0, 0), pad(0, 0, 0), m));
+}
+
+use crate::segments::{distance_squared, intersects, pair_clear, point_clear, point_nm, traces_clear};
+
+#[test]
+fn fractional_projection() {
+    // Projection of (1, 0) onto y=x/2 is (4/5, 2/5).
+    let (n, d) = distance_squared((1, 0), (0, 0), (2, 1));
+    assert!(n == 1 && d == 5);
+    assert!(!point_clear((1, 0), (2, 1), (0, 0), 1));
+    // (7,1) projects onto (4,5) on the line with direction (4,3).
+    assert!(point_clear((7, 1), (0, 2), (8, 8), 5));
+    assert!(!point_clear((7, 1), (8, 8), (0, 2), 6));
+}
+
+#[test]
+fn projection_outside_and_point_segment() {
+    let (n, d) = distance_squared((1, 1), (4, 5), (7, 9));
+    assert!(n == 25 && d == 1);
+    let (m, e) = distance_squared((1, 1), (7, 9), (4, 5));
+    assert!(m == 25 && e == 1);
+    let (v, w) = distance_squared((1, 1), (4, 5), (4, 5));
+    assert!(v == 25 && w == 1);
+}
+
+#[test]
+fn fractional_crossing() {
+    let a = (0, 0);
+    let b = (5, 5);
+    let c = (0, 5);
+    let d = (5, 0);
+    assert!(intersects(a, b, c, d));
+    assert!(intersects(d, c, b, a));
+    assert!(!traces_clear(a, b, c, d, 1));
+    assert!(traces_clear(a, b, c, d, 0));
+    assert!(intersects(a, b, b, d));
+    assert!(!intersects(a, b, (0, 2), (2, 5)));
+}
+
+#[test]
+fn collinear_and_degenerate() {
+    let a = (0, 0);
+    let b = (6, 3);
+    assert!(intersects(a, b, (8, 4), (4, 2)));
+    assert!(!intersects(a, b, (8, 4), (10, 5)));
+    assert!(intersects(a, b, (2, 1), (2, 1)));
+    assert!(!intersects(a, b, (2, 2), (2, 2)));
+    assert!(intersects(b, b, b, b));
+    assert!(!intersects(a, a, b, b));
+}
+
+#[test]
+fn parallel_copper_and_pad() {
+    let a = ((3, 0), (11, 6), 2);
+    let b = ((0, 4), (8, 10), 1);
+    assert!(pair_clear(a, b, 2));
+    assert!(!pair_clear(b, a, 3));
+    assert!(pair_clear(a, ((4, 7), (4, 7), 2), 1));
+    assert!(!pair_clear(a, ((4, 7), (4, 7), 2), 2));
+}
+
+#[test]
+fn signed_board_and_extremes() {
+    let a = point_nm(-1000000000, -1000000000);
+    let b = point_nm(1000000000, 1000000000);
+    assert!(a.0 == 0 && b.1 == 2000000000);
+    assert!(intersects(a, b, (0, 2000000000), (2000000000, 0)));
+    let m = 2147483647;
+    assert!(!point_clear((0, m), (0, 0), (m, m), u32::MAX));
+    assert!(point_clear((0, m), (0, 0), (m, m), 1518500249));
+    assert!(!point_clear((0, m), (0, 0), (m, m), 1518500250));
+}
+
+use crate::check_all_clearances;
+
+#[test]
+fn empty_and_singleton() {
+    assert!(check_all_clearances(&[], u32::MAX));
+    assert!(check_all_clearances(&[(((1, 2), (3, 4), 5), 0, 1)], 10));
+}
+
+#[test]
+fn layer_and_net_filters() {
+    let a = (((0, 0), (5, 5), 1), 1, 7);
+    let b = (((0, 5), (5, 0), 1), 1, 7);
+    let c = (((0, 5), (5, 0), 1), 2, 8);
+    assert!(check_all_clearances(&[a, b, c], 1));
+    assert!(!check_all_clearances(&[a, (c.0, 1, 8)], 1));
+}
+
+#[test]
+fn first_middle_and_last_pairs() {
+    let a = (((0, 0), (5, 5), 1), 1, 7);
+    let b = (((0, 5), (5, 0), 1), 1, 8);
+    let c = (((50, 50), (50, 50), 2), 1, 9);
+    let d = (((0, 0), (5, 5), 1), 2, 10);
+    assert!(!check_all_clearances(&[a, b, c, d], 1));
+    assert!(!check_all_clearances(&[c, a, b, d], 1));
+    assert!(!check_all_clearances(&[c, d, a, b], 1));
+    assert!(!check_all_clearances(&[a, c, d, b], 1));
+}
+
+#[test]
+fn board_clearance_boundary() {
+    let a = (((3, 0), (11, 6), 2), 1, 0);
+    let b = (((0, 4), (8, 10), 1), 1, 1);
+    let pad = (((4, 7), (4, 7), 1), 1, 1);
+    assert!(check_all_clearances(&[a, b, pad], 2));
+    assert!(!check_all_clearances(&[a, b, pad], 3));
+}
+
+use crate::board::Copper;
+use crate::check_all_clearances_sweep;
+
+// Both implementations execute in the harness. Their contracts must also
+// imply agreement for arbitrary input, independently of the test vectors.
+fn agree(xs: &[Copper], c: u32) -> bool
+    requires { specs.valid_board xs.now c }
+    ensures { result ≡ true }
+{
+    check_all_clearances(xs, c) == check_all_clearances_sweep(xs, c)
+}
+
+#[test]
+fn sweep_small() {
+    assert!(agree(&[], u32::MAX));
+    assert!(agree(&[(((0, 0), (0, 0), u32::MAX), 0, 0)], u32::MAX));
+}
+
+#[test]
+fn sweep_edge_threshold() {
+    let a = (((0, 4), (0, 4), 7), 0, 1);
+    let b = (((13, 4), (13, 4), 4), 0, 2);
+    let d = (((1000, 4), (1000, 4), 1), 0, 3);
+    assert!(agree(&[d, b, a], 2));
+    assert!(agree(&[d, b, a], 3));
+    assert!(check_all_clearances_sweep(&[b, a], 2));
+    assert!(!check_all_clearances_sweep(&[b, a], 3));
+}
+
+#[test]
+fn sweep_equal_starts() {
+    let a = (((10, 10), (0, 0), 2), 1, 1);
+    let b = (((0, 10), (10, 0), 2), 1, 2);
+    let c = (a.0, 2, 3);
+    assert!(agree(&[a, c, a, b], 0));
+    assert!(agree(&[c, a, a], 1));
+    assert!(!check_all_clearances_sweep(&[a, b], 0));
+}
+
+#[test]
+fn sweep_nested_and_reversed() {
+    let long = (((100, 0), (0, 100), 1), 1, 1);
+    let short = (((30, 10), (20, 5), 1), 1, 2);
+    let near = (((85, 15), (85, 15), 1), 1, 3);
+    let far = (((500, 20), (600, 0), 1), 1, 4);
+    assert!(agree(&[near, short, far, long], 1));
+    assert!(agree(&[far, short, long], 1));
+}
+
+#[test]
+fn sweep_large_keys() {
+    let m = 2147483647;
+    let a = (((0, 0), (0, m), 0), 1, 1);
+    let b = (((m, m), (m, 0), 0), 1, 2);
+    assert!(agree(&[b, a], m));
+    assert!(agree(&[a, b], u32::MAX));
+}
+
+use crate::Outcome::{CertainFail, CertainPass, Indeterminate};
+use crate::tolerance::{add, around, classify_board, classify_pair, multiply, subtract};
+
+#[test]
+fn tolerance_arithmetic() {
+    let a = around(10, 2);
+    let b = around(4, 1);
+    let sum = add(a, b);
+    let difference = subtract(a, b);
+    let product = multiply(a, b);
+    assert!(sum.0 == 11 && sum.1 == 17);
+    assert!(difference.0 == 3 && difference.1 == 9);
+    assert!(product.0 == 24 && product.1 == 60);
+    let wide = multiply((0, u32::MAX), (1, u32::MAX));
+    assert!(wide.0 == 0 && wide.1 == 18446744065119617025);
+}
+
+#[test]
+fn tolerance_pair_endpoints() -> u8 {
+    // Pad centers are 10 units apart. Total radius ranges from 3 to 7.
+    let a = ((0, 0), (0, 0), around(3, 1));
+    let b = ((6, 8), (6, 8), around(2, 1));
+    if classify_pair(a, b, (1, 3)) != CertainPass { return 1; }
+    if classify_pair(a, b, (7, 8)) != Indeterminate { return 2; }
+    if classify_pair(a, b, (8, 9)) != CertainFail { return 3; }
+    if classify_pair(a, b, (5, 5)) != Indeterminate { return 4; }
+    0
+}
+
+#[test]
+fn tolerance_crossing_and_zero() -> u8 {
+    let a = ((0, 0), (5, 5), (0, 0));
+    let b = ((5, 0), (0, 5), (0, 0));
+    if classify_pair(a, b, (0, 0)) != CertainPass { return 1; }
+    if classify_pair(a, b, (0, 1)) != Indeterminate { return 2; }
+    if classify_pair(a, b, (1, u32::MAX)) != CertainFail { return 3; }
+    0
+}
+
+#[test]
+fn tolerance_board_extremes() -> u8 {
+    // The two eligible parallel traces have centerline distance 5.
+    let a = (((3, 0), (11, 6), 1), 1, 7);
+    let b = (((0, 4), (8, 10), 1), 1, 8);
+    let wider = (((0, 4), (8, 10), 2), 1, 8);
+    let ignored = (a.0, 2, 8);
+    let lo = [a, ignored, b];
+    let hi = [a, ignored, wider];
+    if classify_board(&lo, &hi, (1, 2)) != CertainPass { return 1; }
+    if classify_board(&lo, &hi, (3, 3)) != Indeterminate { return 2; }
+    if classify_board(&lo, &hi, (4, 6)) != CertainFail { return 3; }
+    0
+}
+
+#[test]
+fn tolerance_board_vacuous() -> u8 {
+    let a = (((1, 1), (1, 1), 1), 1, 7);
+    if classify_board(&[], &[], (0, u32::MAX)) != CertainPass { return 1; }
+    if classify_board(&[a, a], &[a, a], (0, u32::MAX)) != CertainPass { return 2; }
+    0
+}
+
+use crate::placement;
+
+#[test]
+fn placement_interior_pad_collision() -> u8 {
+    // All four corners pass. Only the center of the 3x3 region fails.
+    let a = placement::pad(((9, 11), (9, 11)), (0, 0));
+    let b = placement::pad(((10, 10), (10, 10)), (1, 1));
+    if placement::classify(a, b, (0, 0)) != Indeterminate { return 1; }
+    if placement::classify(a, b, (1, 1)) != CertainFail { return 2; }
+    0
+}
+
+#[test]
+fn placement_rigid_translation() -> u8 {
+    let a = placement::rigid((0, 0), (8, 8), ((0, 0), (0, 2)), (0, 0));
+    let b = placement::pad(((4, 4), (5, 5)), (0, 0));
+    if placement::classify(a, b, (0, 0)) != CertainPass { return 1; }
+    if placement::classify(a, b, (1, 1)) != CertainFail { return 2; }
+    0
+}
+
+#[test]
+fn placement_independent_endpoints() -> u8 {
+    // Moving only the far end swings the segment through the pad.
+    let a = placement::trace(((0, 0), (0, 0)), ((8, 8), (0, 8)), (0, 0));
+    let b = placement::pad(((4, 4), (2, 2)), (1, 1));
+    if placement::classify(a, b, (0, 0)) != Indeterminate { return 1; }
+    let c = placement::trace(((1, 2), (0, 1)), ((1, 2), (7, 8)), (0, 1));
+    if placement::classify(a, c, (1, 1)) != Indeterminate { return 2; }
+    0
+}
+
+#[test]
+fn placement_large_disjoint_regions() -> u8 {
+    let a = placement::pad(((0, 1000000), (0, 1000000)), (1, 2));
+    let b = placement::rigid((0, 1000007), (10, 1000010),
+        ((0, 1000000), (0, 1000000)), (1, 2));
+    if placement::classify(a, b, (2, 3)) != CertainPass { return 1; }
+    if placement::classify(b, a, (2, 3)) != CertainPass { return 2; }
+    0
+}
+
+#[test]
+fn placement_radius_and_gap() -> u8 {
+    let a = placement::pad(((1, 2), (0, 0)), (1, 2));
+    let b = placement::pad(((7, 8), (0, 0)), (2, 2));
+    if placement::classify(a, b, (0, 1)) != CertainPass { return 1; }
+    if placement::classify(a, b, (1, 2)) != Indeterminate { return 2; }
+    if placement::classify(a, b, (5, 5)) != CertainFail { return 3; }
+    0
+}
+
+#[test]
+fn placement_large_overlap() -> u8 {
+    // The starts stay close regardless of where either far end goes.
+    let a = placement::trace(((0, 100000), (0, 100000)), ((0, 500000), (0, 500000)), (100001, 120000));
+    let b = placement::trace(((0, 100000), (0, 100000)), ((0, 500000), (0, 500000)), (100000, 110000));
+    if placement::classify(a, b, (0, 0)) != CertainFail { return 1; }
+    0
+}
+
+#[test]
+fn placement_threshold_contact() -> u8 {
+    let a = placement::pad(((0, 1), (0, 0)), (1, 1));
+    let b = placement::pad(((1, 1), (0, 0)), (0, 0));
+    // Strict failure bound: one shift is exactly tangent, one overlaps.
+    if placement::classify(a, b, (0, 0)) != Indeterminate { return 1; }
+    0
+}
+
+use crate::correlated;
+
+#[test]
+fn joint_exclusive_passes() -> u8 {
+    // The pad can sit on the left trace or on the right trace. Each
+    // comparison passes somewhere, but no shared assignment passes both.
+    let left = (((0, 0), (0, 6), (0, 0)), 1, 1, 0, 0);
+    let right = (((1, 0), (1, 6), (0, 0)), 1, 1, 0, 0);
+    let pad = (((0, 3), (0, 3), (1, 1)), 1, 2, 1, 1);
+    let mut groups = [((0, 0), (0, 0)), ((0, 1), (0, 0))];
+    if correlated::classify_board(&[left, pad], &mut groups, (0, 0)) != Indeterminate { return 1; }
+    if correlated::classify_board(&[right, pad], &mut groups, (0, 0)) != Indeterminate { return 2; }
+    if correlated::classify_board(&[left, right, pad], &mut groups, (0, 0)) != CertainFail { return 3; }
+    0
+}
+
+#[test]
+fn joint_common_vs_independent() -> u8 {
+    let trace = (((0, 0), (6, 0), (1, 1)), 1, 1, 0, 0);
+    let land = (((3, 3), (3, 3), (1, 1)), 1, 2, 0, 0);
+    let mut shared = [((0, 1), (0, 1))];
+    if correlated::classify_board(&[trace, land], &mut shared, (1, 1)) != CertainPass { return 1; }
+    let mut separate = [((0, 1), (0, 1)), ((0, 1), (0, 1))];
+    let free = (land.0, land.1, land.2, 1, 1);
+    if correlated::classify_board(&[trace, free], &mut separate, (1, 1)) != Indeterminate { return 2; }
+    0
+}
+
+#[test]
+fn joint_endpoint_and_tolerances() -> u8 {
+    let wire = (((0, 0), (8, 0), (0, 0)), 1, 1, 0, 1);
+    let pad = (((8, 0), (8, 0), (1, 2)), 1, 1, 1, 1);
+    let obstacle = (((4, 2), (4, 2), (1, 1)), 1, 2, 0, 0);
+    let ignored = (wire.0, 2, 3, 0, 1);
+    let mut groups = [((0, 0), (0, 0)), ((0, 0), (0, 8))];
+    if correlated::classify_board(&[wire, pad, obstacle, ignored], &mut groups, (0, 1)) != Indeterminate {
+        return 1;
+    }
+    if groups[1].1.1 != 8 || groups[1].1.0 != 0 { return 2; }
+    0
+}
+
+#[test]
+fn joint_empty_and_fixed() -> u8 {
+    if correlated::classify_board(&[], &mut [], (0, u32::MAX)) != CertainPass { return 1; }
+    let mut groups = [((1, 1), (2, 2))];
+    let a = (((0, 0), (0, 0), (1, 2)), 1, 2, 0, 0);
+    let b = (((4, 0), (4, 0), (1, 2)), 1, 3, 0, 0);
+    if correlated::classify_board(&[a, b], &mut groups, (0, 1)) != Indeterminate { return 2; }
+    0
+}
+
+#[test]
+fn joint_large_common_translation() -> u8 {
+    // More than 10^18 assignments. One representative suffices.
+    let a = (((3, 0), (11, 6), (1, 2)), 1, 1, 0, 0);
+    let b = (((0, 4), (8, 10), (1, 1)), 1, 2, 0, 0);
+    let p = (((4, 7), (4, 7), (1, 1)), 1, 2, 0, 0);
+    let mut groups = [((0, 1000000000), (0, 1000000000))];
+    if correlated::classify_board(&[a, b, p], &mut groups, (1, 2)) != CertainPass { return 1; }
+    if correlated::classify_board(&[a, b, p], &mut groups, (3, 3)) != Indeterminate { return 2; }
+    if correlated::classify_board(&[a, b, p], &mut groups, (4, 4)) != CertainFail { return 3; }
+    0
+}

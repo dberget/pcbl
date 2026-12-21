@@ -1,0 +1,85 @@
+// Six independent RC low-pass channels with a common return on B.Cu.
+fn maximum<T>(a: T, b: T) -> T {
+    return if a > b { a } else { b };
+}
+
+fn corner(r: Resistance, c: Capacitance) -> Frequency {
+    let tau: Time = r * c;
+    assert(tau > 0 us, "RC time constant must be positive");
+    return 1 / (6.283185 * tau);
+}
+
+const channels: Int = 6;
+const pitch: Length = 6 mm;
+const rail: Voltage = 3.3 V;
+const load: Resistance = 1 kOhm;
+const filter: Capacitance = 100 nF;
+const peak: Current = rail / load;
+const bank_peak: Current = sum i in 0..channels { peak };
+const power: Power = rail * peak;
+const cutoff: Frequency = corner(load, filter);
+const track: Length = maximum(250 um, 0.20 mm);
+
+assert(channels >= 1 && channels <= 16, "choose 1 to 16 channels");
+assert(cutoff > 1.5 kHz && cutoff < 1.7 kHz, "cutoff outside target band");
+assert(power <= 125 mW, "resistor power budget exceeded");
+assert(bank_peak <= 60 mA, "input bank current budget exceeded");
+
+fab Prototype {
+    min_trace_width: 0.15 mm;
+    min_clearance: 0.15 mm;
+    min_via_drill: 0.3 mm;
+    min_annular_ring: 0.15 mm;
+    copper_layers: 2;
+    min_hole_spacing: 0.25 mm;
+    min_part_spacing: 0.25 mm;
+}
+
+part Terminal {
+    kind: connector;
+    pin 1: Passive;
+    pad 1 at (0, 0) mm circle 1.6 mm drill 0.9 mm;
+}
+
+part Resistor {
+    kind: resistor;
+    pin 1: Passive; pad 1 at (-1, 0) mm rect 1 x 1.4 mm;
+    pin 2: Passive; pad 2 at ( 1, 0) mm rect 1 x 1.4 mm;
+}
+
+part Capacitor {
+    kind: capacitor;
+    pin 1: Passive; pad 1 at (-1, 0) mm rect 1 x 1.4 mm;
+    pin 2: Passive; pad 2 at ( 1, 0) mm rect 1 x 1.4 mm;
+}
+
+fn position(i: Int) -> Length {
+    return 3 mm + i * pitch;
+}
+
+fn channel(i: Int, r: Resistance, c: Capacitance) {
+    let x = position(i);
+    place IN[i]: Terminal at ($(x), 2.5 mm);
+    place R[i]: Resistor $(r) at ($(x), 7 mm) rotate 270;
+    place C[i]: Capacitor $(c) at ($(x + 1 mm), 11 mm);
+    place OUT[i]: Terminal at ($(x), 16.5 mm);
+
+    net INPUT[i] at $(rail) { IN[i].1, R[i].1 }
+    net FILTERED[i] { R[i].2, C[i].1, OUT[i].1 }
+    route INPUT[i] $(track) on F.Cu: IN[i].1 -> R[i].1;
+    route FILTERED[i] $(track) on F.Cu: R[i].2 -> C[i].1 -> OUT[i].1;
+    route GND $(track) on F.Cu: C[i].2 -> ($(x + 3.5 mm), 11 mm);
+    via GND at ($(x + 3.5 mm), 11 mm) size 0.8 mm drill 0.4 mm;
+}
+
+board FilterBank $(channels * pitch + 2 mm) x 19 mm {
+    place JG: Terminal at (1.4, 11) mm;
+    for i in 0..channels {
+        emit channel(i, load, filter);
+    }
+    net GND at 0 V {
+        for i in 0..channels { C[i].2, }
+        JG.1
+    }
+    route GND 0.6 mm on B.Cu: JG.1 -> ($(position(channels - 1) + 3.5 mm), 11 mm);
+}

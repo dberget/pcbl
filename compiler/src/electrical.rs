@@ -1,0 +1,172 @@
+// SPDX-License-Identifier: Apache-2.0
+use crate::{
+    board::Board,
+    explain::{pin, volts},
+    lang::{Bound, Range},
+};
+use anyhow::{bail, ensure, Context, Result};
+const SCALE: i128 = 1_000_000;
+type Span = (i128, i128);
+fn fixed(v: i64) -> i128 {
+    i128::from(v) * SCALE
+}
+/// Back to microvolts, only to be read.
+fn shown((a, b): Span) -> String {
+    volts(((a / SCALE) as i64, (b / SCALE) as i64))
+}
+
+pub fn check(b: &Board, rails: &mut [Option<Range>]) -> Result<()> {
+    let mut drivers = vec![None; b.names.len()];
+    for (i, p) in b.pins.iter().enumerate() {
+        if p.pin.drives.is_some() && p.reason == 0 {
+            if let Some(j) = drivers[p.net].replace(i) {
+                bail!(
+                    "multiple voltage drivers on {}: {} and {}",
+                    b.names[p.net],
+                    pin(b, j),
+                    pin(b, i)
+                )
+            }
+        }
+    }
+    let eval = |i: usize, x: &Bound, values: &[Option<Range>]| -> Result<Option<Span>> {
+        let Some(key) = &x.pin else {
+            return Ok(Some((fixed(x.offset), fixed(x.offset))));
+        };
+        let part = &b.instances[b.pins[i].part];
+        let n = b.pins[b.lookup(&format!("{}.{key}", part.name))?].net;
+        let f = |v: i64| fixed(x.offset) + i128::from(v) * i128::from(x.factor);
+        Ok(values[n].map(|(l, h)| (f(l), f(h))))
+    };
+    let mut done = vec![false; rails.len()];
+    loop {
+        let mut progress = false;
+        for (net, &driver) in drivers.iter().enumerate() {
+            let Some(i) = driver else { continue };
+            if done[net] {
+                continue;
+            }
+            let (a, z) = b.pins[i].pin.drives.as_ref().unwrap();
+            let (Some(l), Some(h)) = (eval(i, a, rails)?, eval(i, z, rails)?) else {
+                continue;
+            };
+            ensure!(l.0 <= h.1, "{} drives a reversed voltage range", pin(b, i));
+            let range = (
+                i64::try_from(l.0.div_euclid(SCALE))?,
+                i64::try_from(-(-h.1).div_euclid(SCALE))?,
+            );
+            if let Some((min, max)) = rails[net] {
+                ensure!(
+                    range.0 >= min && range.1 <= max,
+                    "{} drives net {} at {}, but the net is declared as {} · voltage outside rail limits",
+                    pin(b, i),
+                    b.names[net],
+                    volts(range),
+                    volts((min, max))
+                )
+            }
+            rails[net] = Some(range);
+            done[net] = true;
+            progress = true;
+        }
+        if !progress {
+            break;
+        }
+    }
+    for (i, p) in b.pins.iter().enumerate() {
+        if p.reason != 0 {
+            continue;
+        }
+        let n = p.net;
+        ensure!(
+            drivers[n].is_none() || done[n],
+            "the voltage of {} depends on a supply that is not known. Say it on that net, as in at 3.3 V",
+            b.names[n]
+        );
+        let Some((lo, hi)) = &p.pin.accepts else {
+            continue;
+        };
+        let (min, max) =
+            rails[n].with_context(|| {
+                format!(
+                    "the voltage of net {} is not known, and {} has limits. Say what drives it, or declare it: net {} at 0 to 3.3 V",
+                    b.names[n],
+                    pin(b, i),
+                    b.names[n].rsplit('.').next().unwrap_or("")
+                )
+            })?;
+        let value = |i, x: &Bound| {
+            eval(i, x, rails)?.with_context(|| {
+                format!(
+                    "a limit of {} follows {}, whose voltage is not known. Declare it on that net",
+                    pin(b, i),
+                    x.pin.as_deref().unwrap_or("a supply")
+                )
+            })
+        };
+        let within = |x: &Bound, upper: bool| -> Result<bool> {
+            let v = value(i, x)?;
+            let same = if let Some(key) = &x.pin {
+                b.pins[b.lookup(&format!("{}.{key}", b.instances[p.part].name))?].net == n
+            } else {
+                false
+            };
+            Ok(if same {
+                if upper {
+                    fixed(min) <= v.0 && fixed(max) <= v.1
+                } else {
+                    fixed(min) >= v.0 && fixed(max) >= v.1
+                }
+            } else if upper {
+                fixed(max) <= v.0
+            } else {
+                fixed(min) >= v.1
+            })
+        };
+        ensure!(
+            within(lo, false)? && within(hi, true)?,
+            "{} accepts {}, but net {} is {} · outside accepted voltage",
+            pin(b, i),
+            shown((value(i, lo)?.0, value(i, hi)?.1)),
+            b.names[n],
+            volts((min, max))
+        );
+        if let Some((l, h)) = &p.pin.levels {
+            let declared = b.d.top.nets.get(n).and_then(|net| net.levels.as_ref());
+            let k = drivers[n].unwrap_or(i);
+            let given = declared.or(b.pins[k].pin.levels.as_ref().filter(|_| k != i));
+            if given.is_none() && (within(l, true)? || within(h, false)?) {
+                continue;
+            }
+            let (a, z) = given.with_context(|| {
+                format!(
+                    "cannot tell whether {} understands net {}: missing logic levels of what drives it. Add low and high there, or to the net",
+                    pin(b, i),
+                    b.names[n]
+                )
+            })?;
+            let who = if declared.is_some() {
+                format!("net {}", b.names[n])
+            } else {
+                pin(b, k)
+            };
+            ensure!(
+                value(k, a)?.1 <= value(i, l)?.0,
+                "{} takes at most {} as low, but {who} may give {} on net {} · logic low too high",
+                pin(b, i),
+                shown((value(i, l)?.0, value(i, l)?.0)),
+                shown((value(k, a)?.1, value(k, a)?.1)),
+                b.names[n]
+            );
+            ensure!(
+                value(k, z)?.0 >= value(i, h)?.1,
+                "{} needs {} for high, but {who} may give only {} on net {} · logic high too low",
+                pin(b, i),
+                shown((value(i, h)?.1, value(i, h)?.1)),
+                shown((value(k, z)?.0, value(k, z)?.0)),
+                b.names[n]
+            );
+        }
+    }
+    Ok(())
+}

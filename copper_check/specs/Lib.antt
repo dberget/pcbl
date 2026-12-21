@@ -1,0 +1,308 @@
+-- SPDX-License-Identifier: Apache-2.0
+from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌≤◌, ◌<◌
+pub mod Routing
+from Rattle.copper_check.specs.Routing use Node, node, Walk, routed, disk, owner
+from Rattle.geometry.specs use Copper, item, distance, sq, trace_far
+from native.List use get_or, length
+from std.List use List
+from std.Bool use Bool, true, false
+from std.Path use ◌≡◌
+from std.Logic use ◌↔◌, ◌⊎◌, ◌≢◌
+
+-- (is pad, trace width or shortest pad span, concentric drill diameter).
+abbrev pub Part : Type 0
+Part = Bool × ℕ × ℕ
+
+abbrev pub Limits : Type 0
+Limits = ℕ × ℕ × ℕ
+
+abbrev pub width_ok : Part → Limits → Type 0
+width_ok p limits = p.0 ≡ false → limits.0 ≤ p.1
+
+abbrev pub drill_ok : Part → Limits → Type 0
+drill_ok p limits = 0 < p.2 → limits.1 ≤ p.2
+
+abbrev pub ring_ok : Part → Limits → Type 0
+ring_ok p limits = 0 < p.2 → p.2 + limits.2 + limits.2 ≤ p.1
+
+abbrev pub at_index : List Part → ℕ → Part
+at_index ps i = get_or ps i (false, 0, 0)
+
+abbrev pub compliant : Part → Limits → Type 0
+compliant p limits = width_ok p limits × drill_ok p limits × ring_ok p limits
+
+abbrev pub prefix : List Part → Limits → ℕ → Type 0
+prefix ps limits n = (i : ℕ) → i < n → compliant (at_index ps i) limits
+
+abbrev pub dimensions_hold : List Part → Limits → Type 0
+dimensions_hold ps limits = prefix ps limits (length ps)
+
+-- TPP1 keeps one row per occurrence, sorted by dense declaration ID.
+-- Net IDs are 1..nets. Only an explicit unused claim has a reason.
+abbrev pub Claim : Type 0
+Claim = ℕ × ℕ × ℕ
+
+abbrev pub claim_at : List Claim → ℕ → Claim
+claim_at cs i = get_or cs i (0, 0, 0)
+
+abbrev pub disposition : Claim → ℕ → Type 0
+disposition c nets =
+  ((0 < c.1) × (c.1 ≤ nets) × (c.2 ≡ 0)) ⊎ ((c.1 ≡ 0) × (0 < c.2))
+
+abbrev pub pin_prefix : List Claim → ℕ → ℕ → Type 0
+pin_prefix cs nets n = (i : ℕ) → i < n →
+  ((claim_at cs i).0 ≡ i) × disposition (claim_at cs i) nets
+
+abbrev pub canonical_claims : List Claim → ℕ → ℕ → Type 0
+canonical_claims cs pins nets = (length cs ≡ pins) × pin_prefix cs nets (length cs)
+
+-- Every declared pin has a witness, and ANY occurrence for that pin
+-- is at the witness index. Repeating even the same net is illegal.
+abbrev pub exactly_once : List Claim → ℕ → ℕ → Type 0
+exactly_once cs pins nets = (p : ℕ) → p < pins →
+  (i : ℕ) × (i < length cs) × ((claim_at cs i).0 ≡ p) ×
+  disposition (claim_at cs i) nets ×
+  ((j : ℕ) → j < length cs → (claim_at cs j).0 ≡ p → j ≡ i)
+
+-- TPA1. A pad identity is its occurrence in the canonical footprint list.
+-- Declared: (pin, origin x/y, quarter turns), (biased dx/dy, width/height),
+-- (shape, corner radius, drill, copper mask). Physical: (pin, net, x/y),
+-- (width, height), the same attributes. Units are integer nanometres.
+abbrev pub Quad : Type 0
+Quad = ℕ × ℕ × ℕ × ℕ
+
+abbrev pub Land : Type 0
+Land = Quad × Quad × Quad
+
+abbrev pub Pad : Type 0
+Pad = Quad × (ℕ × ℕ) × Quad
+
+abbrev pub land_at : List Land → ℕ → Land
+land_at ds i = get_or ds i ((0, 0, 0, 0), (0, 0, 0, 0), (0, 0, 0, 0))
+
+abbrev pub pad_at : List Pad → ℕ → Pad
+pad_at ps i = get_or ps i ((0, 0, 0, 0), (0, 0), (0, 0, 0, 0))
+
+-- Bias both sides of each signed translation by 2^31. A quarter turn
+-- maps (dx,dy) to (dy,-dx) in the board's downward-positive y axis.
+abbrev pub placed : Land → Pad → Type 0
+placed d a =
+  let x = d.0.1 in let y = d.0.2 in let t = d.0.3 in
+  let u = d.1.0 in let v = d.1.1 in let b : ℕ = 2147483648 in
+  let l = a.0.2 in let m = a.0.3 in
+  (((t ≡ 0) × (l + b ≡ x + u) × (m + b ≡ y + v)) ⊎
+   ((t ≡ 1) × (l + b ≡ x + v) × (m + u ≡ y + b)) ⊎
+   ((t ≡ 2) × (l + u ≡ x + b) × (m + v ≡ y + b)) ⊎
+   ((t ≡ 3) × (l + v ≡ x + b) × (m + b ≡ y + u))) ×
+  ((((t ≡ 0) ⊎ (t ≡ 2)) × (a.1.0 ≡ d.1.2) × (a.1.1 ≡ d.1.3)) ⊎
+   (((t ≡ 1) ⊎ (t ≡ 3)) × (a.1.0 ≡ d.1.3) × (a.1.1 ≡ d.1.2))) ×
+  (d.2 ≡ a.2)
+
+abbrev pub matches : List Claim → Land → Pad → Type 0
+matches cs d a =
+  (a.0.0 ≡ d.0.0) × (a.0.0 < length cs) ×
+  (a.0.1 ≡ (claim_at cs a.0.0).1) × placed d a
+
+abbrev pub pad_prefix : List Claim → List Land → List Pad → ℕ → Type 0
+pad_prefix cs ds ps n = (i : ℕ) → i < n → matches cs (land_at ds i) (pad_at ps i)
+
+abbrev pub witnessed : List Pad → List ℕ → ℕ → Type 0
+witnessed ps ws n = (p : ℕ) → p < n →
+    let i = get_or ws p 0 in (i < length ps) × ((pad_at ps i).0.0 ≡ p)
+
+abbrev pub pad_contract : List Claim → ℕ → ℕ → List Land → List Pad → Type 0
+pad_contract cs pins nets ds ps =
+    exactly_once cs pins nets × (length ds ≡ length ps) ×
+    pad_prefix cs ds ps (length ps) ×
+    -- Every physical pad has a declared owner and agrees with any claim
+    -- naming that owner, including the net-zero case for unused pins.
+    ((i : ℕ) → i < length ps → let a = pad_at ps i in
+      (a.0.0 < pins) × ((j : ℕ) → j < length cs →
+        (claim_at cs j).0 ≡ a.0.0 → (claim_at cs j).1 ≡ a.0.1)) ×
+    ((p : ℕ) → p < pins → (i : ℕ) × (i < length ps) ×
+      ((pad_at ps i).0.0 ≡ p) × ((land_at ds i).0.0 ≡ p) ×
+      ((pad_at ps i).0.1 ≡ (claim_at cs p).1))
+
+-- Pad occurrence -> feature, with a checked left inverse. Feature IDs
+-- are independent of the permutation chosen by the spanning forest.
+abbrev pub terminal_prefix : List Pad → List Node → List ℕ → List ℕ → ℕ → ℕ → Type 0
+terminal_prefix ps ns ids back nets n = (i : ℕ) → i < n →
+  let v = get_or ids i 0 in let net = (pad_at ps i).0.1 in
+  (v < length ns) × (get_or back v 0 ≡ i) ×
+  (((0 < net) × ((node ns v).0 + 1 ≡ net)) ⊎ ((net ≡ 0) × (nets ≤ (node ns v).0)))
+
+abbrev pub feature_prefix : List Pad → List Node → List ℕ → List ℕ → ℕ → ℕ → Type 0
+feature_prefix ps ns ids back nets n = (v : ℕ) → v < n →
+  let i = get_or back v 0 in
+  ((i < length ps) × (get_or ids i 0 ≡ v)) ⊎
+  ((i ≡ length ps) × ((node ns v).0 < nets) × ((node ns v).0 ≢ v))
+
+abbrev pub assigned : List Pad → List Node → List ℕ → List ℕ → ℕ → Type 0
+assigned ps ns ids back nets =
+  (length ids ≡ length ps) × (length back ≡ length ns) ×
+  terminal_prefix ps ns ids back nets (length ps) ×
+  feature_prefix ps ns ids back nets (length ns)
+
+abbrev pub complete : List Copper → List ℕ → List Pad → List ℕ → Type 0
+complete xs os ps ids = (i j : ℕ) → i < length ps → j < length ps →
+  0 < (pad_at ps i).0.1 → (pad_at ps i).0.1 ≡ (pad_at ps j).0.1 →
+  Walk xs os (get_or ids i 0) (get_or ids j 0)
+
+abbrev pub anchored : List Copper → List ℕ → List Pad → List Node → List ℕ → Type 0
+anchored xs os ps ns ids = (v : ℕ) → v < length ns →
+  (i : ℕ) × (i < length ps) × (get_or ids i 0 ≡ (node ns v).0) ×
+  Walk xs os v (get_or ids i 0)
+
+-- Per feature: kind (track/pad/via/pour), first annulus, tree root, pour boundary end.
+abbrev pub faces : List Copper → List ℕ → Quad → ℕ → ℕ → ℕ → Type 0
+faces xs os d v first n = (i : ℕ) → i < n →
+  let k = first + i in
+  (k < length xs) × (owner os k ≡ v) × ((item xs k).1 ≡ i + 1) × disk d (item xs k)
+
+abbrev pub bore : Pad → Quad → Type 0
+bore p d = (p.2.2 ≡ d.2) ×
+  ((d.2 ≡ 0) ⊎ ((p.0.2 ≡ d.0) × (p.0.3 ≡ d.1) ×
+    (d.3 + d.3 ≤ p.1.0) × (d.3 + d.3 ≤ p.1.1)))
+
+abbrev pub fabrication : List Copper → List ℕ → List Pad → List ℕ → List Node → List Node → ℕ → ℕ → Type 0
+fabrication xs os ps back hs ds layers n = (v : ℕ) → v < n →
+  let h = node hs v in let d = node ds v in let i = get_or back v 0 in
+  (((i < length ps) × (h.0 ≡ 1) × bore (pad_at ps i) d) ⊎
+   ((i ≡ length ps) × (((h.0 ≡ 2) × (0 < d.2)) ⊎
+     (((h.0 ≡ 0) ⊎ (h.0 ≡ 3)) × (d.2 ≡ 0))))) ×
+  ((d.2 ≡ 0) ⊎ ((d.2 < d.3 + d.3) × faces xs os d v h.1 layers))
+
+-- TPI1. A request is (net, width, via budget, preferred layer).
+-- A second quad is a forbidden open rectangle, or all zero for no region.
+-- Each per-net row universally quantifies over the entire TPR2 board.
+abbrev pub axis_free : ℕ → ℕ → ℕ → ℕ → ℕ → Type 0
+axis_free a b r lo hi =
+  ((a + r ≤ lo) × (b + r ≤ lo)) ⊎ ((hi + r ≤ a) × (hi + r ≤ b))
+
+abbrev pub outside : Copper → Quad → Type 0
+outside c z =
+  let s = c.0 in
+  ((z.0 ≡ 0) × (z.1 ≡ 0) × (z.2 ≡ 0) × (z.3 ≡ 0)) ⊎
+  ((z.0 < z.2) × (z.1 < z.3) ×
+    (axis_free s.0.0 s.1.0 s.2 z.0 z.2 ⊎ axis_free s.0.1 s.1.1 s.2 z.1 z.3))
+
+abbrev pub wire_rule : Copper → ℕ → Quad → Quad → Type 0
+wire_rule c kind q z = c.2 ≡ q.0 →
+  (kind ≡ 1) ⊎ (outside c z × ((kind ≡ 2) ⊎
+    ((kind ≡ 0) × (c.0.2 + c.0.2 ≡ q.1) × ((c.0.0.0 ≡ c.0.1.0) ⊎ (c.0.0.1 ≡ c.0.1.1)))))
+
+abbrev pub wire_prefix : List Copper → List ℕ → List Quad → Quad → Quad → ℕ → Type 0
+wire_prefix xs os hs q z n = (i : ℕ) → i < n →
+  wire_rule (item xs i) (node hs (owner os i)).0 q z
+
+-- A strictly increasing injection of all via vertices of this net into
+-- [0,budget). Each plated span consumes one slot regardless of layer count.
+abbrev pub via_on : List Quad → List Quad → ℕ → ℕ → Type 0
+via_on ns hs net i = ((node ns i).0 ≡ net) × ((node hs i).0 ≡ 2)
+
+abbrev pub earlier : List Quad → List Quad → List ℕ → ℕ → ℕ → ℕ → Type 0
+earlier ns hs ranks net slot n = (j : ℕ) → j < n →
+  via_on ns hs net j → owner ranks j < slot
+
+abbrev pub budget : List Quad → List Quad → List ℕ → Quad → ℕ → Type 0
+budget ns hs ranks q n = (i : ℕ) → i < n → via_on ns hs q.0 i →
+  (owner ranks i < q.2) × earlier ns hs ranks q.0 (owner ranks i) i
+
+abbrev pub jobs : List Copper → List ℕ → List Quad → List Quad → List ℕ →
+  List Quad → List Quad → ℕ → ℕ → ℕ → Type 0
+jobs xs os ns hs ranks qs zs nets layers n = (i : ℕ) → i < n →
+  let q = node qs i in
+  (q.0 < nets) × (0 < q.1) × (0 < q.3) × (q.3 ≤ layers) ×
+  budget ns hs ranks q (length ns) × wire_prefix xs os hs q (node zs i) (length xs)
+
+-- Component poses followed by exact physical pad centers. The fourth
+-- pose field is the requested rotation (4 means unconstrained).
+abbrev pub close_to : Quad → Quad → ℕ → Type 0
+close_to p a r =
+  let d = distance (p.0,p.1) (a.0,a.1) (a.0,a.1) in
+  d.0 ≤ sq r * d.1
+
+abbrev pub interior : Quad → Quad → Quad → Type 0
+interior p a b =
+  ((distance (p.0,p.1) (a.0,a.1) (b.0,b.1)).0 ≡ 0) ×
+  ((p.0 ≢ a.0) ⊎ (p.1 ≢ a.1)) × ((p.0 ≢ b.0) ⊎ (p.1 ≢ b.1))
+
+abbrev pub centered : ℕ → ℕ → Type 0
+centered x w = (x + x ≤ w) × (w ≤ x + x + 1)
+
+abbrev pub goal : List Quad → Quad → Quad → Quad → Quad → Type 0
+goal pts p e g board =
+  ((g.0 ≡ 0) × (p.0 ≡ g.1) × (p.1 ≡ g.2)) ⊎
+  (g.0 ≡ 1) ⊎
+  ((g.0 ≡ 2) × centered p.0 board.0 × centered p.1 board.1) ⊎
+  ((g.0 ≡ 3) × (e.0 ≡ board.2)) ⊎
+  ((g.0 ≡ 4) × (e.2 + board.2 ≡ board.0)) ⊎
+  ((g.0 ≡ 5) × (e.1 ≡ board.2)) ⊎
+  ((g.0 ≡ 6) × (e.3 + board.2 ≡ board.1)) ⊎
+  ((g.0 ≡ 7) × (g.1 < length pts) × close_to p (node pts g.1) g.2) ⊎
+  ((g.0 ≡ 8) × (g.1 < length pts) × (g.2 < length pts) ×
+    interior p (node pts g.1) (node pts g.2))
+
+abbrev pub apart : Quad → Quad → ℕ → Type 0
+apart a b gap = (a.2 + gap ≤ b.0) ⊎ (b.2 + gap ≤ a.0) ⊎
+  (a.3 + gap ≤ b.1) ⊎ (b.3 + gap ≤ a.1)
+
+abbrev pub spaced : List Quad → ℕ → Quad → ℕ → ℕ → Type 0
+spaced es i e gap n = (j : ℕ) → j < n → j ≢ i → apart e (node es j) gap
+
+abbrev pub pose_rule : List Quad → List Quad → Quad → Quad → ℕ → Type 0
+pose_rule pts es g board i =
+  let p = node pts i in let e = node es i in
+  (p.2 < 4) × ((p.3 ≡ 4) ⊎ (p.2 ≡ p.3)) ×
+  (e.0 ≤ p.0) × (p.0 ≤ e.2) × (e.1 ≤ p.1) × (p.1 ≤ e.3) ×
+  goal pts p e g board ×
+  (g.0 ≢ 0 → (board.2 ≤ e.0) × (board.2 ≤ e.1) ×
+    (e.2 + board.2 ≤ board.0) × (e.3 + board.2 ≤ board.1) ×
+    spaced es i e board.3 (length es))
+
+abbrev pub poses : List Quad → List Quad → List Quad → Quad → ℕ → Type 0
+poses pts es gs board n = (i : ℕ) → i < n → pose_rule pts es (node gs i) board i
+
+abbrev pub binds : Quad → Quad → Quad → Land → Pad → Type 0
+binds p e a d b =
+  (d.0.1 ≡ p.0) × (d.0.2 ≡ p.1) × (d.0.3 ≡ p.2) ×
+  (a.0 ≡ b.0.2) × (a.1 ≡ b.0.3) ×
+  (e.0 + e.0 + b.1.0 ≤ a.0 + a.0) × (a.0 + a.0 + b.1.0 ≤ e.2 + e.2) ×
+  (e.1 + e.1 + b.1.1 ≤ a.1 + a.1) × (a.1 + a.1 + b.1.1 ≤ e.3 + e.3)
+
+abbrev pub bindings : List Quad → List Quad → List ℕ → List Land → List Pad → ℕ → Type 0
+bindings pts es ids ds ps n = (i : ℕ) → i < n →
+  let v = owner ids i in (v < length es) ×
+  binds (node pts v) (node es v) (node pts (length es + i)) (land_at ds i) (pad_at ps i)
+
+-- A normalized bypass obligation names a supply pad and a same-net
+-- capacitor pad. Distances are measured at physical centers.
+abbrev pub bypass : List Pad → List Quad → ℕ → Type 0
+bypass ps bs n = (i : ℕ) → i < n →
+  let q = node bs i in let a = (pad_at ps q.0).0 in let b = (pad_at ps q.1).0 in
+  (q.0 < length ps) × (q.1 < length ps) × (q.0 ≢ q.1) ×
+  (0 < q.3) × (a.1 ≡ q.3) × (b.1 ≡ q.3) ×
+  close_to (a.2,a.3,0,0) (b.2,b.3,0,0) q.2
+
+-- Check both directions so each pair is subject to both net classes.
+abbrev pub class_row : List Copper → Copper → ℕ → ℕ → Type 0
+class_row xs a gap n = (j : ℕ) → j < n →
+  let b = item xs j in a.1 ≡ b.1 → a.2 ≢ b.2 →
+  trace_far a.0.0 a.0.1 b.0.0 b.0.1 (a.0.2 + b.0.2 + gap) ≡ true
+
+abbrev pub inset : ℕ → ℕ → ℕ → Type 0
+inset x margin bound = (margin ≤ x) × (x + margin ≤ bound)
+
+abbrev pub in_board : Copper → Quad → Type 0
+in_board a board =
+  let m = a.0.2 + board.2 in
+  (0 < a.1) × (a.1 ≤ board.3) ×
+  inset a.0.0.0 m board.0 × inset a.0.1.0 m board.0 ×
+  inset a.0.0.1 m board.1 × inset a.0.1.1 m board.1
+
+abbrev pub classes : List Copper → List ℕ → List Quad → List Quad → Quad → ℕ → Type 0
+classes xs os hs limits board n = (i : ℕ) → i < n →
+  let a = item xs i in let rule = node limits a.2 in
+  (a.2 < length limits) × in_board a board ×
+  ((node hs (owner os i)).0 ≡ 0 → rule.0 ≤ a.0.2 + a.0.2) ×
+  class_row xs a rule.1 (length xs)

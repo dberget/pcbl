@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>@board@ | PCBL</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111924;color:#cdd8e4;font:14px ui-monospace,monospace}
+header,footer{padding:14px 2vw;display:flex;align-items:center;gap:20px;flex-wrap:wrap;background:#1d2937}
+strong{color:#8ddac0}select,button{background:#111924;color:inherit;padding:5px;border:1px solid #546274}
+main{display:grid;grid-template-columns:1fr 315px}svg{display:block;width:100%;height:82vh}
+aside{padding:24px 18px;border-left:1px solid #344558;overflow:auto;max-height:82vh}
+h2{font-size:12px;color:#8da9c6;letter-spacing:.1em;margin:1.8em 0 .6em}h2:first-child{margin-top:0}
+pre{font:13px/1.6 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+footer{font-size:12px}button,[data-feature]{cursor:pointer}button{display:block;margin:5px 0;text-align:left;width:100%}
+button:hover,button.active{color:#8ddac0;border-color:#8ddac0}svg>g:last-of-type{pointer-events:none}
+@media(max-width:850px){main{display:block}svg{height:auto}aside{max-height:none}}
+details{margin-top:20px;color:#9ac8dc}summary{font-size:12px;cursor:pointer}
+</style>
+<header><b>PCBL / @board@</b>@layers@<button id="reset" style="width:auto">Overview</button><select aria-label="Net highlight">@nets@</select><strong>@intent@TPR2 PASS</strong></header>
+<main>@svg@
+<aside><h2>COPPER INSPECTOR</h2><div id="info">Select a trace, pad, via or fill to see its source and proof path.</div>
+<h2>PCBL SOURCE</h2><pre id="source"></pre><h2>PATH TO TERMINAL</h2><div id="walk"></div><details id="values" hidden><summary>COMPILE-TIME VALUES</summary><pre id="constants"></pre></details></aside></main>
+<footer>@dimensions@ &nbsp; Rattle verified normalized copper · Nominal geometry</footer>
+<script type="application/json" id="ir">@ir@</script>
+<script>
+const board=JSON.parse(document.getElementById("ir").textContent);
+const mm=n=>+(n/1e6).toFixed(5);
+for(const [name,[[x,y],[u,v]]] of Object.entries(board.plan?.keepouts_nm||{})){
+ const svg=document.querySelector("svg");
+ function annotate(tag,attrs){
+  const el=document.createElementNS(svg.namespaceURI,tag);
+  for(const [key,value] of Object.entries(attrs))el.setAttribute(key,value);
+  el.setAttribute("pointer-events","none");svg.append(el);return el;
+ }
+ annotate("rect",{x:mm(x),y:mm(y),width:mm(u-x),height:mm(v-y),fill:"#fbc65814",stroke:"#fbc658","stroke-width":.04,"stroke-dasharray":".16 .10"});
+ annotate("text",{x:mm(x)+.1,y:mm(y)+.4,fill:"#fbc658","font-size":.32}).textContent=name;
+}
+const values=Object.entries(board.constants);
+function reading(v){const m=v.display.match(/^(-?\d+)\x2f(\d+) (.+)$/);return m?"≈ "+(Number(m[1])/Number(m[2])).toPrecision(6)+" "+m[3]:v.display}
+if(values.length){document.getElementById("values").hidden=false;document.getElementById("constants").textContent=values.map(([k,v])=>k+" : "+v.type+" = "+reading(v)).join("\n");}
+const shapes=[...document.querySelectorAll("[data-feature]")],select=document.querySelector("select");
+const feature=i=>board.features[i], describe=f=>"#"+f.feature+" "+(f.pin||f.kind)+" · "+f.net;
+function show(i){
+ const f=feature(i),s=f.source,p=f.proof;
+ select.value=f.net_id;
+ document.getElementById("info").textContent=describe(f)+" / "+f.layers.join(" + ");
+ document.getElementById("source").textContent=s.input+":"+s.line+"\n"+s.text+(s.expanded?"\n\nExpanded line "+s.expanded_line+"\n"+s.expanded:"")+"\n\nTPR2 vertex "+p.vertex+"\nCopper records "+p.first_record+"–"+(p.first_record+p.records-1);
+ const job=board.plan?.routes.find(r=>r.net===f.net);
+ const pose=board.plan?.placements.find(p=>f.pin?.startsWith(p.reference+"."));
+ const details=[];
+ if(pose)details.push(pose.reference+" · "+pose.goal.kind+" · "+pose.rotation+"°\n("+pose.at_nm.map(mm).join(", ")+") mm");
+ if(job)details.push(job.net+" · "+mm(job.width_nm)+" mm wide\n"+mm(job.length_nm)+" mm routed · "+job.vias_nm.length+"/"+job.max_vias+" vias"+(job.avoid.length?"\nAvoid "+job.avoid.join(", "):""));
+ if(details.length)document.getElementById("source").textContent+="\n\n"+details.join("\n\n");
+ const walk=document.getElementById("walk"),path=new Set();walk.replaceChildren();
+ for(let k=i;!path.has(k);k=feature(k).proof.parent_feature){
+  path.add(k);const item=document.createElement("button"),g=feature(k);
+  item.textContent=describe(g);item.onclick=()=>show(g.feature);
+  if(i===k)item.className="active";walk.append(item);
+ }
+ shapes.forEach(n=>n.style.opacity=path.has(+n.dataset.feature)?1:+n.dataset.net===f.net_id?.65:.38);
+}
+shapes.forEach(n=>n.onclick=()=>show(+n.dataset.feature));
+document.querySelectorAll("[data-face]").forEach(c=>c.onchange=()=>document.querySelector('[data-layer="'+c.dataset.face+'"]').style.display=c.checked?"":"none");
+select.onchange=()=>{
+ document.getElementById("walk").replaceChildren();document.getElementById("source").textContent="";
+ document.getElementById("info").textContent="Select copper to inspect its proof path.";
+ shapes.forEach(n=>n.style.opacity=!select.value||n.dataset.net===select.value?1:.26);
+};
+document.getElementById("reset").onclick=()=>{select.value="";select.onchange()};
+const distances=[];for(const f of [...board.features].sort((a,b)=>a.proof.vertex-b.proof.vertex)){distances[f.feature]=f.proof.parent_feature===f.feature?0:1+distances[f.proof.parent_feature]}
+const depth=f=>distances[f.feature];
+const traces=board.features.filter(f=>f.kind==="trace");
+show(traces.reduce((best,f)=>depth(f)>depth(best)?f:best,traces[0]||feature(0)).feature);
+</script></html>

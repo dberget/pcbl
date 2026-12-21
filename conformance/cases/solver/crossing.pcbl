@@ -1,0 +1,34 @@
+// expect: pass
+// check: vias Y <= 0
+// check: layer Y B.Cu
+// The pads go through the board, so the back is free without a via.
+
+fab P {
+    min_trace_width: 0.15 mm;
+    min_clearance: 0.2 mm;
+    min_via_drill: 0.3 mm;
+    min_annular_ring: 0.15 mm;
+    copper_layers: 2;
+    min_hole_spacing: 0.25 mm;
+    min_part_spacing: 0.3 mm;
+}
+part H {
+    kind: connector;
+    pin 1: Passive;
+    pad 1 at (0, 0) mm circle 1 mm drill 0.6 mm;
+}
+part R {
+    kind: resistor;
+    pin 1: Passive; pad 1 at (-1, 0) mm rect 1 x 1.4 mm;
+    pin 2: Passive; pad 2 at (1, 0) mm rect 1 x 1.4 mm;
+}
+board Solve 24 x 16 mm {
+    place A: H at (2, 8) mm;
+    place B: H at (22, 8) mm;
+    place C: H at (12, 2) mm;
+    place D: H at (12, 14) mm;
+    net X { A.1, B.1 }
+    net Y { C.1, D.1 }
+    route X 0.4 mm on F.Cu: A.1 -> B.1;
+    route Y { width: 0.3 mm; prefer: B.Cu; max_vias: 0; }
+}

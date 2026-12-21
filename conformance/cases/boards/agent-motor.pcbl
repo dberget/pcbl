@@ -1,0 +1,357 @@
+// expect: pass
+// Written by an agent. The parts came from KiCad's libraries, CC-BY-SA with an exception for designs.
+
+// Driver for two brushed motors with a DRV8833. Supply 5 to 9 V, about 1 A for each motor, LED on a fault.
+
+fab Cheap_2L {
+    min_trace_width:  0.150 mm;
+    min_clearance:    0.150 mm;
+    min_via_drill:    0.300 mm;
+    min_annular_ring: 0.150 mm;
+    copper_layers:    2;
+    min_hole_spacing: 0.300 mm;
+    min_part_spacing: 0.250 mm;
+}
+
+// The chip's pads are 0.4 mm wide and 0.65 mm apart, so 0.4 mm is the widest track that can leave them.
+netclass Power  { trace_width >= 0.400 mm; clearance_to(any) >= 0.200 mm; }
+netclass Motor  { trace_width >= 0.400 mm; clearance_to(any) >= 0.200 mm; }
+netclass Ground { trace_width >= 0.300 mm; clearance_to(any) >= 0.200 mm; }
+netclass Signal { trace_width >= 0.200 mm; clearance_to(any) >= 0.150 mm; }
+
+// DRV8833PWP from KiCad's libraries: symbol Driver_Motor:DRV8833PWP, footprint Package_SO:HTSSOP-16-1EP_4.4x5mm_P0.65mm_EP3.4x5mm_Mask2.46x2.31mm
+// Dual H-Bridge Motor Driver, HTSSOP-16
+// Datasheet: http://www.ti.com/lit/ds/symlink/drv8833.pdf
+// Voltages and levels added from the DRV8833 datasheet (recommended limits, or absolute maximum where stated).
+// The thermal pad is changed. KiCad has 3.4 x 5 mm of copper with a 2.46 x 2.31 mm opening in the solder mask. The language
+// has no mask openings, so the pad here is the opening, which is what gets soldered, and the layout adds the copper around it.
+// The four holes are added: KiCad's version with holes uses 0.2 mm drills, which a cheap factory does not do.
+part Drv8833 {
+    kind: ic;
+    body 4.4 x 5 mm;
+    pin 1 SLEEP_N: Input accepts 0 V to 5.75 V low 0.5 V high 2.5 V;
+    pin 2 AOUT1: Output drives 0 V to VM;
+    pin 3 AISEN: Bidirectional accepts -0.5 V to 0.5 V;   // absolute maximum
+    pin 4 AOUT2: Output drives 0 V to VM;
+    pin 5 BOUT2: Output drives 0 V to VM;
+    pin 6 BISEN: Bidirectional accepts -0.5 V to 0.5 V;   // absolute maximum
+    pin 7 BOUT1: Output drives 0 V to VM;
+    pin 8 FAULT_N: Bidirectional accepts 0 V to 5.75 V;   // open-drain output, 0.5 V at 5 mA. An Output cannot say accepts
+    pin 9 BIN1: Input accepts 0 V to 5.75 V low 0.7 V high 2 V;   // 150k pull-down inside
+    pin 10 BIN2: Input accepts 0 V to 5.75 V low 0.7 V high 2 V;   // 150k pull-down inside
+    pin 11 VCP: Bidirectional drives VM to VM + 7 V;   // charge pump, upper bound
+    pin 12 VM: Power accepts 2.7 to 10.8 V;
+    pin 13 GND: Power accepts 0 V;
+    pin 14 VINT: Power drives 3.3 V +- 10%;   // internal regulator, not for outside loads
+    pin 15 AIN2: Input accepts 0 V to 5.75 V low 0.7 V high 2 V;   // 150k pull-down inside
+    pin 16 AIN1: Input accepts 0 V to 5.75 V low 0.7 V high 2 V;   // 150k pull-down inside
+    pin 17 GND: Passive;
+    pad 1 at (-2.8625, -2.275) mm roundrect 1.575 x 0.4 mm radius 0.1 mm;
+    pad 2 at (-2.8625, -1.625) mm roundrect 1.575 x 0.4 mm radius 0.1 mm;
+    pad 3 at (-2.8625, -0.975) mm roundrect 1.575 x 0.4 mm radius 0.1 mm;
+    pad 4 at (-2.8625, -0.325) mm roundrect 1.575 x 0.4 mm radius 0.1 mm;
+    pad 5 at (-2.8625, 0.325) mm roundrect 1.575 x 0.4 mm radius 0.1 mm;
+    pad 6 at (-2.8625, 0.975) mm roundrect 1.575 x 0.4 mm radius 0.1 mm;
+    pad 7 at (-2.8625, 1.625) mm roundrect 1.575 x 0.4 mm radius 0.1 mm;
+    pad 8 at (-2.8625, 2.275) mm roundrect 1.575 x 0.4 mm radius 0.1 mm;
+    pad 9 at (2.8625, 2.275) mm roundrect 1.575 x 0.4 mm radius 0.1 mm;
+    pad 10 at (2.8625, 1.625) mm roundrect 1.575 x 0.4 mm radius 0.1 mm;
+    pad 11 at (2.8625, 0.975) mm roundrect 1.575 x 0.4 mm radius 0.1 mm;
+    pad 12 at (2.8625, 0.325) mm roundrect 1.575 x 0.4 mm radius 0.1 mm;
+    pad 13 at (2.8625, -0.325) mm roundrect 1.575 x 0.4 mm radius 0.1 mm;
+    pad 14 at (2.8625, -0.975) mm roundrect 1.575 x 0.4 mm radius 0.1 mm;
+    pad 15 at (2.8625, -1.625) mm roundrect 1.575 x 0.4 mm radius 0.1 mm;
+    pad 16 at (2.8625, -2.275) mm roundrect 1.575 x 0.4 mm radius 0.1 mm;
+    pad 17 at (0, 0) mm rect 2.46 x 2.31 mm;
+    pad 17 at (-0.7, -0.6) mm circle 0.6 mm drill 0.3 mm;
+    pad 17 at (-0.7, 0.6) mm circle 0.6 mm drill 0.3 mm;
+    pad 17 at (0.7, -0.6) mm circle 0.6 mm drill 0.3 mm;
+    pad 17 at (0.7, 0.6) mm circle 0.6 mm drill 0.3 mm;
+}
+// C from KiCad's libraries: symbol Device:C, footprint Capacitor_SMD:C_0603_1608Metric
+// Unpolarized capacitor
+part C0603_50V {
+    kind: capacitor;
+    rated 50 V;
+    body 1.6 x 0.8 mm;
+    pin 1: Passive;
+    pin 2: Passive;
+    pad 1 at (-0.775, 0) mm roundrect 0.9 x 0.95 mm radius 0.225 mm;
+    pad 2 at (0.775, 0) mm roundrect 0.9 x 0.95 mm radius 0.225 mm;
+}
+// C from KiCad's libraries: symbol Device:C, footprint Capacitor_SMD:C_0603_1608Metric
+// Unpolarized capacitor
+part C0603_16V {
+    kind: capacitor;
+    rated 16 V;
+    body 1.6 x 0.8 mm;
+    pin 1: Passive;
+    pin 2: Passive;
+    pad 1 at (-0.775, 0) mm roundrect 0.9 x 0.95 mm radius 0.225 mm;
+    pad 2 at (0.775, 0) mm roundrect 0.9 x 0.95 mm radius 0.225 mm;
+}
+// C from KiCad's libraries: symbol Device:C, footprint Capacitor_SMD:C_1206_3216Metric
+// Unpolarized capacitor
+part C1206_25V {
+    kind: capacitor;
+    rated 25 V;
+    body 3.2 x 1.6 mm;
+    pin 1: Passive;
+    pin 2: Passive;
+    pad 1 at (-1.475, 0) mm roundrect 1.15 x 1.8 mm radius 0.25 mm;
+    pad 2 at (1.475, 0) mm roundrect 1.15 x 1.8 mm radius 0.25 mm;
+}
+// C_Polarized from KiCad's libraries: symbol Device:C_Polarized, footprint Capacitor_SMD:CP_Elec_6.3x7.7
+// Polarized capacitor
+part CElec_25V {
+    kind: capacitor;
+    rated 25 V;
+    body 6.6 x 6.6 mm;
+    pin 1: Passive;
+    pin 2: Passive;
+    pad 1 at (-2.7, 0) mm roundrect 3.5 x 1.6 mm radius 0.25 mm;
+    pad 2 at (2.7, 0) mm roundrect 3.5 x 1.6 mm radius 0.25 mm;
+}
+// R from KiCad's libraries: symbol Device:R, footprint Resistor_SMD:R_0603_1608Metric
+// Resistor
+part R0603 {
+    kind: resistor;
+    body 1.6 x 0.825 mm;
+    pin 1: Passive;
+    pin 2: Passive;
+    pad 1 at (-0.825, 0) mm roundrect 0.8 x 0.95 mm radius 0.2 mm;
+    pad 2 at (0.825, 0) mm roundrect 0.8 x 0.95 mm radius 0.2 mm;
+}
+// R from KiCad's libraries: symbol Device:R, footprint Resistor_SMD:R_1206_3216Metric
+// Resistor
+part RSense1206 {
+    kind: resistor;
+    body 3.2 x 1.6 mm;
+    pin 1: Passive;
+    pin 2: Passive;
+    pad 1 at (-1.4625, 0) mm roundrect 1.125 x 1.75 mm radius 0.25 mm;
+    pad 2 at (1.4625, 0) mm roundrect 1.125 x 1.75 mm radius 0.25 mm;
+}
+// LED from KiCad's libraries: symbol Device:LED, footprint LED_SMD:LED_0805_2012Metric
+// Light emitting diode
+part LedRed {
+    kind: led;
+    body 2 x 1.2 mm;
+    pin 1 K: Passive;
+    pin 2 A: Passive;
+    pad 1 at (-0.9375, 0) mm roundrect 0.975 x 1.4 mm radius 0.24375 mm;
+    pad 2 at (0.9375, 0) mm roundrect 0.975 x 1.4 mm radius 0.24375 mm;
+}
+// Screw_Terminal_01x02 from KiCad's libraries: symbol Connector:Screw_Terminal_01x02, footprint TerminalBlock_Phoenix:TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal
+// Generic screw terminal, single row, 01x02, script generated (kicad-library-utils/schlib/autogen/connector/)
+part Terminal2 {
+    kind: connector;
+    body 10.16 x 9.8 mm at (2.54, -0.3) mm;
+    pin 1 Pin_1: Passive;
+    pin 2 Pin_2: Passive;
+    pad 1 at (0, 0) mm roundrect 2.6 x 2.6 mm radius 0.25 mm drill 1.3 mm;
+    pad 2 at (5.08, 0) mm circle 2.6 mm drill 1.3 mm;
+}
+// Conn_01x08_Pin from KiCad's libraries: symbol Connector:Conn_01x08_Pin, footprint Connector_PinHeader_2.54mm:PinHeader_1x08_P2.54mm_Vertical
+// Generic connector, single row, 01x08, script generated
+part Header8 {
+    kind: connector;
+    body 2.54 x 20.32 mm at (0, 8.89) mm;
+    pin 1 Pin_1: Passive;
+    pin 2 Pin_2: Passive;
+    pin 3 Pin_3: Passive;
+    pin 4 Pin_4: Passive;
+    pin 5 Pin_5: Passive;
+    pin 6 Pin_6: Passive;
+    pin 7 Pin_7: Passive;
+    pin 8 Pin_8: Passive;
+    pad 1 at (0, 0) mm rect 1.7 x 1.7 mm drill 1 mm;
+    pad 2 at (0, 2.54) mm circle 1.7 mm drill 1 mm;
+    pad 3 at (0, 5.08) mm circle 1.7 mm drill 1 mm;
+    pad 4 at (0, 7.62) mm circle 1.7 mm drill 1 mm;
+    pad 5 at (0, 10.16) mm circle 1.7 mm drill 1 mm;
+    pad 6 at (0, 12.7) mm circle 1.7 mm drill 1 mm;
+    pad 7 at (0, 15.24) mm circle 1.7 mm drill 1 mm;
+    pad 8 at (0, 17.78) mm circle 1.7 mm drill 1 mm;
+}
+
+circuit MotorDriver {
+    size           <= 50 x 45 mm;
+    edge_clearance >= 0.500 mm;
+
+    use U1: Drv8833 "DRV8833PWP";
+    use J1: Terminal2 "5-9V IN";
+    use J2: Terminal2 "MOTOR A";
+    use J3: Terminal2 "MOTOR B";
+    use J4: Header8 "LOGIC";
+    use C1: C1206_25V "10u X7R 25V";       // VM, the datasheet's 10 uF
+    use C2: C0603_50V "100n X7R 50V";      // VM, high frequencies
+    use C3: C0603_50V "10n X7R 50V";       // charge pump, VCP to VM
+    use C4: C0603_16V "2u2 X7R 16V";       // VINT
+    use C5: CElec_25V "100u 25V";          // VM bulk, for motor start and braking
+    use R1: RSense1206 "0R2 1% 0.5W";      // 200 mV / 0.2 ohm = 1.0 A
+    use R2: RSense1206 "0R2 1% 0.5W";
+    use R3: R0603 "10k";                   // fault pull-up
+    use R4: R0603 "10k";                   // sleep pull-up: awake unless the header pulls it low
+    use R5: R0603 "680R";                  // LED: 1.5 mA at 3.3 V, 4 mA at 5 V (the open drain is specified at 5 mA)
+    use D1: LedRed "red FAULT";
+
+    net VM: Power at 4.5 to 10 V { J1.1, U1.VM, C1.1, C2.1, C3.1, C5.1 }     // 5 to 9 V with 10% margin
+    net GND: Ground at 0 V { J1.2, J4.5, U1.13, U1.17, C1.2, C2.2, C4.2, C5.2, R1.2, R2.2 }
+
+    net VCP: Signal  { U1.VCP, C3.2 }
+    net VINT: Signal { U1.VINT, C4.1 }
+
+    net AOUT1: Motor { U1.AOUT1, J2.1 }
+    net AOUT2: Motor { U1.AOUT2, J2.2 }
+    net BOUT2: Motor { U1.BOUT2, J3.1 }
+    net BOUT1: Motor { U1.BOUT1, J3.2 }
+    net ASENSE: Motor at 0 to 0.24 V { U1.AISEN, R1.1 }
+    net BSENSE: Motor at 0 to 0.24 V { U1.BISEN, R2.1 }
+
+    // From the header: 3.3 V or 5 V logic. VIO only feeds the pull-ups and the LED.
+    net VIO: Signal at 3.0 to 5.5 V { J4.4, R3.1, R4.1, R5.1 }
+    net SLEEP_N: Signal at 0 to 5.5 V low 0.4 V high 2.6 V { J4.1, U1.SLEEP_N, R4.2 }
+    net AIN1: Signal at 0 to 5.5 V low 0.4 V high 2.4 V { J4.2, U1.AIN1 }
+    net AIN2: Signal at 0 to 5.5 V low 0.4 V high 2.4 V { J4.3, U1.AIN2 }
+    net BIN2: Signal at 0 to 5.5 V low 0.4 V high 2.4 V { J4.6, U1.BIN2 }
+    net BIN1: Signal at 0 to 5.5 V low 0.4 V high 2.4 V { J4.7, U1.BIN1 }
+    net FAULT_N: Signal at 0 to 5.5 V { J4.8, U1.FAULT_N, R3.2, D1.K }
+    net LED_A: Signal { D1.A, R5.2 }
+}
+
+rule inputs_connected {
+    forall p in board.pins where p.dir == Input: connected(p);
+}
+
+// Every supply pin of the chip (VM and VINT) has a capacitor to ground close by.
+rule decoupling_proximity {
+    forall ic in board.ics, p in ic.power_pins where p.net != GND:
+        exists c in board.capacitors where c.connects(p.net, GND):
+            distance(p.pad, c.pad_on(p.net)) <= 3.000 mm;
+}
+
+// The datasheet's 10 uF for VM, by value, since the rule above is met by the 100 nF alone.
+rule vm_10uF_close {
+    forall ic in board.ics, p in ic.pins where p.net == VM:
+        exists c in board.capacitors where c.connects(VM, GND) && c.value == "10u X7R 25V":
+            distance(p.pad, c.pad_on(VM)) <= 8.000 mm;
+}
+
+rule bulk_at_the_terminal {
+    forall j in board.connectors, p in j.pins where p.net == VM:
+        exists c in board.capacitors where c.connects(VM, GND) && c.value == "100u 25V":
+            distance(p.pad, c.pad_on(VM)) <= 12.000 mm;
+}
+
+rule charge_pump_close {
+    forall ic in board.ics, p in ic.pins where p.net == VCP:
+        exists c in board.capacitors where c.connects(VCP, VM):
+            distance(p.pad, c.pad_on(VCP)) <= 5.000 mm;
+}
+
+rule sense_resistors_close {
+    forall ic in board.ics, p in ic.pins where p.net == ASENSE || p.net == BSENSE:
+        exists r in board.resistors where r.connects(p.net, GND):
+            distance(p.pad, r.pad_on(p.net)) <= 6.000 mm;
+}
+// --- layout ---
+layout MotorDriver 43 x 31.3 mm {
+    place J1 at (32, 4.8) mm rotate 180;       // supply, wires from the top
+    place J2 at (4.8, 11.2) mm rotate 270;     // motors, wires from the left
+    place J3 at (4.8, 21.72) mm rotate 270;
+    place J4 at (41, 10) mm;
+    place U1 at (22, 19) mm;
+    place C5 at (34.7, 13.8) mm;
+    place C2 at (27.4, 20.1) mm rotate 270;
+    place C3 at (29.6, 20.1) mm rotate 270;
+    place C1 at (32, 20.8) mm rotate 270;
+    place C4 at (27.4, 17.25) mm rotate 90;
+    place R1 at (13.94, 14.2) mm rotate 180;
+    place R2 at (13.94, 23.8) mm rotate 180;
+    place R4 at (40.2, 6.8) mm rotate 180;
+    place R3 at (36, 29.2) mm rotate 90;
+    place R5 at (32, 30.025) mm rotate 180;
+    place D1 at (28, 30.025) mm;
+
+    // Supply: 1.5 mm down from the terminal, past the bulk capacitor
+    route VM 1.5 mm on F.Cu: J1.1 -> C5.1 -> (32 mm, C1.1.y);
+    route VM 1.2 mm on F.Cu: (32 mm, C1.1.y) -> C3.1 -> C2.1;
+    route VM 0.4 mm on F.Cu: U1.VM -> C2.1;
+    route VCP 0.25 mm on F.Cu: U1.VCP -> (26.4, 19.975) mm -> (26.4, 22.1) mm -> (C3.2.x, 22.1 mm) -> C3.2;
+    route VINT 0.3 mm on F.Cu: U1.VINT -> C4.1;
+
+    // Motor A: narrow at the chip, 1 mm after that
+    route AOUT1 0.4 mm on F.Cu: U1.AOUT1 -> (17.4, 17.375) mm -> (17.4, 16.6) mm;
+    route AOUT1 1 mm on F.Cu: (17.4, 16.6) mm -> (17.4, 12.7) mm -> (15.9, 11.2) mm -> J2.1;
+    route ASENSE 0.4 mm on F.Cu: U1.AISEN -> (16.2, 18.025) mm;
+    route ASENSE 0.5 mm on F.Cu: (16.2, 18.025) mm -> (16.2 mm, R1.1.y) -> R1.1;
+    route AOUT2 0.4 mm on F.Cu: U1.AOUT2 -> (15.4, 18.675) mm -> (15, 18.3) mm;
+    route AOUT2 1 mm on F.Cu: (15, 18.3) mm -> (8.5, 18.3) mm -> (6.48, 16.28) mm -> J2.2;
+
+    // Motor B: the mirror image
+    route BOUT1 0.4 mm on F.Cu: U1.BOUT1 -> (17.4, 20.625) mm -> (17.4, 21.4) mm;
+    route BOUT1 1 mm on F.Cu: (17.4, 21.4) mm -> (17.4, 25.3) mm -> (15.9, 26.8) mm -> J3.2;
+    route BSENSE 0.4 mm on F.Cu: U1.BISEN -> (16.2, 19.975) mm;
+    route BSENSE 0.5 mm on F.Cu: (16.2, 19.975) mm -> (16.2 mm, R2.1.y) -> R2.1;
+    route BOUT2 0.4 mm on F.Cu: U1.BOUT2 -> (15.4, 19.325) mm -> (15, 19.7) mm;
+    route BOUT2 1 mm on F.Cu: (15, 19.7) mm -> (8.5, 19.7) mm -> (6.48, 21.72) mm -> J3.1;
+
+    // Logic. Three lines pass under the supply on the back.
+    route SLEEP_N 0.2 mm on F.Cu: U1.SLEEP_N -> (U1.SLEEP_N.x, 13.5 mm);
+    via SLEEP_N at (U1.SLEEP_N.x, 13.5 mm) size 0.6 mm drill 0.3 mm;
+    route SLEEP_N 0.2 mm on B.Cu: (U1.SLEEP_N.x, 13.5 mm) -> (37.5, 13.5) mm -> J4.1;
+    route SLEEP_N 0.2 mm on F.Cu: J4.1 -> (R4.2.x, J4.1.y) -> R4.2;
+    route AIN1 0.2 mm on F.Cu: U1.AIN1 -> (U1.AIN1.x, 14.6 mm);
+    via AIN1 at (U1.AIN1.x, 14.6 mm) size 0.6 mm drill 0.3 mm;
+    route AIN1 0.2 mm on B.Cu: (U1.AIN1.x, 14.6 mm) -> (38.94, 14.6) mm -> J4.2;
+    route AIN2 0.2 mm on F.Cu: U1.AIN2 -> (26.2, 17.375) mm -> (26.2, 15.6) mm;
+    via AIN2 at (26.2, 15.6) mm size 0.6 mm drill 0.3 mm;
+    route AIN2 0.2 mm on B.Cu: (26.2, 15.6) mm -> (40.48, 15.6) mm -> J4.3;
+    route BIN2 0.2 mm on F.Cu: U1.BIN2 -> (25.95, 20.625) mm -> (25.95, 23.9) mm -> (39.8, 23.9) mm -> J4.6;
+    route BIN1 0.2 mm on F.Cu: U1.BIN1 -> (U1.BIN1.x, 24.7 mm) -> (40.46, 24.7) mm -> J4.7;
+    route FAULT_N 0.25 mm on F.Cu: U1.FAULT_N -> (U1.FAULT_N.x, J4.8.y) -> J4.8;
+    route FAULT_N 0.25 mm on F.Cu: R3.2 -> (R3.2.x, J4.8.y);
+    route FAULT_N 0.25 mm on F.Cu: D1.K -> (D1.K.x, J4.8.y);
+    route LED_A 0.25 mm on F.Cu: D1.A -> R5.2;
+    route VIO 0.25 mm on F.Cu: J4.4 -> (42.35, 17.62) mm -> (42.35, 30.025) mm -> R3.1 -> R5.1;
+    route VIO 0.25 mm on F.Cu: (42.35, 17.62) mm -> (42.35, 6.8) mm -> R4.1;
+
+    // Ground: a pour on both sides, joined by vias near what needs them
+    route GND 0.4 mm on F.Cu: U1.13 -> (23 mm, U1.13.y);
+    // Wide copper through the thermal pad, to lead the chip's heat out into both pours. The first six vias are
+    // under the chip but outside the soldered pad
+    route GND 2.5 mm on F.Cu: (22, 15.6) mm -> (22, 24.5) mm;
+    route GND 2.5 mm on B.Cu: (22, 15.6) mm -> (22, 24.5) mm;
+    via GND at (21.2, 17.2) mm size 0.6 mm drill 0.3 mm;
+    via GND at (22, 17.2) mm size 0.6 mm drill 0.3 mm;
+    via GND at (22.8, 17.2) mm size 0.6 mm drill 0.3 mm;
+    via GND at (21.2, 20.8) mm size 0.6 mm drill 0.3 mm;
+    via GND at (22, 20.8) mm size 0.6 mm drill 0.3 mm;
+    via GND at (22.8, 20.8) mm size 0.6 mm drill 0.3 mm;
+    via GND at (21.2, 15) mm size 0.7 mm drill 0.3 mm;
+    via GND at (22.8, 15) mm size 0.7 mm drill 0.3 mm;
+    via GND at (21.2, 23.2) mm size 0.7 mm drill 0.3 mm;
+    via GND at (22.8, 23.2) mm size 0.7 mm drill 0.3 mm;
+    via GND at (21.2, 24.6) mm size 0.7 mm drill 0.3 mm;
+    via GND at (22.8, 24.6) mm size 0.7 mm drill 0.3 mm;
+
+    route GND 1 mm on F.Cu: R1.2 -> (10.6, 14.2) mm;
+    via GND at (11.4, 14.2) mm size 0.8 mm drill 0.4 mm;
+    via GND at (10.4, 14.2) mm size 0.8 mm drill 0.4 mm;
+    route GND 1 mm on F.Cu: R2.2 -> (10.6, 23.8) mm;
+    via GND at (11.4, 23.8) mm size 0.8 mm drill 0.4 mm;
+    via GND at (10.4, 23.8) mm size 0.8 mm drill 0.4 mm;
+
+    route GND 0.4 mm on F.Cu: C4.2 -> (28.5, 16.475) mm;
+    via GND at (28.5, 16.475) mm size 0.6 mm drill 0.3 mm;
+    route GND 0.4 mm on F.Cu: C2.2 -> (28.45, 20.875) mm;
+    via GND at (28.45, 20.875) mm size 0.6 mm drill 0.3 mm;
+    route GND 0.8 mm on F.Cu: C1.2 -> (34.4, 22.275) mm;
+    via GND at (33.5, 22.275) mm size 0.8 mm drill 0.4 mm;
+    via GND at (34.5, 22.275) mm size 0.8 mm drill 0.4 mm;
+    route GND 1 mm on F.Cu: C5.2 -> (37.4, 16.3) mm;
+    via GND at (37.4, 16.4) mm size 0.8 mm drill 0.4 mm;
+    pour GND on F.Cu;
+    pour GND on B.Cu;
+}

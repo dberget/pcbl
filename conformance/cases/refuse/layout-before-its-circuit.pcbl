@@ -1,0 +1,128 @@
+// expect: fail circuit | layout
+
+layout Blinker 26 x 20 mm {
+    place U1 at (15, 10) mm;
+    place C2 at (15, 5.8) mm rotate 180;
+    place R1 at (21.5, 7.365) mm rotate 270;
+    place R2 at (21.5, 11.365) mm rotate 270;
+    place C1 at (21.5, 15.365) mm rotate 270;
+    place R3 at (8.5, 10.635) mm rotate 180;
+    place D1 at (7.5, 13.5) mm rotate 270;
+
+    route VCC 0.5 mm on F.Cu: J1.1 -> (J1.1.x, 3.5 mm) -> (C2.1.x, 3.5 mm) -> C2.1;
+    route VCC 0.5 mm on F.Cu: C2.1 -> (R1.1.x, C2.1.y) -> R1.1;
+    route VCC 0.5 mm on F.Cu: U1.VCC -> (U1.VCC.x, C2.1.y);
+    route VCC 0.4 mm on F.Cu: U1.RESET -> (U1.RESET.x, 14 mm);
+    route VCC 0.5 mm on B.Cu: (U1.RESET.x, 14 mm) -> (U1.RESET.x, 3.5 mm);
+    via VCC at (U1.RESET.x, 14 mm)  size 0.8 mm drill 0.4 mm;
+    via VCC at (U1.RESET.x, 3.5 mm) size 0.8 mm drill 0.4 mm;
+
+    route GND 0.5 mm on F.Cu: U1.GND -> (10 mm, U1.GND.y) -> (10 mm, J1.2.y) -> J1.2;
+    route GND 0.5 mm on F.Cu: C2.2 -> (10 mm, C2.2.y) -> (10 mm, J1.2.y);
+    route GND 0.5 mm on F.Cu: C1.2 -> (C1.2.x, 18 mm) -> (J1.2.x, 18 mm) -> J1.2;
+    route GND 0.5 mm on F.Cu: D1.K -> (D1.K.x, 18 mm);
+
+    route DIS 0.25 mm on F.Cu: U1.DISCH -> (R1.2.x, U1.DISCH.y) -> R1.2;
+    route DIS 0.25 mm on F.Cu: (R1.2.x, U1.DISCH.y) -> R2.1;
+    route TIM 0.25 mm on F.Cu: U1.TRIG -> (15 mm, U1.TRIG.y) -> (15 mm, U1.THRES.y) -> U1.THRES;
+    route TIM 0.25 mm on F.Cu: U1.THRES -> (19.6 mm, U1.THRES.y) -> (19.6 mm, R2.2.y) -> R2.2;
+    route TIM 0.25 mm on F.Cu: R2.2 -> C1.1;
+    route OUT 0.25 mm on F.Cu: U1.OUT -> R3.1;
+    route LED 0.25 mm on F.Cu: R3.2 -> D1.A;
+}
+
+// The contract for a 555 timer that blinks an LED. It has everything that the
+// board must be, and no copper. blinker.layout.pcbl is one way to meet it.
+
+fab Example_2L {
+    min_trace_width:  0.127 mm;
+    min_clearance:    0.127 mm;
+    min_via_drill:    0.300 mm;
+    min_annular_ring: 0.130 mm;
+    copper_layers:    2;
+    min_hole_spacing: 0.250 mm;   // between any two holes, whatever their nets
+    min_part_spacing: 0.250 mm;   // between pads and bodies of different parts
+}
+
+netclass Power {
+    trace_width       >= 0.400 mm;
+    clearance_to(any) >= 0.200 mm;
+}
+
+part Header2 {
+    kind: connector;
+    pin 1: Passive;
+    pin 2: Passive;
+    pad 1 at (0, 0) mm rect 1.7 x 1.7 mm drill 1 mm;
+    pad 2 at (0, 2.54) mm circle 1.7 mm drill 1 mm;
+}
+
+part Timer555 {
+    kind: ic;
+    body 3.9 x 4.9 mm;
+    pin 1 GND: Power;     pad 1 at (-2.7, -1.905) mm rect 1.55 x 0.6 mm;
+    pin 2 TRIG: Input;    pad 2 at (-2.7, -0.635) mm rect 1.55 x 0.6 mm;
+    pin 3 OUT: Output;    pad 3 at (-2.7,  0.635) mm rect 1.55 x 0.6 mm;
+    pin 4 RESET: Input;   pad 4 at (-2.7,  1.905) mm rect 1.55 x 0.6 mm;
+    pin 5 CTRL: Input;    pad 5 at ( 2.7,  1.905) mm rect 1.55 x 0.6 mm;
+    pin 6 THRES: Input;   pad 6 at ( 2.7,  0.635) mm rect 1.55 x 0.6 mm;
+    pin 7 DISCH: Output;  pad 7 at ( 2.7, -0.635) mm rect 1.55 x 0.6 mm;
+    pin 8 VCC: Power;     pad 8 at ( 2.7, -1.905) mm rect 1.55 x 0.6 mm;
+}
+
+part R0805 {
+    kind: resistor;
+    pin 1: Passive;  pad 1 at (-1, 0) mm rect 1 x 1.4 mm;
+    pin 2: Passive;  pad 2 at ( 1, 0) mm rect 1 x 1.4 mm;
+}
+
+part C0805 {
+    kind: capacitor;
+    pin 1: Passive;  pad 1 at (-1, 0) mm rect 1 x 1.4 mm;
+    pin 2: Passive;  pad 2 at ( 1, 0) mm rect 1 x 1.4 mm;
+}
+
+part Led0805 {
+    kind: led;
+    pin A: Passive;  pad A at (-1, 0) mm rect 1 x 1.4 mm;
+    pin K: Passive;  pad K at ( 1, 0) mm rect 1 x 1.4 mm;
+}
+
+circuit Blinker {
+    size              <= 30 x 25 mm;
+    edge_clearance    >= 0.300 mm;
+
+    use J1: Header2;
+    use U1: Timer555 "555";
+    use C2: C0805 "100n";
+    use R1: R0805 "10k";
+    use R2: R0805 "68k";
+    use C1: C0805 "10u";
+    use R3: R0805 "1k";
+    use D1: Led0805 "red";
+
+    // The enclosure decides where the connector goes.
+    place J1 at (3, 5.8) mm;
+
+    net VCC: Power { J1.1, U1.VCC, U1.RESET, C2.1, R1.1 }
+    net GND: Power { J1.2, U1.GND, C2.2, C1.2, D1.K }
+    net DIS { U1.DISCH, R1.2, R2.1 }
+    net TIM { U1.THRES, U1.TRIG, R2.2, C1.1 }
+    net OUT { U1.OUT, R3.1 }
+    net LED { R3.2, D1.A }
+    unused U1.CTRL: "Internal divider sets the threshold";
+}
+
+rule no_floating_inputs {
+    forall p in board.pins where p.dir == Input:
+        connected(p) || explicitly_terminated(p);
+}
+
+rule decoupling_proximity {
+    forall ic in board.ics, vcc in ic.power_pins where vcc.net != GND:
+        exists cap in board.capacitors where cap.connects(vcc.net, GND):
+            distance(vcc.pad, cap.pad_on(vcc.net)) <= 3.000 mm;
+}
+
+// A layout for blinker.contract.pcbl. Only placement and copper are allowed here.
+

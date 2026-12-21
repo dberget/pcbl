@@ -1,0 +1,366 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Bounded deterministic search over footprint origins and quarter turns.
+use crate::{
+    board::{add, dist, rotate},
+    lang::*,
+};
+use anyhow::{bail, ensure, Context, Result};
+use std::collections::BTreeMap as Map;
+
+type Pose = (Pt, usize);
+type Placed = Map<String, Pose>;
+type Parts<'a> = Map<String, &'a Part>;
+#[derive(Clone, Copy)]
+struct Rect {
+    lo: Pt,
+    hi: Pt,
+}
+impl Rect {
+    fn shifted(self, p: Pt) -> Self {
+        Self {
+            lo: add(self.lo, p),
+            hi: add(self.hi, p),
+        }
+    }
+    fn fits(self, d: &Design, occupied: &[Rect], gap: i64) -> bool {
+        let e = d.edge.unwrap_or(d.fab["min_clearance"]);
+        self.lo.0 >= e
+            && self.lo.1 >= e
+            && self.hi.0 <= d.size.0 - e
+            && self.hi.1 <= d.size.1 - e
+            && occupied.iter().all(|r| {
+                self.hi.0 + gap <= r.lo.0
+                    || self.lo.0 >= r.hi.0 + gap
+                    || self.hi.1 + gap <= r.lo.1
+                    || self.lo.1 >= r.hi.1 + gap
+            })
+    }
+}
+fn envelope(p: &Part, rot: usize) -> Rect {
+    let mut rect = Rect {
+        lo: (0, 0),
+        hi: (0, 0),
+    };
+    let mut include = |at: Pt, (w, h): Pt| {
+        let (w, h) = ((w + 1) / 2, (h + 1) / 2);
+        for dx in [-w, w] {
+            for dy in [-h, h] {
+                let (x, y) = rotate(add(at, (dx, dy)), rot);
+                rect.lo.0 = rect.lo.0.min(x);
+                rect.lo.1 = rect.lo.1.min(y);
+                rect.hi.0 = rect.hi.0.max(x);
+                rect.hi.1 = rect.hi.1.max(y);
+            }
+        }
+    };
+    if let Some(wh) = p.body {
+        include(p.offset, wh)
+    }
+    for &(at, d) in &p.holes {
+        include(at, (d, d))
+    }
+    for pad in &p.pads {
+        include(pad.at, pad.size)
+    }
+    rect
+}
+fn target<'a>(parts: &Parts, key: &'a str) -> Result<(&'a str, Pt)> {
+    if parts.contains_key(key) {
+        return Ok((key, (0, 0)));
+    }
+    let (id, pin) = key
+        .rsplit_once('.')
+        .with_context(|| format!("unknown placement target {key}"))?;
+    let part = parts
+        .get(id)
+        .with_context(|| format!("unknown component {id}"))?;
+    let n = part
+        .pins
+        .iter()
+        .find(|p| {
+            p.num == pin
+                || (p.alias == pin && part.pins.iter().filter(|v| v.alias == pin).count() == 1)
+        })
+        .with_context(|| format!("unknown placement pin {key}"))?;
+    let mut pads = part.pads.iter().filter(|a| a.num == n.num);
+    let at = pads.next().context("pin without a pad")?.at;
+    ensure!(pads.next().is_none(), "ambiguous placement anchor {key}");
+    Ok((id, at))
+}
+fn location(parts: &Parts, placed: &Placed, key: &str) -> Result<Pt> {
+    let (id, offset) = target(parts, key)?;
+    let (at, r) = placed
+        .get(id)
+        .with_context(|| format!("missing placement for {id}"))?;
+    Ok(add(*at, rotate(offset, *r)))
+}
+fn dependencies(goal: &Goal) -> Vec<&str> {
+    match goal {
+        Goal::Between(a, b) => vec![a, b],
+        Goal::Near(a, _) => vec![a],
+        _ => vec![],
+    }
+}
+fn gcd(mut a: i64, mut b: i64) -> i64 {
+    while b != 0 {
+        (a, b) = (b, a % b)
+    }
+    a
+}
+
+struct Search<'a> {
+    d: &'a Design,
+    parts: Parts<'a>,
+    order: Vec<String>,
+    gap: i64,
+    remaining: usize,
+    deepest: usize,
+}
+impl Search<'_> {
+    fn candidates(&self, id: &str, placed: &Placed, occupied: &[Rect]) -> Result<Vec<Pose>> {
+        let spec = &self.d.top.intents[id];
+        let (w, h) = self.d.size;
+        let center = (w / 2, h / 2);
+        let edge = self.d.edge.unwrap_or(self.d.fab["min_clearance"]);
+        let resolve = |s: &str| location(&self.parts, placed, s);
+        // Score a pose by its distance to connected terminals already fixed.
+        let mut wires = vec![];
+        for net in &self.d.top.nets {
+            for pin in &net.pins {
+                if !pin.starts_with(&format!("{id}.")) {
+                    continue;
+                }
+                if let Ok((_, offset)) = target(&self.parts, pin) {
+                    for other in &net.pins {
+                        if let Ok(q) = resolve(other) {
+                            wires.push((offset, q))
+                        }
+                    }
+                }
+            }
+        }
+        let mut choices = vec![];
+        for r in 0..4 {
+            if spec.rot.is_some_and(|v| v != r) {
+                continue;
+            }
+            let rect = envelope(self.parts[id], r);
+            let mut propose = |at: Pt, ideal: Pt| {
+                if !rect.shifted(at).fits(self.d, occupied, self.gap) {
+                    return;
+                }
+                let wire: i128 = wires
+                    .iter()
+                    .map(|&(p, q)| dist(add(at, rotate(p, r)), q))
+                    .sum();
+                choices.push((dist(at, ideal) + wire, r, at));
+            };
+            match &spec.goal {
+                Goal::Center => propose(center, center),
+                Goal::Edge(side) => {
+                    let vertical = matches!(side.as_str(), "left" | "right");
+                    let n = if vertical { h } else { w };
+                    let step = 250000.max(n / 1024);
+                    for k in -(n / 2 / step)..=n / 2 / step {
+                        let t = n / 2 + k * step;
+                        let at = match side.as_str() {
+                            "left" => (edge - rect.lo.0, t),
+                            "right" => (w - edge - rect.hi.0, t),
+                            "top" => (t, edge - rect.lo.1),
+                            _ => (t, h - edge - rect.hi.1),
+                        };
+                        propose(
+                            at,
+                            if vertical {
+                                (at.0, center.1)
+                            } else {
+                                (center.0, at.1)
+                            },
+                        )
+                    }
+                }
+                Goal::Between(a, b) => {
+                    let p = resolve(a)?;
+                    let q = resolve(b)?;
+                    let dx = q.0 - p.0;
+                    let dy = q.1 - p.1;
+                    let n = gcd(dx.abs(), dy.abs());
+                    if n > 1 {
+                        let mid = ((p.0 + q.0) / 2, (p.1 + q.1) / 2);
+                        let steps = n.min(256);
+                        for k in 1..steps {
+                            let m = k * n / steps;
+                            propose((p.0 + m * (dx / n), p.1 + m * (dy / n)), mid)
+                        }
+                    }
+                }
+                Goal::Auto | Goal::Near(..) => {
+                    let (origin, rad) = match &spec.goal {
+                        Goal::Near(key, limit) => (resolve(key)?, *limit),
+                        _ => (center, w.max(h)),
+                    };
+                    let pitch = (rad / 32).clamp(1, 250000).max(rad / 64);
+                    let nx = rad.min(w) / pitch;
+                    let ny = rad.min(h) / pitch;
+                    for i in -nx..=nx {
+                        for j in -ny..=ny {
+                            let at = add(origin, (i * pitch, j * pitch));
+                            if dist(origin, at) <= i128::from(rad).pow(2) {
+                                propose(at, origin)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        choices.sort_unstable();
+        choices.dedup();
+        Ok(choices
+            .into_iter()
+            .take(128)
+            .map(|(_, r, p)| (p, r))
+            .collect())
+    }
+    fn visit(&mut self, k: usize, placed: &mut Placed, occupied: &mut Vec<Rect>) -> Result<bool> {
+        if k == self.order.len() {
+            return Ok(true);
+        }
+        if self.remaining == 0 {
+            return Ok(false);
+        }
+        self.remaining -= 1;
+        self.deepest = self.deepest.max(k);
+        let id = self.order[k].clone();
+        for (at, r) in self.candidates(&id, placed, occupied)? {
+            placed.insert(id.clone(), (at, r));
+            occupied.push(envelope(self.parts[&id], r).shifted(at));
+            if self.visit(k + 1, placed, occupied)? {
+                return Ok(true);
+            }
+            placed.remove(&id);
+            occupied.pop();
+            if self.remaining == 0 {
+                break;
+            }
+        }
+        Ok(false)
+    }
+}
+pub fn solve(d: &mut Design) -> Result<()> {
+    let s = &d.top;
+    if s.intents.is_empty() {
+        return Ok(());
+    }
+    ensure!(
+        s.intents.len() <= 256,
+        "placement search limited to 256 free components"
+    );
+    let mut parts = Parts::new();
+    let mut placed = s.places.clone();
+    let mut occupied = vec![];
+    for (id, ty, _) in &s.uses {
+        if let Some(part) = d.parts.get(ty) {
+            parts.insert(id.clone(), part);
+            if let Some(&(at, r)) = placed.get(id) {
+                occupied.push(envelope(part, r).shifted(at))
+            }
+        } else if let Some(m) = d.modules.get(ty) {
+            let (org, turn) = s.places.get(id).context("module requires a fixed origin")?;
+            for (local, t, _) in &m.uses {
+                let part = d.parts.get(t).context("unknown module part")?;
+                let &(off, r) = m.places.get(local).context("missing module placement")?;
+                let name = format!("{id}.{local}");
+                let at = add(*org, rotate(off, *turn));
+                let r = (r + turn) % 4;
+                parts.insert(name.clone(), part);
+                placed.insert(name, (at, r));
+                occupied.push(envelope(part, r).shifted(at))
+            }
+        } else {
+            bail!("unknown part {ty}")
+        }
+    }
+    let mut order = vec![];
+    for (id, spec) in &s.intents {
+        ensure!(parts.contains_key(id), "unknown placement component {id}");
+        for key in dependencies(&spec.goal) {
+            target(&parts, key)?;
+        }
+    }
+    while order.len() < s.intents.len() {
+        let next = s
+            .intents
+            .iter()
+            .filter(|(id, _)| !order.contains(id))
+            .filter(|(_, p)| {
+                dependencies(&p.goal).iter().all(|key| {
+                    let id = target(&parts, key).unwrap().0;
+                    placed.contains_key(id) || order.iter().any(|n| n.as_str() == id)
+                })
+            })
+            .min_by_key(|(_, p)| match p.goal {
+                Goal::Center => 0,
+                Goal::Edge(_) => 1,
+                Goal::Between(..) => 2,
+                Goal::Near(..) => 3,
+                Goal::Auto => 4,
+            });
+        let Some((id, _)) = next else {
+            bail!(
+                "cyclic or unplaced anchors for {:?}",
+                s.intents
+                    .keys()
+                    .filter(|id| !order.contains(id))
+                    .collect::<Vec<_>>()
+            )
+        };
+        order.push(id);
+    }
+    let gap = spacing(d);
+    let mut search = Search {
+        d,
+        parts,
+        order: order.into_iter().cloned().collect(),
+        gap,
+        remaining: 1024,
+        deepest: 0,
+    };
+    if !search.visit(0, &mut placed, &mut occupied)? {
+        let id = &search.order[search.deepest];
+        let p = &s.intents[id];
+        bail!(
+            "{}:{}: no fit for {id} {}. Parts keep {} mm apart and off the edge. Allow more distance or a larger board, or place its neighbours further away",
+            p.site.file,
+            p.site.line,
+            match &p.goal {
+                Goal::Edge(side) => format!("on the {side} edge"),
+                Goal::Near(key, limit) =>
+                    format!("within {} mm of {key}", crate::explain::mm(*limit)),
+                Goal::Between(a, b) => format!("between {a} and {b}"),
+                Goal::Center => "in the center".into(),
+                Goal::Auto => "anywhere".into(),
+            },
+            crate::explain::mm(gap)
+        )
+    }
+    for id in d.top.intents.keys() {
+        d.top.places.insert(id.clone(), placed[id]);
+    }
+    Ok(())
+}
+pub fn spacing(d: &Design) -> i64 {
+    d.classes
+        .values()
+        .map(|v| v.1)
+        .chain(
+            ["min_part_spacing", "min_clearance", "min_hole_spacing"]
+                .iter()
+                .filter_map(|k| d.fab.get(*k).copied()),
+        )
+        .max()
+        .unwrap()
+}
+pub fn footprint(part: &Part, r: usize, at: Pt) -> (Pt, Pt) {
+    let rect = envelope(part, r).shifted(at);
+    (rect.lo, rect.hi)
+}

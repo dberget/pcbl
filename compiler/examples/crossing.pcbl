@@ -1,0 +1,25 @@
+// Two perpendicular paths with all four SMD contacts on the front.
+fab Proto {
+    min_trace_width: 0.2 mm;
+    min_clearance: 0.2 mm;
+    min_via_drill: 0.3 mm;
+    min_annular_ring: 0.15 mm;
+    min_hole_spacing: 0.2 mm;
+    copper_layers: 2;
+}
+part Contact {
+    kind: connector;
+    pin 1: Passive;
+    pad 1 at (0,0) mm circle 1.4 mm;
+}
+board Crossover 20 x 14 mm {
+    place J1: Contact on edge.left;
+    place J2: Contact on edge.right;
+    place J3: Contact on edge.top;
+    place J4: Contact on edge.bottom;
+    net A { J1.1, J2.1 }
+    net B { J3.1, J4.1 }
+    keepout sense from (6, 3) mm to (8, 10) mm;
+    route A { width: 0.5 mm; prefer: F.Cu; max_vias: 0; avoid: sense; }
+    route B { width: 0.3 mm; prefer: B.Cu; max_vias: 2; }
+}

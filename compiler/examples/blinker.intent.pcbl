@@ -1,0 +1,13 @@
+// A layout for blinker.contract.pcbl. Only placement and copper are allowed here.
+
+layout Blinker 26 x 20 mm {
+    place U1 at center;
+    place C2 near U1.VCC within 3 mm rotate 180;
+    place R1 near U1.DISCH within 6 mm rotate 270;
+    place R2 near U1.THRES within 6 mm rotate 270;
+    place C1 near R2.2 within 5 mm rotate 270;
+    place R3 near U1.OUT within 5 mm rotate 180;
+    place D1 near R3.2 within 5 mm rotate 270;
+
+    route all {}
+}

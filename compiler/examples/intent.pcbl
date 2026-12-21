@@ -1,0 +1,48 @@
+// Inline four-channel series terminator with a local bypass capacitor.
+// Only the footprints and board outline have explicit geometry.
+fab Proto {
+    min_trace_width: 0.20 mm;
+    min_clearance: 0.20 mm;
+    min_via_drill: 0.30 mm;
+    min_annular_ring: 0.15 mm;
+    min_part_spacing: 0.30 mm;
+    min_hole_spacing: 0.25 mm;
+    copper_layers: 2;
+}
+netclass Supply {
+    trace_width >= 0.5 mm;
+    clearance_to(any) >= 0.25 mm;
+}
+part Header {
+    kind: connector;
+    for i in 1..7 {
+        pin P[i]: Passive;
+        pad P[i] at (0 mm, $(i * 2.54 mm - 8.89 mm)) circle 1.7 mm drill 1 mm;
+    }
+}
+part ChipR {
+    kind: resistor;
+    pin 1: Passive; pad 1 at (-1, 0) mm rect 1 x 1.35 mm;
+    pin 2: Passive; pad 2 at ( 1, 0) mm rect 1 x 1.35 mm;
+}
+part ChipC {
+    kind: capacitor;
+    pin 1: Passive; pad 1 at (-1, 0) mm rect 1 x 1.35 mm;
+    pin 2: Passive; pad 2 at ( 1, 0) mm rect 1 x 1.35 mm;
+}
+board Terminator 28 x 18 mm {
+    place J1: Header on edge.left rotate 0;
+    place J2: Header on edge.right rotate 0;
+    place C1: ChipC 100 nF near J1.P1 within 4 mm rotate 270;
+    net VCC: Supply at 3.3 V { J1.P1, J2.P1, C1.1 }
+    net GND: Supply at 0 V { J1.P2, J2.P2, C1.2 }
+    for i in 1..5 {
+        let p = i + 2;
+        place R[i]: ChipR 33 Ohm between J1.P[p] and J2.P[p];
+        net IN[i] { J1.P[p], R[i].1 }
+        net OUT[i] { R[i].2, J2.P[p] }
+    }
+    route VCC { width: 0.5 mm; prefer: F.Cu; max_vias: 0; }
+    route GND { width: 0.5 mm; prefer: B.Cu; max_vias: 1; }
+    route all { width: 0.25 mm; prefer: F.Cu; max_vias: 0; }
+}
