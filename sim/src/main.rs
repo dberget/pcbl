@@ -1,22 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Runs compiled firmware on a board that pcbl has built.
-mod avr;
-mod circuit;
-mod devices;
-mod json;
-mod load;
-mod page;
-mod script;
-mod shtc3;
-mod sim;
-mod ssd1306;
-mod tiny;
-mod wire;
+use pcbl_sim::{json, live, load, page, script, sim};
 use std::{fs, path::PathBuf, process::exit};
 
 fn usage() -> String {
     format!(
         "pcbl-sim BOARD_DIR --firmware FILE [--script FILE] [--ms N] [--page FILE.html]
+pcbl-sim BOARD_DIR --firmware FILE --live FILE.html --wasm PCBL_SIM.wasm
 
 BOARD_DIR is what pcbl build wrote. FILE is .elf or .hex for an ATtiny1614.
 Without a script it runs for N ms, 1000 if not given. Lines of a script:
@@ -39,6 +29,7 @@ fn main() {
 fn run() -> Result<bool, String> {
     let mut args = std::env::args().skip(1);
     let (mut dir, mut firmware, mut script, mut ms, mut page) = (None, None, None, 1000u64, None);
+    let (mut play, mut wasm) = (None, None);
     while let Some(a) = args.next() {
         let mut value = || args.next().ok_or(format!("{a} needs a value"));
         match a.as_str() {
@@ -49,6 +40,8 @@ fn run() -> Result<bool, String> {
             "--firmware" => firmware = Some(PathBuf::from(value()?)),
             "--script" => script = Some(PathBuf::from(value()?)),
             "--page" => page = Some(PathBuf::from(value()?)),
+            "--live" => play = Some(PathBuf::from(value()?)),
+            "--wasm" => wasm = Some(PathBuf::from(value()?)),
             "--ms" => {
                 ms = value()?
                     .parse()
@@ -68,6 +61,21 @@ fn run() -> Result<bool, String> {
         String::from_utf8(read(p)?).map_err(|_| format!("{} is not text", p.display()))
     };
     let net = json::parse(&text(&dir.join("board.net.json"))?)?;
+    let html = text(&dir.join("board.html")).unwrap_or_default();
+    let order = html
+        .split_once("<!--order-->")
+        .and_then(|(_, r)| r.split_once("<!--/order-->"))
+        .map_or("", |x| x.0);
+    if let Some(p) = play {
+        let wasm =
+            wasm.ok_or("--live needs --wasm with the simulator for browsers, see README.md")?;
+        let svg = text(&dir.join("board.svg"))?;
+        let net = text(&dir.join("board.net.json"))?;
+        let page = live::page(&net, &read(&firmware)?, &svg, &read(&wasm)?, order)?;
+        fs::write(&p, page).map_err(|e| format!("{}: {e}", p.display()))?;
+        println!("{}", p.display());
+        return Ok(true);
+    }
     let image =
         load::read(&read(&firmware)?).map_err(|e| format!("{}: {e}", firmware.display()))?;
     let mut sim = sim::Sim::new(&net, image)?;
@@ -96,11 +104,6 @@ fn run() -> Result<bool, String> {
     }
     if let Some(p) = page {
         let svg = text(&dir.join("board.svg"))?;
-        let html = text(&dir.join("board.html")).unwrap_or_default();
-        let order = html
-            .split_once("<!--order-->")
-            .and_then(|(_, r)| r.split_once("<!--/order-->"))
-            .map_or("", |x| x.0);
         fs::write(&p, page::write(&sim, &svg, order))
             .map_err(|e| format!("{}: {e}", p.display()))?;
         println!("{}", p.display())

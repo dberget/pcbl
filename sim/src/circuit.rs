@@ -2,6 +2,8 @@
 //! The board as a network of resistors, diodes and sources, in steady state.
 //! Capacitors are open and inductors are wires. Tracks have no resistance.
 
+use std::{collections::HashMap, rc::Rc};
+
 #[derive(Clone, Debug)]
 pub enum Part {
     /// Between two nets, in siemens.
@@ -19,6 +21,40 @@ pub struct Solved {
     pub volts: Vec<f64>,
     /// Through each part, in amperes.
     pub amps: Vec<f64>,
+}
+
+/// Answers by what can change: a board goes through few states, many times.
+#[derive(Default)]
+pub struct Memory {
+    known: HashMap<Vec<u64>, Rc<Solved>>,
+}
+impl Memory {
+    /// Like `solve_from`. The first `fixed` parts are the same in every call.
+    pub fn solve(
+        &mut self,
+        nets: usize,
+        parts: &[Part],
+        fixed: usize,
+        on: &mut Vec<bool>,
+    ) -> Result<Rc<Solved>, String> {
+        let mut key = Vec::with_capacity(3 * (parts.len() - fixed));
+        for p in &parts[fixed..] {
+            key.extend(match *p {
+                Part::Wire(a, b, g) => [1 << 32 | a as u64, b as u64, g.to_bits()],
+                Part::Diode(a, k, f) => [2 << 32 | a as u64, k as u64, f.to_bits()],
+                Part::Source(n, v, g) => [3 << 32 | n as u64, v.to_bits(), g.to_bits()],
+            })
+        }
+        if let Some(s) = self.known.get(&key) {
+            return Ok(s.clone());
+        }
+        let s = Rc::new(solve_from(nets, parts, on)?);
+        if self.known.len() > 5000 {
+            self.known.clear()
+        }
+        self.known.insert(key, s.clone());
+        Ok(s)
+    }
 }
 
 pub fn solve(nets: usize, parts: &[Part]) -> Result<Solved, String> {

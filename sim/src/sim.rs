@@ -2,7 +2,7 @@
 //! A board from board.net.json with firmware running on it.
 use crate::{
     avr::{Cpu, I},
-    circuit::{ohms, solve, solve_from, Part},
+    circuit::{ohms, solve, Memory, Part},
     devices::{colour, Button, Buzzer, Kind, Place, Shift, Slave},
     json::Json,
     load::Image,
@@ -70,6 +70,7 @@ pub struct Sim {
     pub buzzers: Vec<Buzzer>,
     /// Which diodes conduct.
     conducts: Vec<bool>,
+    memory: Memory,
     serial: Option<Serial>,
     chip: Tiny,
     cpu: Cpu,
@@ -321,6 +322,7 @@ impl Sim {
             buttons,
             buzzers,
             conducts: vec![],
+            memory: Memory::default(),
             serial: None,
             chip: Tiny::new(image.flash, &image.eeprom),
             cpu: Cpu::new(tiny::RAM_END),
@@ -563,11 +565,16 @@ impl Sim {
                     parts.push(Part::Source(n, if s.line { 3.3 } else { 0.0 }, 0.01))
                 }
             }
-            let solved = match solve_from(self.names.len(), &parts, &mut self.conducts) {
+            let solved = match self.memory.solve(
+                self.names.len(),
+                &parts,
+                self.fixed.len(),
+                &mut self.conducts,
+            ) {
                 Ok(s) => s,
                 Err(e) => return self.problem(e),
             };
-            self.volts = solved.volts;
+            self.volts.clone_from(&solved.volts);
             let mut again = false;
             for r in &mut self.regulators {
                 let on = r

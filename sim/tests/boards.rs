@@ -231,3 +231,80 @@ fn says_what_is_wrong_with_its_input() {
     bad(&n, &f, "wait 1 ms now", "too much");
     bad(&n.replace("ATtiny1614", "ATmega4809"), &f, "", "0 chips")
 }
+/// The simulator as a page uses it: small steps, and buttons in between.
+#[test]
+fn live() {
+    let firmware = fs::read(hex("simon/simon")).unwrap();
+    let net = fs::read_to_string(format!("{F}simon/board.net.json")).unwrap();
+    let mut b = pcbl_sim::live::Live::new(&net, &firmware).unwrap();
+    let mut text = String::new();
+    let mut frame = |b: &mut pcbl_sim::live::Live| {
+        let j = pcbl_sim::json::parse(&b.frame(16_667)).unwrap();
+        text += j.get("text").text().unwrap();
+        assert!(j.get("problems").list().is_empty());
+        let on = |l: &pcbl_sim::json::Json| l.num().unwrap() > 0.5;
+        (
+            j.get("leds").list().iter().position(on),
+            j.get("hz").num().unwrap(),
+        )
+    };
+    // Lights go round until a button starts the game.
+    let lit: std::collections::BTreeSet<_> = (0..40).filter_map(|_| frame(&mut b).0).collect();
+    assert_eq!(lit.len(), 4);
+    b.press(0, true);
+    (0..6).for_each(|_| {
+        frame(&mut b);
+    });
+    b.press(0, false);
+    (0..12).for_each(|_| {
+        frame(&mut b);
+    });
+    for round in 1..=3 {
+        let (mut row, mut was, mut dark, mut heard) = (vec![], None, 0, 0);
+        while dark < 12 || row.len() < round {
+            let (now, hz) = frame(&mut b);
+            if let (Some(i), None) = (now, was) {
+                row.push(i)
+            }
+            if let Some(i) = now {
+                let right = (hz - [415.0, 310.0, 252.0, 209.0][i]).abs() < 3.0;
+                // The tone begins after two periods, and ends before the frame.
+                assert!(right || hz == 0.0, "light {i} with {hz} Hz");
+                heard += i32::from(right)
+            }
+            dark = if now.is_none() { dark + 1 } else { 0 };
+            was = now
+        }
+        assert_eq!(row.len(), round);
+        assert!(heard >= 10 * round as i32, "{heard}");
+        for i in row {
+            b.press(i, true);
+            (0..8).for_each(|_| {
+                frame(&mut b);
+            });
+            b.press(i, false);
+            (0..6).for_each(|_| {
+                frame(&mut b);
+            });
+        }
+    }
+    // A button that does not exist is ignored.
+    b.press(9, true);
+    (0..40).for_each(|_| {
+        frame(&mut b);
+    });
+    assert!(
+        text.contains("round 4") && !text.contains("game over"),
+        "{text}"
+    )
+}
+#[test]
+fn live_page() {
+    let read = |n: &str| fs::read_to_string(format!("{F}weather/{n}")).unwrap();
+    let fw = fs::read(hex("weather/weather")).unwrap();
+    let net = read("board.net.json");
+    let p = pcbl_sim::live::page(&net, &fw, &read("board.svg"), b"\0asm", "").unwrap();
+    assert!(p.contains("\"wasm\":\"AGFzbQ==\"") && p.contains("\"board\":\"Weather\""));
+    assert!(!p.contains("/*DATA*/") && !p.contains("<!--BOARD-->"));
+    assert!(pcbl_sim::live::page(&net, b"nonsense", "", b"", "").is_err())
+}

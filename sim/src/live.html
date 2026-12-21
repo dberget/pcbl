@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PCBL board</title>
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:#0b1118;color:#dbe4ee;font:15px/1.5 system-ui,sans-serif}
+main{max-width:1080px;margin:auto;padding:14px;display:grid;gap:12px}
+h1{font-size:20px;margin:0}
+p{margin:0;color:#9fb0c3}
+a{color:#8fb8ff}
+.card{background:#111924;border:1px solid #223042;border-radius:12px;padding:12px}
+#board svg{display:block;width:100%;height:auto;max-height:74vh;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.bar>button{font:inherit;color:inherit;background:#1b2838;border:1px solid #33465d;border-radius:8px;padding:8px 14px;cursor:pointer}
+.bar>button:hover{background:#24354a}
+:focus-visible{outline:2px solid #8fb8ff;outline-offset:2px}
+.cap{cursor:pointer;touch-action:none}
+.cap:focus{outline:none}
+.cap:focus-visible .rim{stroke:#fff;stroke-width:.35}
+pre{margin:0;height:130px;overflow:auto;font:13px/1.5 ui-monospace,monospace;color:#b7f0c1;white-space:pre-wrap}
+input[type=range]{accent-color:#ffb454;width:180px;max-width:50vw;vertical-align:middle}
+#bad{color:#ffb4a8}
+#speed{margin-left:auto;font-variant-numeric:tabular-nums;color:#9fb0c3}
+</style>
+<main>
+<header><h1 id="name"></h1><p id="how"></p></header>
+<div class="card" id="board"><!--BOARD--></div>
+<div class="card bar"><button id="again">Restart</button><label id="sound" hidden><input type="checkbox" id="loud" checked> Sound</label><span id="feel"></span><!--ORDER--><span id="speed"></span></div>
+<div class="card" id="said" hidden><pre id="text" aria-label="Serial port"></pre></div>
+<div class="card" id="bad" role="status" hidden></div>
+<p>The chip on this board is emulated, and runs the same firmware file that the real one would. Tracks light up with their voltage. The board is written in <a href="https://github.com/dberget/pcbl">PCBL</a>, a small programming language for circuit boards.</p>
+</main>
+<script>
+const D=/*DATA*/null,$=i=>document.getElementById(i),bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+document.title=$('name').textContent=D.board;
+const svg=document.querySelector('#board svg'),nets=[];
+for(const g of svg.querySelectorAll('[data-net]'))(nets[+g.dataset.net]??=[]).push(g);
+const el=(n,a,to)=>{const e=document.createElementNS('http://www.w3.org/2000/svg',n);for(const k in a)e.setAttribute(k,a[k]);(to??svg).append(e);return e};
+const screens=D.screens.map(([x,y,w,h,turn])=>{const g=el('g',{transform:`translate(${x} ${y}) rotate(${-turn})`});
+el('rect',{x:-w/2,y:-h/2,width:w,height:h,rx:.8,fill:'#0c2340',stroke:'#e2e7ec','stroke-width':.08},g);
+const u=Math.min(w-3,(h-6)*2),v=u/2;el('rect',{x:-u/2-.6,y:-v/2-.6,width:u+1.2,height:v+1.2,fill:'#000'},g);
+const im=el('image',{x:-u/2,y:-v/2,width:u,height:v,preserveAspectRatio:'none',style:'image-rendering:pixelated'},g),c=document.createElement('canvas');c.width=128;c.height=64;return{im,c}});
+const small=D.leds.length>12;
+const glow=D.leds.map(([n,x,y,col])=>{const g=el('g',{});g.style.opacity=0;g.style.pointerEvents='none';el('circle',{cx:x,cy:y,r:small?1.7:4.2,fill:col,opacity:.3},g);
+el('circle',{cx:x,cy:y,r:small?1:2.3,fill:col},g);el('circle',{cx:x,cy:y,r:small?.5:1,fill:'#fff',opacity:.75},g);return g});
+let X=null,running=false,then=0,peak=.5,shown=[],top_=3,lag=1,said='';
+const down=new Set,eye=[];
+// A button has the colour of the LED next to it.
+const caps=D.buttons.map(([name,x,y,w],i)=>{const near=[...D.leds].sort((a,b)=>Math.hypot(a[1]-x,a[2]-y)-Math.hypot(b[1]-x,b[2]-y))[0];
+const col=D.leds.length===D.buttons.length&&near?near[3]:'#ffb454';
+const g=el('g',{class:'cap',tabindex:0,role:'button','aria-label':name});
+// Fingers are wider than buttons.
+el('circle',{cx:x,cy:y,r:w*1.15,fill:'transparent'},g);
+el('rect',{x:x-w/2,y:y-w/2,width:w,height:w,rx:.6,fill:'#1a2533'},g);
+el('circle',{class:'rim',cx:x,cy:y,r:w*.4,fill:col,stroke:'#0b1118','stroke-width':.2},g);
+const t=el('text',{x,y:y+.1,'text-anchor':'middle','dominant-baseline':'central','font-size':2,'font-family':'system-ui,sans-serif','font-weight':600,fill:'#0b1118'},g);t.textContent=i+1;t.style.pointerEvents='none';
+g.onpointerdown=e=>{e.preventDefault();g.setPointerCapture(e.pointerId);push(i,true)};
+g.onpointerup=g.onpointercancel=()=>push(i,false);
+g.onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&!e.repeat){e.preventDefault();push(i,true)}};g.onkeyup=e=>{if(e.key==='Enter'||e.key===' ')push(i,false)};g.onblur=()=>push(i,false);
+return g});
+// A quick tap can begin and end between two frames, so it lasts at least 60 ms.
+const since=[];
+function push(i,on){sound();if(!X||on===down.has(i))return;const t=performance.now();
+if(on)since[i]=t;else if(t-since[i]<60)return void setTimeout(()=>push(i,false),61-(t-since[i]));
+on?down.add(i):down.delete(i);X.press(i,+on);caps[i].style.transform=on?'translateY(.25px)':'';caps[i].style.filter=on?'brightness(.75)':''}
+addEventListener('keydown',e=>{const i=+e.key-1;if(!e.repeat&&!e.metaKey&&!e.ctrlKey&&caps[i])push(i,true)});
+addEventListener('keyup',e=>{const i=+e.key-1;if(caps[i])push(i,false)});
+$('how').textContent=D.buttons.length?`Click the buttons${D.buzzers?' and listen':''}, or press the keys 1 to ${D.buttons.length}.`:'';
+$('sound').hidden=!D.buzzers;
+const feel=[];for(const[i,name,t,h]of D.sensors)for(const[k,label,lo,hi,v,u]of[[0,'Temperature',-20,50,t,'°C'],[1,'Humidity',0,100,h,'%']]){
+const l=document.createElement('label'),r=document.createElement('input'),o=document.createElement('output');Object.assign(r,{type:'range',min:lo,max:hi,step:.5});r.value=v;
+const show=()=>{o.textContent=` ${r.value} ${u} `};r.oninput=()=>{show();X?.set(i,k,+r.value)};show();l.append(label+' ',r,o);$('feel').append(l);feel.push([i,k,r])}
+let audio,tone,vol;
+function sound(){if(!D.buzzers)return;if(!audio){audio=new AudioContext;tone=audio.createOscillator();tone.type='square';vol=audio.createGain();vol.gain.value=0;tone.connect(vol).connect(audio.destination);tone.start()}audio.resume()}
+function fail(t){$('bad').hidden=false;$('bad').textContent=t;running=false}
+const read=n=>new TextDecoder().decode(new Uint8Array(X.memory.buffer,X.answer(),n));
+async function begin(){running=false;for(const i of[...down])push(i,false);
+try{X=(await WebAssembly.instantiate(bytes(D.wasm),{})).instance.exports}catch(e){return fail('This browser cannot run the simulator: '+e.message)}
+const n=new TextEncoder().encode(D.net),f=bytes(D.firmware),at=X.space(n.length+f.length),m=new Uint8Array(X.memory.buffer,at,n.length+f.length);m.set(n);m.set(f,n.length);
+const e=X.start(n.length);if(e)return fail(read(e));
+for(const[i,k,r]of feel)X.set(i,k,+r.value);
+said='';$('text').textContent='';$('bad').hidden=true;running=true;then=performance.now();requestAnimationFrame(loop)}
+function loop(t){if(!running)return;
+// After a pause, such as in another tab, it goes on where it was.
+const real=Math.min(100,Math.max(1,t-then));then=t;const step=Math.min(real,real*lag*1.05),a=performance.now();let s;
+try{s=JSON.parse(read(X.frame(Math.round(step*1000))))}catch(e){return fail('The simulator stopped: '+e.message)}
+const cost=(performance.now()-a)/step;
+// A slow computer gets a slower board, not a page that hangs.
+lag+=(Math.min(1,.8/Math.max(cost,.01))-lag)*.1;
+draw(s);$('speed').textContent=lag>.97?'real time':Math.round(lag*100)+' % of real time';requestAnimationFrame(loop)}
+function draw(s){top_=Math.max(top_,...s.volts);
+s.volts.forEach((v,n)=>{const k=Math.round(Math.min(1,Math.max(0,v/top_))*12);if(shown[n]===k||!nets[n])return;shown[n]=k;const f=k/12,c=(a,b)=>Math.round(a+(b-a)*f),col=`rgb(${c(44,200)},${c(60,142)},${c(80,72)})`;for(const g of nets[n]){g.style.fill=col;g.style.stroke=col}});
+// Rows that take turns do not fit evenly into a frame, so even them out.
+s.leds.forEach((a,i)=>{if(small)a=eye[i]=(eye[i]??0)*.6+a*.4;peak=Math.max(peak,a);glow[i].style.opacity=a<.002?0:Math.min(1,Math.pow(a/peak,.4))});
+s.screens.forEach((b,k)=>{if(!b)return;const x=screens[k].c.getContext('2d'),im=x.createImageData(128,64);
+for(let i=0;i<2048;i++){const v=parseInt(b[i],16);for(let j=0;j<4;j++)im.data.set(v>>(3-j)&1?[205,235,255,255]:[3,6,10,255],(i*4+j)*4)}x.putImageData(im,0,0);screens[k].im.setAttribute('href',screens[k].c.toDataURL())});
+if(audio){if(s.hz)tone.frequency.value=s.hz;vol.gain.setTargetAtTime(s.hz&&$('loud').checked?.05:0,audio.currentTime,.004)}
+if(s.text){said=(said+s.text).slice(-4000);$('said').hidden=false;$('text').textContent=said;$('text').scrollTop=1e9}
+if(s.problems.length){$('bad').hidden=false;$('bad').textContent=s.problems.join('\n')}}
+$('again').onclick=()=>{sound();begin()};
+begin();
+</script>
+</html>

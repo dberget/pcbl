@@ -29,6 +29,19 @@ and the signals.
 
 Each has the board, the firmware in C, and a script that uses it.
 
+## Play
+
+`make live` in an example writes a page with the simulator in it. Its buttons can be
+pressed, its buzzer sounds, and sliders set what a sensor feels. The page is one file
+and needs no server. It needs the simulator for browsers, once:
+
+```sh
+rustup target add wasm32-unknown-unknown
+make wasm          # in the top folder
+```
+
+[docs/play](../docs/play) has the pages of three examples. Download one and open it.
+
 ## Order
 
 `board.html` and `sim.html` have an order button.

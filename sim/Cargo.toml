@@ -4,6 +4,14 @@ version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
 
+[lib]
+name = "pcbl_sim"
+crate-type = ["rlib", "cdylib"]
+
+[[bin]]
+name = "pcbl-sim"
+path = "src/main.rs"
+
 [profile.release]
 overflow-checks = true
 

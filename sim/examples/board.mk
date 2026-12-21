@@ -16,6 +16,12 @@ build/board: $(NAME).contract.pcbl $(NAME).layout.pcbl
 build/$(NAME).elf: main.c build/board
 	$(CC) $(FLAGS) $(LDFLAGS) -Ibuild/board $< -o $@
 
+# A page on which somebody can use the board. PLAY says where to put it.
+WASM ?= ../../target/wasm32-unknown-unknown/release/pcbl_sim.wasm
+PLAY ?= build/live.html
+live: build/$(NAME).elf
+	$(SIM) build/board --firmware $< --live $(PLAY) --wasm $(WASM)
+
 clean:
 	rm -rf build
-.PHONY: run clean
+.PHONY: run live clean
