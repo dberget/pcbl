@@ -58,6 +58,19 @@ A.U1.1 (VIN) accepts 3.6 to 6 V, but net V5 is 11 to 13 V · outside accepted vo
 route X (source:22) and route Y (source:23) are 0.199999 mm apart at (6, 3.2) mm on F.Cu · clearance is 0.2 mm
 ```
 
+## Examples
+
+| ![Motor driver](docs/examples/motor.png) | ![LiPo charger](docs/examples/charger.png) |
+|---|---|
+| [Motor driver](conformance/cases/boards/agent-motor.pcbl): two motors, DRV8833 | [LiPo charger](conformance/cases/boards/agent-charger.pcbl): USB-C in, 3.3 V out |
+| ![Temperature and humidity logger](docs/examples/logger.png) | ![Humidity sensor breakout](docs/examples/shifter.png) |
+| [Temperature and humidity logger](conformance/cases/boards/agent-logger.pcbl): ATtiny1614, SHTC3 | [Humidity sensor breakout](conformance/cases/boards/agent-shifter.pcbl): 1.8 V sensor on a 5 V bus |
+| ![Two 3.3 V supplies](docs/examples/supplies.png) | ![Filter bank](docs/examples/filter-bank.png) |
+| [Two 3.3 V supplies](compiler/examples/supplies.contract.pcbl): one module, used twice | [Filter bank](compiler/examples/filter-bank.pcbl): six channels from a loop |
+
+Red is the front copper, blue is the back. The first four were designed by AI agents.
+The pictures are the `board.svg` that the compiler writes.
+
 ## Features
 
 - **Programming:** functions, loops, generics and exact arithmetic with units. The
