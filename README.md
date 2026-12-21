@@ -10,18 +10,6 @@ board, checks it and writes a KiCad file. If a check fails, it reports the error
 
 It is designed for use by AI agents, and can be written by hand.
 
-Some facts:
-
-- It catches tracks that are 1 nm too close. KiCad's default allows 500 nm. A factory
-  is off by far more than either.
-- The hello board below compiles in 6 ms, including placement and routing.
-- It can find one bad track among 100,000 in about 2 seconds.
-- `0.1 + 0.2 == 0.3`
-- You can write a `for` loop that makes resistors.
-- The autorouter solved 322 of 481 random boards and gave up on the rest.
-- 43,000 corrupted source files have not crashed it yet.
-- No PCBL board has been built so far.
-
 > **Note:** PCBL needs [Rattle](https://github.com/anthropics/rattle), which has to be
 > built from source first. That takes four to six hours on a 12-core x86-64 Linux
 > machine with 32 GB of memory.
