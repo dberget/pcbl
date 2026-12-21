@@ -14,7 +14,7 @@ button:hover,button.active{color:#8ddac0;border-color:#8ddac0}svg>g:last-of-type
 @media(max-width:850px){main{display:block}svg{height:auto}aside{max-height:none}}
 details{margin-top:20px;color:#9ac8dc}summary{font-size:12px;cursor:pointer}
 </style>
-<header><b>PCBL / @board@</b>@layers@<button id="reset" style="width:auto">Overview</button><select aria-label="Net highlight">@nets@</select><strong>@intent@TPR2 PASS</strong></header>
+<header><b>PCBL / @board@</b>@layers@<button id="reset" style="width:auto">Overview</button><select aria-label="Net highlight">@nets@</select><strong>@intent@TPR2 PASS</strong>@order@</header>
 <main>@svg@
 <aside><h2>COPPER INSPECTOR</h2><div id="info">Select a trace, pad, via or fill to see its source and proof path.</div>
 <h2>PCBL SOURCE</h2><pre id="source"></pre><h2>PATH TO TERMINAL</h2><div id="walk"></div><details id="values" hidden><summary>COMPILE-TIME VALUES</summary><pre id="constants"></pre></details></aside></main>

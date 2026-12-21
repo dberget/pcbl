@@ -1,9 +1,10 @@
 // The game Simon: repeat the lights and sounds, which get longer each round.
 // Four buttons, four colours and a buzzer on USB power.
 
-fab Cheap_2L {
-    min_trace_width:  0.150 mm;
-    min_clearance:    0.150 mm;
+// What OSH Park asks for two layers, with a little to spare.
+fab OSH_Park_2L {
+    min_trace_width:  0.160 mm;
+    min_clearance:    0.160 mm;
     min_via_drill:    0.300 mm;
     min_annular_ring: 0.150 mm;
     copper_layers:    2;
@@ -127,12 +128,12 @@ part Led5mm {
     pin 1 K: Passive;  pad 1 at (-1.27, 0) mm rect 1.8 x 1.8 mm drill 0.9 mm;
     pin 2 A: Passive;  pad 2 at ( 1.27, 0) mm circle 1.8 mm drill 0.9 mm;
 }
-// Piezo disc without electronics, 12 mm wide. It sounds as the pin switches.
+// TDK PS1240P02BT, a piezo disc without electronics. It sounds as the pin switches.
 part Buzzer {
     kind: other;
-    body 12 x 12 mm;
-    pin 1: Passive;  pad 1 at (-3.25, 0) mm rect 1.8 x 1.8 mm drill 0.9 mm;
-    pin 2: Passive;  pad 2 at ( 3.25, 0) mm circle 1.8 mm drill 0.9 mm;
+    body 12.2 x 12.2 mm;
+    pin 1: Passive;  pad 1 at (-2.5, 0) mm rect 2 x 2 mm drill 1 mm;
+    pin 2: Passive;  pad 2 at ( 2.5, 0) mm circle 2 mm drill 1 mm;
 }
 // Conn_01x05 from KiCad's libraries: symbol Connector_Generic:Conn_01x05, footprint Connector_PinHeader_2.54mm:PinHeader_1x05_P2.54mm_Vertical
 // Generic connector, single row, 01x05, script generated (kicad-library-utils/schlib/autogen/connector/)
@@ -166,13 +167,13 @@ module UsbPower {
 
 circuit Simon {
     size           <= 70 x 60 mm;
-    edge_clearance >= 0.300 mm;
+    edge_clearance >= 0.400 mm;
 
     use P: UsbPower;
     use U1: Mcu "ATtiny1614-SS";
     use C1: C0603 "100n 16V X7R";
     use J1: Header5 "5V RX TX UPDI GND";
-    use BZ1: Buzzer "buzzer";
+    use BZ1: Buzzer "buzzer PS1240P02BT";
     use D1: Led5mm "green";
     use D2: Led5mm "red";
     use D3: Led5mm "yellow";

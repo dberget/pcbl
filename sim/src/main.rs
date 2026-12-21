@@ -96,7 +96,13 @@ fn run() -> Result<bool, String> {
     }
     if let Some(p) = page {
         let svg = text(&dir.join("board.svg"))?;
-        fs::write(&p, page::write(&sim, &svg)).map_err(|e| format!("{}: {e}", p.display()))?;
+        let html = text(&dir.join("board.html")).unwrap_or_default();
+        let order = html
+            .split_once("<!--order-->")
+            .and_then(|(_, r)| r.split_once("<!--/order-->"))
+            .map_or("", |x| x.0);
+        fs::write(&p, page::write(&sim, &svg, order))
+            .map_err(|e| format!("{}: {e}", p.display()))?;
         println!("{}", p.display())
     }
     println!(

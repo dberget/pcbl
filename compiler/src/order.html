@@ -1,0 +1,22 @@
+<!--order--><style>
+#order{width:auto;display:inline-block;margin:0;background:#ffb454;color:#1a1204;border:0;border-radius:7px;padding:7px 14px;font:600 14px system-ui,sans-serif;cursor:pointer}
+#order-box{max-width:520px;color:#dbe4ee;background:#111924;border:1px solid #33465d;border-radius:12px;padding:20px 22px;font:14px/1.5 system-ui,sans-serif}
+#order-box::backdrop{background:#000a}
+#order-box h2{margin:0 0 8px;font-size:18px;color:inherit}
+#order-box ul{margin:6px 0 14px;padding-left:20px}
+#order-box pre{max-height:150px;overflow:auto;background:#0b1118;border-radius:7px;padding:8px 10px;margin:6px 0 14px;font:12px/1.5 ui-monospace,monospace;color:#b9c7d6;white-space:pre-wrap;height:auto}
+#order-box div{display:flex;gap:10px;flex-wrap:wrap}
+#order-box button{width:auto;display:inline-block;margin:0;text-align:center;font:inherit;border-radius:7px;padding:8px 14px;border:1px solid #33465d;background:#1b2838;color:inherit;cursor:pointer}
+#order-box form button{background:#ffb454;color:#1a1204;border:0;font-weight:600}
+#order-box button:disabled{opacity:.45;cursor:default}
+</style><button id="order" type="button">Order</button>
+<dialog id="order-box" aria-labelledby="order-title"><h2 id="order-title">@title@</h2>
+@body@
+<div>@form@<button type="button" id="order-parts-copy">Copy parts list</button><button type="button" id="order-close">Close</button></div></dialog>
+<script type="application/json" id="order-board">@file@</script>
+<script>(()=>{const g=i=>document.getElementById(i),box=g('order-box'),file=g('order-file');
+g('order').onclick=()=>box.showModal();g('order-close').onclick=()=>box.close();
+g('order-parts-copy').onclick=async e=>{await navigator.clipboard.writeText(g('order-parts').textContent);e.target.textContent='Copied'};
+// The shop gets the board as if it were chosen in its own upload form.
+if(file){const t=new DataTransfer();t.items.add(new File([JSON.parse(g('order-board').textContent)],file.dataset.name));file.files=t.files}
+})()</script><!--/order-->

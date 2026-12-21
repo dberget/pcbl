@@ -1,9 +1,10 @@
 // A weather station: temperature and humidity on a small screen, with a graph.
 // USB power, a 3.3 V regulator, and the screen and the sensor on one I2C bus.
 
-fab Cheap_2L {
-    min_trace_width:  0.150 mm;
-    min_clearance:    0.150 mm;
+// What OSH Park asks for two layers, with a little to spare.
+fab OSH_Park_2L {
+    min_trace_width:  0.160 mm;
+    min_clearance:    0.160 mm;
     min_via_drill:    0.300 mm;
     min_annular_ring: 0.150 mm;
     copper_layers:    2;
@@ -166,6 +167,7 @@ part Button {
     pad 2 at ( 3.25,  2.25) mm circle 2 mm drill 1.1 mm;
 }
 // Display module with an SSD1306, 128 x 64 pixels, 0.96 inch, on a header.
+// Its pins are GND VCC SCL SDA. Some modules have the first two the other way round.
 part Screen {
     kind: other;
     body 27.3 x 27.8 mm at (0, 12.4) mm;
@@ -210,7 +212,7 @@ module UsbPower {
 
 circuit Weather {
     size           <= 60 x 60 mm;
-    edge_clearance >= 0.300 mm;
+    edge_clearance >= 0.400 mm;
 
     use P: UsbPower;
     use U1: Ldo "AP2112K-3.3";

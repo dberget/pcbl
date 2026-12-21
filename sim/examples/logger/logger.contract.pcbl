@@ -3,9 +3,10 @@
 // Temperature and humidity logger: USB-C 5 V in, 3.3 V regulator, SHTC3 on I2C,
 // ATtiny1614, programming (UPDI) and serial header, status LED.
 
-fab Cheap_2L {
-    min_trace_width:  0.150 mm;
-    min_clearance:    0.150 mm;
+// What OSH Park asks for two layers, with a little to spare.
+fab OSH_Park_2L {
+    min_trace_width:  0.160 mm;
+    min_clearance:    0.160 mm;
     min_via_drill:    0.300 mm;
     min_annular_ring: 0.150 mm;
     copper_layers:    2;
@@ -175,7 +176,7 @@ part C0805 {
 
 circuit Logger {
     size           <= 45 x 35 mm;
-    edge_clearance >= 0.300 mm;
+    edge_clearance >= 0.400 mm;
 
     use J1: UsbC "USB4135-GF-A";
     use U1: Ldo "AP2112K-3.3";

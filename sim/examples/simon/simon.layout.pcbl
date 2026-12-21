@@ -25,7 +25,7 @@ layout Simon 66 x 50 mm {
     place P at (0, 0) mm;
     place U1 at (22, 26) mm;
     place C1 at (17.5, 19.6) mm;
-    place BZ1 at (10, 25) mm rotate 270;
+    place BZ1 at (9.4, 25.4) mm rotate 270;
     place J1 at (4, 46) mm rotate 90;
 
     place D1 at (39, 6) mm;

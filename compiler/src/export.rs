@@ -66,7 +66,115 @@ pub fn kicad_project(b: &Board) -> String {
     });
     format!("{project:#}\n")
 }
+/// Height and line width of printed text, and the width of a letter.
+const TEXT: i64 = 900_000;
+const LINE: i64 = 150_000;
+const LETTER: i64 = 830_000;
+const DOT: i64 = 250_000;
+
+type Box4 = (i64, i64, i64, i64);
+fn apart(a: Box4, c: Box4) -> bool {
+    a.2 <= c.0 || c.2 <= a.0 || a.3 <= c.1 || c.3 <= a.1
+}
+fn around(p: Pt, w: i64, h: i64) -> Box4 {
+    (p.0 - w / 2, p.1 - h / 2, p.0 + w / 2, p.1 + h / 2)
+}
+/// Where the name of each part is printed, and a dot at pin 1 of parts with
+/// more than two pins and at the cathode of diodes. Both stay off pads, holes,
+/// bodies and each other. A name without room goes to the middle of its part.
+fn print(b: &Board) -> Vec<(Pt, Option<Pt>)> {
+    let edge = 300_000;
+    let inside = |r: Box4| {
+        r.0 >= edge && r.1 >= edge && r.2 <= b.d.size.0 - edge && r.3 <= b.d.size.1 - edge
+    };
+    let mut taken: Vec<Box4> = b
+        .features
+        .iter()
+        .filter(|f| matches!(f.shape, Shape::Pad(_) | Shape::Via))
+        .map(|f| {
+            let ((l, t), (r, u)) = bounds(f);
+            (l - 100_000, t - 100_000, r + 100_000, u + 100_000)
+        })
+        .chain(b.holes().map(|(p, d)| around(p, d + 200_000, d + 200_000)))
+        .collect();
+    let bodies: Vec<Option<Box4>> = b
+        .instances
+        .iter()
+        .map(|p| {
+            let part = &b.d.parts[&p.ty];
+            let (w, h) = size(part.body?, p.rot);
+            Some(around(add(p.at, rotate(part.offset, p.rot)), w, h))
+        })
+        .collect();
+    let free = |r: Box4, taken: &[Box4]| {
+        inside(r)
+            && taken.iter().all(|&o| apart(r, o))
+            && bodies.iter().flatten().all(|&o| apart(r, o))
+    };
+    // The dots first, since they have to be at their pin.
+    let mut dots = vec![];
+    for (i, p) in b.instances.iter().enumerate() {
+        let part = &b.d.parts[&p.ty];
+        let first = match part.kind.as_str() {
+            "led" | "diode" => part.pins.iter().find(|q| q.num == "K" || q.alias == "K"),
+            // Not the first in the source, which can be any.
+            _ if part.pins.len() > 2 => part.pins.iter().find(|q| q.num == "1" || q.num == "A1"),
+            _ => None,
+        };
+        let land = first.and_then(|q| {
+            b.lands
+                .iter()
+                .position(|l| b.pins[l.pin].part == i && b.pins[l.pin].pin.num == q.num)
+        });
+        let dot = land.and_then(|k| {
+            let ((l, t), (r, u)) = bounds(&b.features[k]);
+            let (x, y, d) = ((l + r) / 2, (t + u) / 2, 450_000);
+            let away = |v: i64, c: i64| if v < c { -1 } else { 1 };
+            // Only on the side of the part where the pin is, so that no other pin
+            // can be meant.
+            let ((pl, pt), (pr, pu)) = crate::place::footprint(part, p.rot, p.at);
+            let (h, v) = (away(x, (pl + pr) / 2), away(y, (pt + pu) / 2));
+            let side = |s: i64| if s < 0 { (l - d, y) } else { (r + d, y) };
+            let end = |s: i64| if s < 0 { (x, t - d) } else { (x, u + d) };
+            // Beside the pad, or else beside the whole part.
+            let far = |s: i64| if s < 0 { (pl - d, y) } else { (pr + d, y) };
+            let top = |s: i64| if s < 0 { (x, pt - d) } else { (x, pu + d) };
+            [side(h), end(v), far(h), top(v)]
+                .into_iter()
+                .find(|&c| free(around(c, 2 * DOT, 2 * DOT), &taken))
+        });
+        if let Some(c) = dot {
+            taken.push(around(c, 2 * DOT + 200_000, 2 * DOT + 200_000))
+        }
+        dots.push(dot)
+    }
+    let mut out = vec![];
+    for (i, p) in b.instances.iter().enumerate() {
+        let ((l, t), (r, u)) = crate::place::footprint(&b.d.parts[&p.ty], p.rot, p.at);
+        let (w, h) = (p.name.chars().count() as i64 * LETTER, TEXT + 2 * LINE);
+        let (x, y) = ((l + r) / 2, (t + u) / 2);
+        let mut spots = vec![];
+        for slide in [0, 1, -1, 2, -2, 3, -3] {
+            let s = slide * 600_000;
+            for gap in [150_000, 700_000] {
+                spots.extend([
+                    (x + s, t - gap - h / 2),
+                    (x + s, u + gap + h / 2),
+                    (r + gap + w / 2, y + s),
+                    (l - gap - w / 2, y + s),
+                ])
+            }
+        }
+        let spot = spots.into_iter().find(|&c| free(around(c, w, h), &taken));
+        if let Some(c) = spot {
+            taken.push(around(c, w, h))
+        }
+        out.push((spot.unwrap_or(p.at), dots[i]))
+    }
+    out
+}
 pub fn kicad(b: &Board) -> String {
+    let printed = print(b);
     let mut seq = 0u64;
     let mut uid = || {
         seq += 1;
@@ -84,7 +192,7 @@ pub fn kicad(b: &Board) -> String {
         };
         write!(s, " ({id} \"{layer}\" signal)").unwrap();
     }
-    s+=" (1 \"F.Mask\" user) (3 \"B.Mask\" user) (5 \"F.SilkS\" user) (7 \"B.SilkS\" user) (13 \"F.Paste\" user) (15 \"B.Paste\" user) (25 \"Edge.Cuts\" user) (35 \"F.Fab\" user))\n(setup (pad_to_mask_clearance 0)) (net 0 \"\")\n";
+    s+=" (1 \"F.Mask\" user) (3 \"B.Mask\" user) (5 \"F.SilkS\" user \"F.Silkscreen\") (7 \"B.SilkS\" user \"B.Silkscreen\") (13 \"F.Paste\" user) (15 \"B.Paste\" user) (25 \"Edge.Cuts\" user) (35 \"F.Fab\" user))\n(setup (pad_to_mask_clearance 0)) (net 0 \"\")\n";
     for (i, n) in b.d.top.nets.iter().enumerate() {
         writeln!(s, "(net {} \"{}\")", i + 1, n.name).unwrap()
     }
@@ -99,11 +207,18 @@ pub fn kicad(b: &Board) -> String {
             xy(inst.at)
         )
         .unwrap();
-        for (k, v, l, y) in [
-            ("Reference", &inst.name, "F.SilkS", 0),
-            ("Value", &inst.value, "F.Fab", 1),
+        // Positions inside a footprint turn with it, angles do not.
+        let local = |p: Pt| rotate((p.0 - inst.at.0, p.1 - inst.at.1), (4 - inst.rot) % 4);
+        let (name, dot) = printed[i];
+        for (k, v, l, at) in [
+            ("Reference", &inst.name, "F.SilkS", local(name)),
+            ("Value", &inst.value, "F.Fab", (0, 1)),
         ] {
-            writeln!(s," (property \"{k}\" {v:?} (at 0 {y} {rot}) (layer \"{l}\") {} (effects (font (size 0.8 0.8) (thickness 0.12))))",uid()).unwrap()
+            writeln!(s," (property \"{k}\" {v:?} (at {} 0) (layer \"{l}\") {} (effects (font (size {} {}) (thickness {}))))",xy(at),uid(),mm(TEXT),mm(TEXT),mm(LINE)).unwrap()
+        }
+        if let Some(c) = dot {
+            let c = local(c);
+            writeln!(s," (fp_circle (center {}) (end {}) (stroke (width 0.1) (type solid)) (fill solid) (layer \"F.SilkS\") {})",xy(c),xy((c.0 + DOT - 50_000, c.1)),uid()).unwrap()
         }
         let part = &b.d.parts[&inst.ty];
         if let Some((w, h)) = part.body {
@@ -317,7 +432,7 @@ pub fn svg(b: &Board) -> String {
     }
     s + "</g></svg>\n"
 }
-pub fn preview(b: &Board, svg: &str, ir: &str, intent: bool) -> String {
+pub fn preview(b: &Board, svg: &str, ir: &str, intent: bool, order: &str) -> String {
     let mut buttons = String::new();
     for i in 1..=b.layers {
         write!(
@@ -346,6 +461,7 @@ pub fn preview(b: &Board, svg: &str, ir: &str, intent: bool) -> String {
         .replace("@dimensions@", &dims)
         .replace("@svg@", svg)
         .replace("@ir@", &ir.replace('<', "\\u003c"))
+        .replacen("@order@", order, 1)
 }
 
 // KiCad treats separate filled polygons as separate islands. Join the

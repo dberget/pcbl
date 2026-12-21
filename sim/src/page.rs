@@ -6,7 +6,8 @@ use crate::{
     sim::{Event, Sim},
 };
 
-pub fn write(sim: &Sim, svg: &str) -> String {
+/// `order` is the button that pcbl put into board.html, if it is there.
+pub fn write(sim: &Sim, svg: &str, order: &str) -> String {
     let names: Vec<_> = sim.names.iter().map(|n| quote(n)).collect();
     // Times in microseconds, voltages in hundredths.
     let trace: Vec<_> = sim
@@ -92,4 +93,5 @@ pub fn write(sim: &Sim, svg: &str) -> String {
     include_str!("page.html")
         .replacen("<!--BOARD-->", svg, 1)
         .replacen("/*DATA*/null", &data, 1)
+        .replacen("<!--ORDER-->", order, 1)
 }

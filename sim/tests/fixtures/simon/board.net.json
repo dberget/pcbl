@@ -536,16 +536,16 @@
     },
     {
       "at_nm": [
-        10000000,
-        25000000
+        9400000,
+        25400000
       ],
       "body_at_nm": [
         0,
         0
       ],
       "body_nm": [
-        12000000,
-        12000000
+        12200000,
+        12200000
       ],
       "kind": "other",
       "part": "Buzzer",
@@ -571,7 +571,7 @@
       ],
       "reference": "BZ1",
       "rotation": 270,
-      "value": "buzzer"
+      "value": "buzzer PS1240P02BT"
     },
     {
       "at_nm": [

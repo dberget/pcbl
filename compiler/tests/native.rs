@@ -153,3 +153,99 @@ fn kicad_gets_the_limits() {
     fs::write(&p, "{}").unwrap();
     c.run("replay", src, layout, "");
 }
+/// Printed marks, turned with their part: circles of 0.2 mm in the KiCad file.
+#[test]
+fn marks_pin_one() {
+    for (rot, x, y) in [(0, 6.575, 8.095), (90, 7.345, 12.7), (180, 13.425, 11.905)] {
+        let c = Case::new(&format!("mark{rot}"));
+        // Pin 1 is not the first in the source, on purpose.
+        let text = format!(
+            "fab F {{ min_trace_width: 0.2 mm; min_clearance: 0.2 mm; min_via_drill: 0.3 mm; min_annular_ring: 0.15 mm; copper_layers: 2; }}
+part Chip {{
+    kind: ic;
+    body 4 x 5 mm;
+    pin 2: Passive; pad 2 at (-2.7, 1.905) mm rect 0.55 x 0.6 mm;
+    pin 3: Passive; pad 3 at (2.7, 1.905) mm rect 0.55 x 0.6 mm;
+    pin 1: Passive; pad 1 at (-2.7, -1.905) mm rect 0.55 x 0.6 mm;
+}}
+board Mark 20 x 20 mm {{
+    place U1: Chip at (10, 10) mm rotate {rot};
+    net N {{ U1.2, U1.3 }}
+    unused U1.1: \"a\";
+    route N 0.2 mm on F.Cu: U1.2 -> U1.3;
+}}"
+        );
+        let src = c.0.join("mark.pcbl");
+        fs::write(&src, text).unwrap();
+        c.run("build", src.to_str().unwrap(), None, "");
+        let kicad = fs::read_to_string(c.0.join("out/board.kicad_pcb")).unwrap();
+        let line = kicad.lines().find(|l| l.contains("fp_circle")).unwrap();
+        let n: Vec<f64> = line
+            .split(['(', ')', ' '])
+            .filter_map(|w| w.parse().ok())
+            .collect();
+        let (s, k) = f64::from(rot).to_radians().sin_cos();
+        let at = (10.0 + n[0] * k + n[1] * s, 10.0 - n[0] * s + n[1] * k);
+        assert!(
+            (at.0 - x).abs() < 1e-3 && (at.1 - y).abs() < 1e-3,
+            "{rot}: {at:?}"
+        );
+    }
+}
+/// In every example, the mark of a part is nearer to its pin 1, or to its
+/// cathode, than to any other pin.
+#[test]
+fn marks_are_at_the_right_pin() {
+    let mut count = 0;
+    for name in ["logger", "matrix", "simon", "weather"] {
+        let c = Case::new(&format!("marks-{name}"));
+        let file = |k: &str| format!("../sim/examples/{name}/{name}.{k}.pcbl");
+        c.run("build", &file("contract"), Some(&file("layout")), "");
+        let kicad = fs::read_to_string(c.0.join("out/board.kicad_pcb")).unwrap();
+        for part in kicad.split("\n(footprint ").skip(1) {
+            let at = |l: &str, key: &str| -> (f64, f64) {
+                let mut w = l.split(key).nth(1).unwrap().split([' ', ')']);
+                let mut n = || w.next().unwrap().parse().unwrap();
+                (n(), n())
+            };
+            let Some(dot) = part.lines().find(|l| l.contains("fp_circle")) else {
+                continue;
+            };
+            let dot = at(dot, "(center ");
+            let mut pads: Vec<(f64, &str)> = part
+                .lines()
+                .filter(|l| l.contains("(pad \"") && !l.contains("(pad \"\""))
+                .map(|l| {
+                    let p = at(l, "(at ");
+                    let number = l.split('"').nth(1).unwrap();
+                    ((p.0 - dot.0).hypot(p.1 - dot.1), number)
+                })
+                .collect();
+            pads.sort_by(|a, b| a.0.total_cmp(&b.0));
+            assert_eq!(pads[0].1, "1", "{name}: {part}");
+            count += 1
+        }
+    }
+    assert!(count > 70, "{count}")
+}
+/// The order button is only there if the limits are those of the shop.
+#[test]
+fn order_button() {
+    let c = Case::new("order");
+    let text = fs::read_to_string("../sim/examples/logger/logger.contract.pcbl").unwrap();
+    let layout = Some("../sim/examples/logger/logger.layout.pcbl");
+    let src = c.0.join("a.pcbl");
+    let page = |text: &str| {
+        fs::write(&src, text).unwrap();
+        c.run("build", src.to_str().unwrap(), layout, "");
+        let html = fs::read_to_string(c.0.join("out/board.html")).unwrap();
+        fs::remove_dir_all(c.0.join("out")).unwrap();
+        html
+    };
+    let html = page(&text);
+    assert!(html.contains("https://oshpark.com/import") && html.contains("Logger.kicad_pcb"));
+    assert!(!html.contains("@order@") && !html.contains("@file@"));
+    let html = page(&text.replace("edge_clearance >= 0.400 mm", "edge_clearance >= 0.380 mm"));
+    assert!(!html.contains("https://oshpark.com/import"));
+    assert!(html.contains("edge_clearance is 0.38 mm, and has to be 0.381 mm"));
+}

@@ -8,6 +8,7 @@ mod firmware;
 mod geometry;
 mod intent;
 mod lang;
+mod order;
 mod place;
 mod proof;
 mod route;
@@ -56,15 +57,17 @@ fn compile(src: &str, layout: Option<&str>) -> Result<(String, proof::Files, pro
         files.insert(format!("{input}.expanded.pcbl"), text.clone());
     }
     let svg = export::svg(&b);
+    let kicad = export::kicad(&b);
     let html = export::preview(
         &b,
         &svg,
         &files["board.ir.json"],
         files.contains_key("board.tpi"),
+        &order::button(&b, &kicad),
     );
     files.insert("board.html".into(), html);
     files.insert("board.svg".into(), svg);
-    files.insert("board.kicad_pcb".into(), export::kicad(&b));
+    files.insert("board.kicad_pcb".into(), kicad);
     files.insert(PROJECT.into(), export::kicad_project(&b));
     files.insert("board.net.json".into(), firmware::netlist(&b));
     files.extend(firmware::headers(&b));

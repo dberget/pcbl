@@ -1,9 +1,10 @@
 // An 8 x 8 LED matrix on USB power. The ATtiny1614 sends rows and columns to
 // two shift registers over SPI. The 64 LEDs are made by a loop.
 
-fab Cheap_2L {
-    min_trace_width:  0.150 mm;
-    min_clearance:    0.150 mm;
+// What OSH Park asks for two layers, with a little to spare.
+fab OSH_Park_2L {
+    min_trace_width:  0.160 mm;
+    min_clearance:    0.160 mm;
     min_via_drill:    0.300 mm;
     min_annular_ring: 0.150 mm;
     copper_layers:    2;
@@ -182,7 +183,7 @@ const size = 8;
 
 circuit Matrix {
     size           <= 70 x 50 mm;
-    edge_clearance >= 0.300 mm;
+    edge_clearance >= 0.400 mm;
 
     use P: UsbPower;
     use U1: Mcu "ATtiny1614-SS";
