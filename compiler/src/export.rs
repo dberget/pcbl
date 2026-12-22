@@ -3,7 +3,7 @@
 use crate::{board::*, geometry::bounds, lang::Pt};
 use std::fmt::Write;
 
-fn mm(n: i64) -> String {
+pub fn mm(n: i64) -> String {
     let sign = if n < 0 { "-" } else { "" };
     let v = n.abs();
     format!("{sign}{}.{:06}", v / 1000000, v % 1000000)

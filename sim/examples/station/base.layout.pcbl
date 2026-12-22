@@ -1,0 +1,54 @@
+// Plug on the left, cable on the right, buttons below.
+layout UsbPower {
+    place J1 at (3, 8) mm rotate 270;
+    place R1 at (8.6, 7.2) mm;
+    place R2 at (8.6, 8.8) mm;
+    place C1 at (12.3, 8) mm rotate 270;
+    route CC1 0.25 mm on F.Cu: J1.A5 -> (7 mm, J1.A5.y) -> R1.1;
+    route CC2 0.25 mm on F.Cu: J1.B5 -> (7 mm, J1.B5.y) -> R2.1;
+    route GND 0.4 mm on F.Cu: R1.2 -> R2.2;
+    via GND at (R1.2.x, 8 mm) size 0.6 mm drill 0.3 mm;
+    route GND 0.4 mm on F.Cu: J1.B12 -> (7.5, 5.1) mm;
+    via GND at (7.5, 5.1) mm size 0.6 mm drill 0.3 mm;
+    route GND 0.4 mm on F.Cu: J1.A12 -> (7.5, 10.9) mm;
+    via GND at (7.5, 10.9) mm size 0.6 mm drill 0.3 mm;
+    route GND 0.4 mm on F.Cu: (2.3975, 2.875) mm -> (7.3, 2.875) mm;
+    via GND at (7.3, 2.875) mm size 0.6 mm drill 0.3 mm;
+    route GND 0.4 mm on F.Cu: (2.3975, 13.125) mm -> (7.3, 13.125) mm;
+    via GND at (7.3, 13.125) mm size 0.6 mm drill 0.3 mm;
+    route GND 0.4 mm on F.Cu: C1.2 -> (C1.2.x, 10.4 mm);
+    via GND at (C1.2.x, 10.4 mm) size 0.6 mm drill 0.3 mm;
+}
+
+layout Base 52 x 40 mm {
+    place P at (0, 0) mm;
+    place U1 at (17, 8) mm;
+    place C1 at (20.8, 8) mm rotate 270;
+    place U2 at (31, 13) mm;
+    place C2 at (26.6, 6.8) mm;
+    place J2 at (47, 9) mm rotate 270;
+    place J1 at (4, 36) mm rotate 90;
+    place SW1 at (26, 29) mm;
+    place SW2 at (39, 29) mm;
+    place R1 near J2.3 within 8 mm;
+    place R2 near J2.4 within 8 mm;
+    place D1 at (12, 24) mm rotate 180;
+    place R3 near D1.A within 5 mm;
+
+    route V5 { width: 0.4 mm; max_vias: 4; }
+    route V3V3 { width: 0.4 mm; max_vias: 8; }
+    route all { width: 0.25 mm; max_vias: 8; }
+
+    // Ground is a plane on the back, with a via beside each pad.
+    route GND 0.3 mm on F.Cu: U1.GND -> (17 mm, U1.GND.y);
+    via GND at (17 mm, U1.GND.y) size 0.6 mm drill 0.3 mm;
+    route GND 0.3 mm on F.Cu: C1.2 -> (C1.2.x, C1.2.y + 1.4 mm);
+    via GND at (C1.2.x, C1.2.y + 1.4 mm) size 0.6 mm drill 0.3 mm;
+    route GND 0.3 mm on F.Cu: U2.GND -> (U2.GND.x + 1.6 mm, U2.GND.y);
+    via GND at (U2.GND.x + 1.6 mm, U2.GND.y) size 0.6 mm drill 0.3 mm;
+    route GND 0.3 mm on F.Cu: C2.2 -> (C2.2.x + 1.1 mm, C2.2.y);
+    via GND at (C2.2.x + 1.1 mm, C2.2.y) size 0.6 mm drill 0.3 mm;
+    route GND 0.3 mm on F.Cu: D1.K -> (D1.K.x + 1.1 mm, D1.K.y);
+    via GND at (D1.K.x + 1.1 mm, D1.K.y) size 0.6 mm drill 0.3 mm;
+    pour GND on B.Cu;
+}

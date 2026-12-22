@@ -287,6 +287,40 @@ layout Supplies 34 x 22 mm {
   [function](compiler/PROGRAMMING.md) that writes the declarations.
 - Blocks have fixed coordinates. A module cannot contain blocks of another.
 
+## product: several boards and their cables
+
+```pcbl
+product Station {
+    board BASE: "base.contract.pcbl" layout "base.layout.pcbl";
+    board HEAD: "head.contract.pcbl" layout "head.layout.pcbl";
+
+    cable W1: BASE.J2 to HEAD.J1 {
+        length: 300 mm;
+        pins: straight;
+    }
+}
+```
+
+`pcbl build station.product.pcbl --out DIR` builds and checks each board in a folder
+of its own. Then it joins them at the cables and checks the voltages and logic levels
+of the whole. It writes `wires.csv` with every wire, a drawing of all boards, and one
+netlist, on which the [simulator](sim/README.md) can run the firmware.
+
+`pins: straight` joins pin 1 to pin 1, and `flipped` joins pin 1 to the last. For any
+other order, write each wire, as in `wire 1 to 3;`, by the number or name of the pin.
+A cable is refused if
+
+- a pin of its connectors has no wire, unless it says `unused HEAD.J1.4: "reason";`
+- it has no wire at 0 V, unless it says `isolated: "reason";`
+- it joins `SDA` to `SCL`, when both boards have both. `cross TX to RX;` allows one
+- it joins two nets of one board
+- the boards say different things about the voltage of a net.
+
+A supply that comes from another board is declared on the net, such as
+`net V3V3: Power at 3.0 to 3.6 V`. The product checks that the other board keeps to it.
+These checks are done by the compiler and tested, not proved. The voltage that is lost
+along a cable is not calculated. [station](sim/examples/station) is a complete example.
+
 ## buy: which part to order
 
 ```pcbl
@@ -341,6 +375,7 @@ was measured.
 | Copper to the board's edge, if `edge_clearance` is given | Rattle, proved |
 | Joints that only graze, loose ends, locating holes, hole spacing, part spacing, vias in pads | Compiler, tested |
 | Voltages, logic levels, ratings and rules | Compiler, tested |
+| Cables between boards | Compiler, tested |
 | Turning the text into shapes, and writing the KiCad file | Compiler, tested |
 
 [PROOFS.md](compiler/PROOFS.md) describes the proofs and their limits.
@@ -351,5 +386,4 @@ was measured.
 - Pours over part of a layer.
 - Boards that are not rectangles.
 - Text on the board.
-- Taking parts from KiCad's libraries.
 - Current, impedance, differential pairs and matched lengths.

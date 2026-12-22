@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Source locations, decimal quantities and the PCBL syntax tree.
+pub mod product;
 mod program;
 mod quantity;
 pub mod rules;

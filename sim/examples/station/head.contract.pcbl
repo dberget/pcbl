@@ -1,0 +1,96 @@
+// The head of the weather station: the sensor and the screen, away from the warm
+// regulator. Power and I2C come in through a cable. The pull-ups are on the base.
+
+// What OSH Park asks for two layers, with a little to spare.
+fab OSH_Park_2L {
+    min_trace_width:  0.160 mm;
+    min_clearance:    0.160 mm;
+    min_via_drill:    0.300 mm;
+    min_annular_ring: 0.150 mm;
+    copper_layers:    2;
+    min_hole_spacing: 0.300 mm;
+    min_part_spacing: 0.250 mm;
+}
+
+netclass Power {
+    trace_width       >= 0.300 mm;
+    clearance_to(any) >= 0.200 mm;
+}
+netclass Signal {
+    trace_width       >= 0.200 mm;
+}
+
+// SHTC3 from KiCad's libraries: symbol Sensor_Humidity:SHTC3, footprint Sensor_Humidity:Sensirion_DFN-4-1EP_2x2mm_P1mm_EP0.7x1.6mm
+// Humidity and Temperature Sensor, ±2%RH, ±0.2°C, I2C, 1.62-3.6V, DFN-4
+// Datasheet: https://www.sensirion.com/fileadmin/user_upload/customers/sensirion/Dokumente/0_Datasheets/Humidity/Sensirion_Humidity_Sensors_SHTC3_Datasheet.pdf
+part Sensor {
+    kind: ic;
+    body 2 x 2 mm;
+    pin 1 VDD: Power accepts 1.62 to 3.6 V;
+    pin 2 SCL: Input accepts -0.3 V to VDD + 0.3 V low 0.3 x VDD high 0.7 x VDD;
+    pin 3 SDA: Bidirectional accepts -0.3 V to VDD + 0.3 V low 0.3 x VDD high 0.7 x VDD;
+    pin 4 VSS: Power;
+    pin 5 NC: Passive;   // not connected inside, says the library
+    pad 1 at (-0.925, -0.5) mm roundrect 0.55 x 0.35 mm radius 0.0875 mm;
+    pad 2 at (-0.925, 0.5) mm roundrect 0.55 x 0.35 mm radius 0.0875 mm;
+    pad 3 at (0.925, 0.5) mm roundrect 0.55 x 0.35 mm radius 0.0875 mm;
+    pad 4 at (0.925, -0.5) mm roundrect 0.55 x 0.35 mm radius 0.0875 mm;
+    pad 5 at (0, 0) mm roundrect 0.7 x 1.6 mm radius 0.175 mm;
+}
+// C from KiCad's libraries: symbol Device:C, footprint Capacitor_SMD:C_0603_1608Metric
+// Unpolarized capacitor
+part C0603 {
+    kind: capacitor;
+    rated 16 V;
+    body 1.6 x 0.8 mm;
+    pin 1: Passive;
+    pin 2: Passive;
+    pad 1 at (-0.775, 0) mm roundrect 0.9 x 0.95 mm radius 0.225 mm;
+    pad 2 at (0.775, 0) mm roundrect 0.9 x 0.95 mm radius 0.225 mm;
+}
+// Display module with an SSD1306, 128 x 64 pixels, 0.96 inch, on a header.
+// Its pins are GND VCC SCL SDA. Some modules have the first two the other way round.
+part Screen {
+    kind: other;
+    body 27.3 x 27.8 mm at (0, 12.4) mm;
+    pin 1 GND: Power;
+    pin 2 VCC: Power accepts 3.0 to 5.5 V;
+    pin 3 SCL: Input accepts -0.3 V to VCC + 0.3 V low 0.3 x VCC high 0.7 x VCC;
+    pin 4 SDA: Bidirectional accepts -0.3 V to VCC + 0.3 V low 0.3 x VCC high 0.7 x VCC;
+    pad 1 at (-3.81, 0) mm rect 1.7 x 1.7 mm drill 1 mm;
+    pad 2 at (-1.27, 0) mm circle 1.7 mm drill 1 mm;
+    pad 3 at ( 1.27, 0) mm circle 1.7 mm drill 1 mm;
+    pad 4 at ( 3.81, 0) mm circle 1.7 mm drill 1 mm;
+}
+// Conn_01x04 from KiCad's libraries: symbol Connector_Generic:Conn_01x04, footprint Connector_JST:JST_PH_B4B-PH-K_1x04_P2.00mm_Vertical
+// Generic connector, single row, 01x04, script generated (kicad-library-utils/schlib/autogen/connector/)
+part Jst4 {
+    kind: connector;
+    body 10.31 x 4.91 mm at (2.795, 0.345) mm;
+    pin 1 Pin_1: Passive;
+    pin 2 Pin_2: Passive;
+    pin 3 Pin_3: Passive;
+    pin 4 Pin_4: Passive;
+    pad 1 at (0, 0) mm roundrect 1.2 x 1.75 mm radius 0.25 mm drill 0.75 mm;
+    pad 2 at (2, 0) mm oval 1.2 x 1.75 mm drill 0.75 mm;
+    pad 3 at (4, 0) mm oval 1.2 x 1.75 mm drill 0.75 mm;
+    pad 4 at (6, 0) mm oval 1.2 x 1.75 mm drill 0.75 mm;
+}
+
+circuit Head {
+    size           <= 40 x 45 mm;
+    edge_clearance >= 0.400 mm;
+
+    use U3: Sensor "SHTC3";
+    use DS1: Screen "SSD1306 128x64";
+    use J1: Jst4 "to the base";
+    use C3: C0603 "100n 16V X7R";
+
+    // This board takes any supply that both parts can stand.
+    net GND: Power at 0 V { J1.1, U3.VSS, C3.2, DS1.GND }
+    net V3V3: Power at 3.0 to 3.6 V { J1.2, U3.VDD, C3.1, DS1.VCC }
+    net SCL: Signal at 0 to 3.3 V low 0.4 V high 3.1 V { J1.3, U3.SCL, DS1.SCL }
+    net SDA: Signal at 0 to 3.3 V low 0.4 V high 3.1 V { J1.4, U3.SDA, DS1.SDA }
+
+    unused U3.NC: "Center pad: soldered for strength, left floating to keep heat out of the sensor";
+}

@@ -92,6 +92,8 @@ pub struct Sim {
     pub cycles: u64,
     /// Pins on each net, and the bus speed whose rise time was checked.
     touching: Vec<usize>,
+    /// Metres of cable on each net of a product.
+    cable: Vec<f64>,
     checked: f64,
     /// Where each LED is, and its colour.
     pub spots: Vec<(Place, &'static str)>,
@@ -129,6 +131,12 @@ impl Sim {
         let mut spots = vec![];
         let mut touching = vec![0; names.len()];
         let count = names.len();
+        let cable = net
+            .get("nets")
+            .list()
+            .iter()
+            .map(|n| n.get("cable_nm").num().unwrap_or(0.0) / 1e9)
+            .collect();
         for p in net.get("parts").list() {
             let get = |k: &str| p.get(k).text().unwrap_or("").to_string();
             let (name, kind, value) = (get("reference"), get("kind"), get("value"));
@@ -340,6 +348,7 @@ impl Sim {
             quiet: false,
             cycles: 0,
             touching,
+            cable,
             checked: 0.0,
             spots,
         };
@@ -938,7 +947,8 @@ impl Sim {
                 return;
             };
             let ohms = s.volts[net] / s.amps[s.amps.len() - 1].max(1e-15);
-            let farads = 20e-12 + 10e-12 * self.touching[net] as f64;
+            // A plain cable has 50 to 100 pF for each metre.
+            let farads = 20e-12 + 10e-12 * self.touching[net] as f64 + 100e-12 * self.cable[net];
             // From 30 to 70 % of the supply.
             let ns = 0.8473 * ohms * farads * 1e9;
             if ns > most {

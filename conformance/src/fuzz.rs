@@ -18,10 +18,10 @@ use std::{
 };
 
 /// xorshift64*
-pub struct Dice(u64);
+pub struct Dice(u64, u64);
 impl Dice {
     fn new(seed: u64) -> Self {
-        let mut d = Self(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+        let mut d = Self(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1, seed);
         (0..8).for_each(|_| {
             d.next();
         });
@@ -56,32 +56,35 @@ fn many(o: &Options, name: &str, trial: &Trial) -> bool {
     let end = Instant::now() + Duration::from_secs(o.seconds);
     std::thread::scope(|s| {
         for _ in 0..o.jobs {
-            s.spawn(|| {
-                while Instant::now() < end {
-                    let seed = seeds.fetch_add(1, Ordering::Relaxed);
-                    let key = match trial(&mut Dice::new(seed)) {
-                        Ok(k) => k.to_string(),
-                        Err(f) => {
-                            let mut shown = shown.lock().unwrap();
-                            let n = shown.entry(f.kind.clone()).or_insert(0);
-                            *n += 1;
-                            if *n <= 3 {
-                                let base = format!("found-{name}-{seed}");
-                                let mut text = f.source.clone();
-                                if let Some(l) = &f.layout {
-                                    text = format!("{text}\n// --- layout ---\n{l}");
-                                }
-                                let _ = fs::write(format!("{base}.pcbl"), text);
-                                println!(
-                                    "{}: {}\n    seed {seed}, saved as {base}.pcbl",
-                                    f.kind, f.detail
-                                );
-                            }
-                            f.kind
-                        }
-                    };
-                    *tally.lock().unwrap().entry(key).or_insert(0) += 1;
+            s.spawn(|| loop {
+                let seed = seeds.fetch_add(1, Ordering::Relaxed);
+                if o.count
+                    .map_or(Instant::now() >= end, |n| seed >= o.seed + n)
+                {
+                    break;
                 }
+                let key = match trial(&mut Dice::new(seed)) {
+                    Ok(k) => k.to_string(),
+                    Err(f) => {
+                        let mut shown = shown.lock().unwrap();
+                        let n = shown.entry(f.kind.clone()).or_insert(0);
+                        *n += 1;
+                        if *n <= 3 {
+                            let base = format!("found-{name}-{seed}");
+                            let mut text = f.source.clone();
+                            if let Some(l) = &f.layout {
+                                text = format!("{text}\n// --- layout ---\n{l}");
+                            }
+                            let _ = fs::write(format!("{base}.pcbl"), text);
+                            println!(
+                                "{}: {}\n    seed {seed}, saved as {base}.pcbl",
+                                f.kind, f.detail
+                            );
+                        }
+                        f.kind
+                    }
+                };
+                *tally.lock().unwrap().entry(key).or_insert(0) += 1;
             });
         }
     });
@@ -111,6 +114,7 @@ pub fn all(o: &Options, kind: &str) -> bool {
         "garbage" => many(o, kind, &garbage(o)),
         "math" => many(o, kind, &math(o)),
         "solve" => many(o, kind, &solve(o)),
+        "dense" => many(o, kind, &dense(o)),
         "duel" => match &o.opponent {
             Some(cmd) => many(o, kind, &duel(o, cmd.clone())),
             None => {
@@ -385,40 +389,139 @@ fn solve(o: &Options) -> Box<Trial<'_>> {
             src += &format!("    unused {p}: \"left over\";\n");
         }
         src += &(routes + "    route all {}\n}\n");
-        let head = String::from("// expect: pass\n")
-            + &checks
-                .iter()
-                .map(|c| format!("// check: {c}\n"))
-                .collect::<String>();
-        let f = Folder::new();
-        let start = Instant::now();
-        let r = compile(o, &f.0, "build", &src, None, "out");
-        match r.end {
-            End::Crash(why) => return Err(found("crash", why, &src, None)),
-            End::Fail => {
-                return Ok(if start.elapsed() > Duration::from_secs(5) {
-                    "gave up slowly"
-                } else {
-                    "gave up"
-                })
-            }
-            End::Pass => {}
-        }
-        let pcb = f.0.join("out/board.kicad_pcb");
-        let text = fs::read_to_string(&pcb).unwrap_or_default();
-        let judged = board::read(&text).and_then(|b| checks.iter().try_for_each(|c| b.check(c)));
-        if let Err(e) = judged {
-            return Err(found("BROKEN PROMISE", e, &(head + &src), None));
-        }
-        if let Some(cli) = &o.kicad {
-            match kicad(cli, &f.0, &pcb, &src) {
-                Ok(v) if v.is_empty() => {}
-                Ok(v) => return Err(found("KiCad objects", v.join(" "), &(head + &src), None)),
-                Err(e) => return Err(found("KiCad did not run", e, &(head + &src), None)),
-            }
-        }
-        Ok("solved")
+        judge(o, d.1, &src, &checks)
     })
+}
+
+/// Build the board, and measure whatever the compiler accepts.
+fn judge(o: &Options, seed: u64, src: &str, checks: &[String]) -> Result<&'static str, Found> {
+    let head = String::from("// expect: pass\n")
+        + &checks
+            .iter()
+            .map(|c| format!("// check: {c}\n"))
+            .collect::<String>();
+    if let Some(dir) = &o.keep {
+        let _ = fs::create_dir_all(dir);
+        let _ = fs::write(dir.join(format!("{}.pcbl", seed)), format!("{head}{src}"));
+    }
+    let f = Folder::new();
+    let start = Instant::now();
+    let r = compile(o, &f.0, "build", src, None, "out");
+    match r.end {
+        End::Crash(why) => return Err(found("crash", why, src, None)),
+        End::Fail => {
+            return Ok(if start.elapsed() > Duration::from_secs(5) {
+                "gave up slowly"
+            } else if r.text.contains("cannot route") {
+                "no way for a track"
+            } else if r.text.contains("no fit for") || r.text.contains("no point on") {
+                "no room for a part"
+            } else {
+                "refused"
+            })
+        }
+        End::Pass => {}
+    }
+    let pcb = f.0.join("out/board.kicad_pcb");
+    let text = fs::read_to_string(&pcb).unwrap_or_default();
+    let judged = board::read(&text).and_then(|b| checks.iter().try_for_each(|c| b.check(c)));
+    if let Err(e) = judged {
+        return Err(found("BROKEN PROMISE", e, &(head + src), None));
+    }
+    if let Some(cli) = &o.kicad {
+        match kicad(cli, &f.0, &pcb, src) {
+            Ok(v) if v.is_empty() => {}
+            Ok(v) => return Err(found("KiCad objects", v.join(" "), &(head + src), None)),
+            Err(e) => return Err(found("KiCad did not run", e, &(head + src), None)),
+        }
+    }
+    Ok("solved")
+}
+
+/// Chips and small parts at fixed places with little room between them, for the router.
+fn dense(o: &Options) -> Box<Trial<'_>> {
+    Box::new(move |d| {
+        let (cols, rows) = (2 + d.below(4), 1 + d.below(3));
+        let layers = *d.pick(&[2, 2, 2, 4]);
+        let mut src = format!("fab P {{ min_trace_width: 0.16 mm; min_clearance: 0.16 mm; min_via_drill: 0.3 mm; min_annular_ring: 0.15 mm; copper_layers: {layers}; min_hole_spacing: 0.3 mm; min_part_spacing: 0.25 mm; }}\npart R {{ kind: resistor; body 1.6 x 0.8 mm; pin 1: Passive; pad 1 at (-0.8, 0) mm rect 0.8 x 0.95 mm; pin 2: Passive; pad 2 at (0.8, 0) mm rect 0.8 x 0.95 mm; }}\npart U {{ kind: ic; body 3.9 x 8.65 mm;");
+        for i in 0..14 {
+            let (x, y) = if i < 7 {
+                ("-2.475", 381 - 127 * i as i64)
+            } else {
+                ("2.475", 127 * (i as i64 - 7) - 381)
+            };
+            src += &format!(
+                " pin {0}: Passive; pad {0} at ({x}, {1}) mm rect 1.95 x 0.6 mm;",
+                i + 1,
+                board_mm(-y)
+            );
+        }
+        let (w, h) = (cols * 8 + 1, rows * 11 + 1);
+        src += &format!(" }}\nboard B {w} x {h} mm {{\n");
+        let (mut pins, mut parts) = (vec![], 0);
+        for c in 0..cols {
+            for r in 0..rows {
+                let (x, y) = (450 + 800 * c as i64, 600 + 1100 * r as i64);
+                let mut put = |kind: &str, x: i64, y: i64, turn: usize, n: usize| {
+                    src += &format!(
+                        "    place P{parts}: {kind} at ({}, {}) mm rotate {turn};\n",
+                        board_mm(x),
+                        board_mm(y)
+                    );
+                    pins.extend((1..=n).map(|k| (format!("P{parts}.{k}"), x, y)));
+                    parts += 1;
+                };
+                if (c + r) % 2 == 0 {
+                    put("U", x, y, 180 * d.below(2), 14);
+                } else {
+                    for k in 0..8 {
+                        let (dx, dy) = (k % 2 * 400 - 200, k / 2 * 270 - 405);
+                        if d.below(5) > 0 {
+                            put("R", x + dx, y + dy, 90 * d.below(4), 2);
+                        }
+                    }
+                }
+            }
+        }
+        let mut checks = vec![format!("parts {parts}")];
+        for i in (1..pins.len()).rev() {
+            let j = d.below(i + 1);
+            pins.swap(i, j);
+        }
+        let mut k = 0;
+        while pins.len() >= 2 {
+            // Two supplies all over the board. The rest mostly joins neighbours.
+            let (take, look) = if k < 2 {
+                (pins.len() / (8 - k), 1)
+            } else {
+                (1 + d.below(5) / 3, 6)
+            };
+            let (first, x, y) = pins.pop().unwrap();
+            let mut mine = vec![first];
+            for _ in 0..take.max(1) {
+                let n = pins.len();
+                let near = (n.saturating_sub(look)..n)
+                    .min_by_key(|&i| (pins[i].1 - x).abs() + (pins[i].2 - y).abs());
+                let Some(i) = near else { break };
+                mine.push(pins.remove(i).0);
+            }
+            src += &format!("    net N{k} {{ {} }}\n", mine.join(", "));
+            mine.iter()
+                .for_each(|p| checks.push(format!("net {p} N{k}")));
+            k += 1;
+        }
+        for (p, ..) in pins {
+            src += &format!("    unused {p}: \"left over\";\n");
+        }
+        src += "    route all { width: 0.2 mm; max_vias: 12; }\n}\n";
+        judge(o, d.1, &src, &checks)
+    })
+}
+
+/// Hundredths of a millimetre, as text.
+fn board_mm(v: i64) -> String {
+    let sign = if v < 0 { "-" } else { "" };
+    format!("{sign}{}.{:02}", v.abs() / 100, v.abs() % 100)
 }
 
 /// The text with one number a little larger or smaller, and its line.

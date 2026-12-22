@@ -13,9 +13,11 @@ mod lang;
 mod order;
 mod place;
 mod pool;
+mod product;
 mod proof;
 mod route;
 mod selftest;
+mod untangle;
 use anyhow::{ensure, Context, Result};
 use std::{
     fs,
@@ -29,6 +31,7 @@ const USAGE: &str = "PCBL — native board compiler
   pcbl replay SOURCE.pcbl [--layout LAYOUT.pcbl] --out EXISTING_DIR
   pcbl part [SYMBOL] [--footprint LIBRARY:NAME] [--as NAME] [--symbols DIR] [--footprints DIR]
 
+SOURCE can also be a product: several boards, and the cables between them.
 Build verifies normalized copper before publishing the board, preview and proof files.
 Part prints a part from KiCad's libraries. A footprint alone gives pins without names.
 Replay recompiles the sources, compares all artifacts and reruns the Rattle checker.";
@@ -36,19 +39,53 @@ Replay recompiles the sources, compares all artifacts and reruns the Rattle chec
 /// KiCad rewrites this file when it opens the board, so replay does not compare it.
 const PROJECT: &str = "board.kicad_pro";
 
-fn compile(src: &str, layout: Option<&str>) -> Result<(String, proof::Files, proof::Notes)> {
-    let mut d = lang::parse(src, layout)?;
-    ensure!(d.size.0 > 0, "a circuit needs --layout");
-    let pools = pool::find(&d)?;
-    pools.start(&mut d)?;
-    place::solve(&mut d)?;
-    pools.solve(&mut d)?;
-    let mut b = board::elaborate(&d)?;
+/// Place the parts, choose the pins and draw the tracks, which it returns.
+fn settle(
+    d: &mut lang::Design,
+    pools: &pool::Pools,
+    variant: usize,
+) -> Result<Vec<board::Feature>> {
+    place::solve(d, variant)?;
+    pools.solve(d)?;
+    let mut b = board::elaborate(d)?;
     if !d.top.routes.is_empty() {
         geometry::physical(&b)?;
     }
     let start = b.features.len();
     route::solve(&mut b)?;
+    Ok(b.features.split_off(start))
+}
+
+/// A board that is ready to be written and checked.
+struct Made {
+    summary: String,
+    files: proof::Files,
+    notes: proof::Notes,
+    design: lang::Design,
+    copper: Vec<board::Feature>,
+}
+
+fn compile(src: &str, layout: Option<&str>) -> Result<Made> {
+    let mut d = lang::parse(src, layout)?;
+    ensure!(d.size.0 > 0, "a circuit needs --layout");
+    let pools = pool::find(&d)?;
+    pools.start(&mut d)?;
+    let asked = d.clone();
+    let tracks = settle(&mut d, &pools, 0).or_else(|e| {
+        // Maybe the tracks fit if the parts are elsewhere.
+        ensure!(!asked.top.intents.is_empty() && route::gave_up(&e), e);
+        for v in 1..=place::VARIANTS {
+            let mut other = asked.clone();
+            if let Ok(tracks) = settle(&mut other, &pools, v) {
+                d = other;
+                return Ok(tracks);
+            }
+        }
+        Err(e)
+    })?;
+    let mut b = board::elaborate(&d)?;
+    let start = b.features.len();
+    b.features.extend(tracks);
     let plan = route::plan(&b, start);
     geometry::physical(&b)?;
     geometry::fill(&mut b)?;
@@ -91,17 +128,21 @@ fn compile(src: &str, layout: Option<&str>) -> Result<(String, proof::Files, pro
     files.insert("board.net.json".into(), firmware::netlist(&b));
     files.extend(firmware::headers(&b));
     files.extend(selftest::programs(&b));
-    Ok((
-        format!(
-            "{} · {} components · {} nets · {} features",
-            d.name,
-            b.instances.len(),
-            d.top.nets.len(),
-            b.features.len()
-        ) + &pool::told(&d),
+    let summary = format!(
+        "{} · {} components · {} nets · {} features",
+        d.name,
+        b.instances.len(),
+        d.top.nets.len(),
+        b.features.len()
+    ) + &pool::told(&d);
+    let copper = b.features;
+    Ok(Made {
+        summary,
         files,
         notes,
-    ))
+        copper,
+        design: d,
+    })
 }
 
 // Reserve the destination exclusively. Only expose the preview and export
@@ -133,6 +174,100 @@ fn build(dir: &Path, files: &proof::Files, notes: &proof::Notes) -> Result<()> {
         let _ = fs::remove_dir(dir);
     }
     result
+}
+
+/// Compare a folder with what its sources give now, and check it again.
+fn replay(dir: &Path, files: &proof::Files, notes: &proof::Notes) -> Result<()> {
+    same(dir, files)?;
+    proof::verify(dir, files, notes)
+}
+fn same(dir: &Path, files: &proof::Files) -> Result<()> {
+    for (name, text) in files.iter().filter(|(name, _)| *name != PROJECT) {
+        ensure!(
+            fs::read(dir.join(name)).with_context(|| format!("missing {name}"))? == text.as_bytes(),
+            "stale or altered artifact {name}"
+        )
+    }
+    Ok(())
+}
+
+fn count(n: usize, what: &str) -> String {
+    format!("{n} {what}{}", if n == 1 { "" } else { "s" })
+}
+
+/// All boards of a product, each in a folder of its own, and what joins them.
+fn whole(path: &Path, text: &str, dir: &Path, again: bool) -> Result<()> {
+    let p = lang::product::parse(text)?;
+    let home = path.parent().unwrap_or(Path::new(""));
+    let read = |f: &str| {
+        let f = home.join(f);
+        fs::read_to_string(&f).with_context(|| f.display().to_string())
+    };
+    let made = std::thread::scope(|s| {
+        let work: Vec<_> = p
+            .boards
+            .iter()
+            .map(|b| {
+                s.spawn(|| -> Result<Made> {
+                    let layout = b.layout.as_deref().map(&read).transpose()?;
+                    compile(&read(&b.circuit)?, layout.as_deref())
+                        .with_context(|| format!("board {}", b.name))
+                })
+            })
+            .collect();
+        work.into_iter()
+            .map(|w| w.join().expect("a board made the compiler panic"))
+            .collect::<Result<Vec<_>>>()
+    })?;
+    let mut boards = vec![];
+    let mut rest = vec![];
+    for (source, m) in p.boards.iter().zip(made) {
+        rest.push((&source.name, m.summary, m.files, m.notes));
+        boards.push((source.name.clone(), m.design, m.copper))
+    }
+    let joined = boards
+        .iter_mut()
+        .map(|(name, d, copper)| {
+            let copper = std::mem::take(copper);
+            let mut b = board::elaborate(d)?;
+            b.features = copper;
+            Ok((name.clone(), b))
+        })
+        .collect::<Result<_>>()?;
+    let files = product::link(&p, joined)?;
+    if again {
+        for (name, _, files, notes) in &rest {
+            replay(&dir.join(name), files, notes).with_context(|| format!("board {name}"))?
+        }
+        same(dir, &files)?
+    } else {
+        fs::create_dir(dir).context("choose a new output directory in an existing folder")?;
+        let result = (|| -> Result<()> {
+            for (name, _, files, notes) in &rest {
+                build(&dir.join(name), files, notes).with_context(|| format!("board {name}"))?
+            }
+            for (name, text) in &files {
+                fs::write(dir.join(name), text)?
+            }
+            Ok(())
+        })();
+        if result.is_err() {
+            // This folder is new, so all that is in it was written just now.
+            let _ = fs::remove_dir_all(dir);
+        }
+        result?
+    }
+    for (name, summary, ..) in &rest {
+        println!("{name}: {summary} · Rattle PASS")
+    }
+    println!(
+        "{} · {} · {} · voltages, levels and grounds agree\n{}",
+        p.name,
+        count(p.boards.len(), "board"),
+        count(p.cables.len(), "cable"),
+        dir.join("board.html").display()
+    );
+    Ok(())
 }
 
 fn main() -> Result<()> {
@@ -193,19 +328,24 @@ fn main() -> Result<()> {
         return Ok(());
     }
     let dir = out.context(USAGE)?;
-    let (summary, files, notes) =
-        compile(&fs::read_to_string(&src)?, layout.as_deref()).context(src)?;
+    let text = fs::read_to_string(&src)?;
+    if lang::product::is_product(&text) {
+        ensure!(
+            layout.is_none(),
+            "a product names the layout of each board itself"
+        );
+        return whole(Path::new(&src), &text, &dir, mode == "replay").context(src);
+    }
+    let Made {
+        summary,
+        files,
+        notes,
+        ..
+    } = compile(&text, layout.as_deref()).context(src)?;
     if mode == "build" {
         build(&dir, &files, &notes)?
     } else {
-        for (name, text) in files.iter().filter(|(name, _)| *name != PROJECT) {
-            ensure!(
-                fs::read(dir.join(name)).with_context(|| format!("missing {name}"))?
-                    == text.as_bytes(),
-                "stale or altered artifact {name}"
-            )
-        }
-        proof::verify(&dir, &files, &notes)?;
+        replay(&dir, &files, &notes)?
     }
     if files.contains_key("board.tpi") {
         println!("Rattle TPI1 PASS");

@@ -10,7 +10,7 @@ use std::path::PathBuf;
 
 const USAGE: &str =
     "conformance --compiler PATH [--cases DIR] [--kicad CLI] [--only TEXT] [--jobs N]
-conformance --compiler PATH fuzz garbage|math|solve [--seconds N] [--seed N] [--kicad CLI]
+conformance --compiler PATH fuzz garbage|math|solve|dense [--seconds N | --count N] [--seed N] [--keep DIR] [--kicad CLI]
 conformance --compiler PATH fuzz duel --opponent COMMAND [--seconds N] [--seed N]
 
 Exit 0 if everything is as expected, 1 if not. A board that passes and should
@@ -25,6 +25,10 @@ pub struct Options {
     pub jobs: usize,
     pub seconds: u64,
     pub seed: u64,
+    /// This many seeds, however long they take.
+    pub count: Option<u64>,
+    /// Where to put the source of every board of `solve`.
+    pub keep: Option<PathBuf>,
     pub words: Vec<String>,
 }
 
@@ -38,6 +42,8 @@ fn options() -> Result<Options, String> {
         jobs: std::thread::available_parallelism().map_or(2, |n| (n.get() / 2).max(1)),
         seconds: 30,
         seed: 1,
+        count: None,
+        keep: None,
         words: vec![],
     };
     let mut args = std::env::args().skip(1);
@@ -59,6 +65,8 @@ fn options() -> Result<Options, String> {
             "--jobs" => o.jobs = number()?.max(1) as usize,
             "--seconds" => o.seconds = number()?,
             "--seed" => o.seed = number()?,
+            "--count" => o.count = Some(number()?),
+            "--keep" => o.keep = Some(v.into()),
             _ => return Err(format!("unknown option {a}")),
         }
     }

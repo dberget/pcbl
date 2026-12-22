@@ -108,11 +108,18 @@ fn gcd(mut a: i64, mut b: i64) -> i64 {
     a
 }
 
+/// Positions that a variant tries for one part.
+const SPREAD: usize = 32;
+/// Other placements to try if the first one fails.
+pub const VARIANTS: usize = 16;
+
 struct Search<'a> {
     d: &'a Design,
     parts: Parts<'a>,
     order: Vec<String>,
     gap: i64,
+    /// 0 takes the best positions, the others take some from all over the board.
+    variant: usize,
     remaining: usize,
     deepest: usize,
     /// Two anchors with no point of the 1 nm grid on the line between them.
@@ -218,6 +225,19 @@ impl Search<'_> {
         }
         choices.sort_unstable();
         choices.dedup();
+        if self.variant > 0 && choices.len() > SPREAD {
+            // Squares, so that most are still near the best one.
+            let n = choices.len();
+            let mut some: Vec<_> = (0..SPREAD)
+                .map(|k| {
+                    let k = k + (self.variant - 1) % 5;
+                    let far = k * k * n / (SPREAD + 4).pow(2);
+                    choices[(far + k * (self.variant - 1)) % n]
+                })
+                .collect();
+            some.dedup();
+            choices = some
+        }
         Ok(choices
             .into_iter()
             .take(128)
@@ -249,7 +269,7 @@ impl Search<'_> {
         Ok(false)
     }
 }
-pub fn solve(d: &mut Design) -> Result<()> {
+pub fn solve(d: &mut Design, variant: usize) -> Result<()> {
     let s = &d.top;
     if s.intents.is_empty() {
         return Ok(());
@@ -325,12 +345,26 @@ pub fn solve(d: &mut Design) -> Result<()> {
         parts,
         order: order.into_iter().cloned().collect(),
         gap,
+        variant,
         remaining: 1024,
         deepest: 0,
         empty: Default::default(),
     };
-    if !search.visit(0, &mut placed, &mut occupied)? {
-        let id = &search.order[search.deepest];
+    let mut found = search.visit(0, &mut placed, &mut occupied)?;
+    let deepest = search.deepest;
+    if variant == 0 && search.remaining == 0 {
+        // It ran out of tries near the best positions.
+        for v in 1..=VARIANTS {
+            if found {
+                break;
+            }
+            search.variant = v;
+            search.remaining = 512;
+            found = search.visit(0, &mut placed, &mut occupied)?
+        }
+    }
+    if !found {
+        let id = &search.order[deepest];
         let p = &s.intents[id];
         if let (Goal::Between(a, b), true) = (&p.goal, search.empty.get()) {
             bail!(

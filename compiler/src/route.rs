@@ -5,9 +5,11 @@ use crate::{
     board::*,
     geometry::{bounds, meets, Seg},
     lang::{Pt, RouteSpec, Site},
+    untangle,
 };
 use anyhow::{bail, ensure, Context, Result};
 use std::{
+    cell::RefCell,
     cmp::Reverse,
     collections::{BTreeSet, BinaryHeap, HashMap},
 };
@@ -48,8 +50,51 @@ struct Grid {
     no_via: Vec<Rect>,
     holes: Vec<(Pt, i64)>,
     spacing: i64,
+    /// The obstacles that can matter in each square of the board.
+    near: Vec<Vec<u32>>,
+    /// Answers about vias: 0 is not asked yet, 1 free, 2 not.
+    asked: RefCell<Vec<u8>>,
 }
+const SQUARE: i64 = 1_000_000;
 impl Grid {
+    fn square(&self, p: Pt) -> (usize, usize) {
+        let k = |v: i64, limit: i64| (v.clamp(0, limit) / SQUARE) as usize;
+        (k(p.0, self.size.0), k(p.1, self.size.1))
+    }
+    fn columns(&self) -> usize {
+        (self.size.0 / SQUARE) as usize + 1
+    }
+    fn index(&mut self) {
+        let rows = (self.size.1 / SQUARE) as usize + 1;
+        let mut near = vec![vec![]; self.columns() * rows];
+        for (i, ob) in self.obstacles.iter().enumerate() {
+            let m = self.via.max(self.radius) + ob.trace.map_or(0, |t| t.r) + ob.clearance;
+            let (a, b) = ob.rect;
+            let (lo, hi) = (
+                self.square((a.0 - m, a.1 - m)),
+                self.square((b.0 + m, b.1 + m)),
+            );
+            for y in lo.1..=hi.1 {
+                for x in lo.0..=hi.0 {
+                    near[y * self.columns() + x].push(i as u32)
+                }
+            }
+        }
+        self.near = near;
+        self.asked = RefCell::new(vec![0; self.xs.len() * self.ys.len()])
+    }
+    /// Whether a via fits at a crossing of the grid.
+    fn opening(&self, x: usize, y: usize) -> bool {
+        let k = y * self.xs.len() + x;
+        let known = self.asked.borrow()[k];
+        if known > 0 {
+            return known == 1;
+        }
+        let p = (self.xs[x], self.ys[y]);
+        let free = self.clear(p, p, 0);
+        self.asked.borrow_mut()[k] = if free { 1 } else { 2 };
+        free
+    }
     fn new(b: &Board, net: usize, w: i64, pref: usize, avoid: &[Rect]) -> Self {
         let fab = &b.d.fab;
         let drill = fab["min_via_drill"];
@@ -68,6 +113,8 @@ impl Grid {
             no_via: vec![],
             holes: vec![],
             spacing: fab.get("min_hole_spacing").copied().unwrap_or(0),
+            near: vec![],
+            asked: Default::default(),
         };
         for ((x, y), d) in b.holes() {
             let r = d / 2;
@@ -134,6 +181,7 @@ impl Grid {
             axis.sort_unstable();
             axis.dedup()
         }
+        grid.index();
         grid
     }
     fn point(&self, s: State) -> Pt {
@@ -164,7 +212,12 @@ impl Grid {
                 return false;
             }
         }
-        for ob in &self.obstacles {
+        let (a, b) = (self.square(lo), self.square(hi));
+        for ob in (a.1..=b.1)
+            .flat_map(|y| (a.0..=b.0).map(move |x| (x, y)))
+            .flat_map(|(x, y)| &self.near[y * self.columns() + x])
+            .map(|&i| &self.obstacles[i as usize])
+        {
             if face != 0 && ob.face != 0 && ob.face != face {
                 continue;
             }
@@ -262,7 +315,7 @@ impl Grid {
                 offer(s, step + penalty + bend)
             }
             drop(offer);
-            if u.vias < cap && u.dir != 0 && self.clear(p, p, 0) {
+            if u.vias < cap && u.dir != 0 && self.opening(u.x, u.y) {
                 // An earlier via on this branch has not been emitted yet.
                 let mut k = u;
                 let mut collision = false;
@@ -302,7 +355,7 @@ impl Grid {
     }
 }
 
-fn emit(b: &mut Board, site: Site, net: usize, width: i64, g: &Grid, path: Path) -> usize {
+fn emit(b: &mut Board, site: Site, net: usize, width: i64, g: untangle::Via, path: Path) -> usize {
     let mut vias = 0;
     let mut points = vec![path[0].0];
     let trace = |pts: Vec<Pt>, layer| Feature {
@@ -330,8 +383,8 @@ fn emit(b: &mut Board, site: Site, net: usize, width: i64, g: &Grid, path: Path)
                 net,
                 shape: Shape::Via,
                 at: p,
-                size: (2 * g.via, 2 * g.via),
-                corner: g.via,
+                size: (2 * g.radius, 2 * g.radius),
+                corner: g.radius,
                 drill: g.drill,
                 layer: 0,
                 block: String::new(),
@@ -351,7 +404,17 @@ fn emit(b: &mut Board, site: Site, net: usize, width: i64, g: &Grid, path: Path)
     }
     vias
 }
-fn route_net(b: &mut Board, net: usize, site: Site, spec: &RouteSpec) -> Result<()> {
+fn via(b: &Board) -> untangle::Via {
+    let fab = &b.d.fab;
+    let drill = fab["min_via_drill"];
+    untangle::Via {
+        radius: (drill + 1) / 2 + fab["min_annular_ring"],
+        drill,
+        spacing: fab.get("min_hole_spacing").copied().unwrap_or(0),
+    }
+}
+/// What a net asks for, in numbers.
+fn wish(b: &Board, net: usize, spec: &RouteSpec) -> Result<untangle::Job> {
     let min = b.limits[net].0;
     let width = spec.width.unwrap_or(min + min % 2);
     ensure!(
@@ -359,10 +422,9 @@ fn route_net(b: &mut Board, net: usize, site: Site, spec: &RouteSpec) -> Result<
         "width must be even nm and at least {min} nm"
     );
     let pref = spec.prefer.as_deref().unwrap_or("F.Cu");
-    let face = (1..=b.layers)
+    let prefer = (1..=b.layers)
         .find(|&f| layer_name(f, b.layers) == pref)
         .with_context(|| format!("unknown layer {pref}"))?;
-    let mut remaining = spec.max_vias.unwrap_or(4);
     let avoid = spec
         .avoid
         .iter()
@@ -374,6 +436,22 @@ fn route_net(b: &mut Board, net: usize, site: Site, spec: &RouteSpec) -> Result<
                 .with_context(|| format!("unknown keepout {k}"))
         })
         .collect::<Result<Vec<_>>>()?;
+    Ok(untangle::Job {
+        net,
+        width,
+        prefer,
+        vias: spec.max_vias.unwrap_or(4),
+        avoid,
+    })
+}
+fn route_net(b: &mut Board, net: usize, site: Site, spec: &RouteSpec) -> Result<()> {
+    let untangle::Job {
+        width,
+        prefer: face,
+        vias: mut remaining,
+        avoid,
+        ..
+    } = wish(b, net, spec)?;
     let mut todo: Vec<_> = (0..b.lands.len())
         .filter(|&i| b.features[i].net == net)
         .collect();
@@ -398,7 +476,7 @@ fn route_net(b: &mut Board, net: usize, site: Site, spec: &RouteSpec) -> Result<
             match grid.find(&starts, &b.features[j], remaining) {
                 Ok(path) => {
                     starts.extend(path.iter().copied());
-                    remaining -= emit(b, site, net, width, &grid, path);
+                    remaining -= emit(b, site, net, width, via(b), path);
                     tree.push(j);
                     todo.retain(|&v| v != j);
                     joined = true;
@@ -418,6 +496,27 @@ fn route_net(b: &mut Board, net: usize, site: Site, spec: &RouteSpec) -> Result<
         }
     }
     Ok(())
+}
+/// Whether the router is what failed.
+pub fn gave_up(e: &anyhow::Error) -> bool {
+    format!("{e:#}").contains(": cannot route ")
+}
+/// All nets at once, after one by one has failed.
+fn together(b: &mut Board, jobs: &[(usize, Site, &RouteSpec)]) -> Result<bool> {
+    let wishes = jobs
+        .iter()
+        .map(|&(net, _, spec)| wish(b, net, spec))
+        .collect::<Result<Vec<_>>>()?;
+    let via = via(b);
+    let Ok(found) = untangle::solve(b, &wishes, via) else {
+        return Ok(false);
+    };
+    for ((job, wish), paths) in jobs.iter().zip(&wishes).zip(found) {
+        for path in paths {
+            emit(b, job.1, job.0, wish.width, via, path);
+        }
+    }
+    Ok(true)
 }
 pub fn solve(b: &mut Board) -> Result<()> {
     let specs = &b.d.top.routes;
@@ -488,6 +587,9 @@ pub fn solve(b: &mut Board) -> Result<()> {
         let Some(e) = failure else { return Ok(()) };
         b.features.truncate(start);
         if let Some(first) = first_failure {
+            if together(b, &jobs)? {
+                return Ok(());
+            }
             return Err(e.context(format!(
                 "initial order failed: {first:#}. Reverse order failed"
             )));

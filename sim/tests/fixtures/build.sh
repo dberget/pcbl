@@ -42,4 +42,11 @@ for name in matrix piano simon weather; do
     avr-gcc -mmcu=attiny1614 -Os -std=gnu11 -Wall -Wextra $LDFLAGS "$work/$name"/board.*.test.c -o "$work/test.elf"
     avr-objcopy -O ihex -R .eeprom -R .fuse "$work/test.elf" $name/test.hex
 done
+
+# Two boards and a cable, with the firmware of weather.
+mkdir -p station
+../../../compiler/target/release/pcbl build ../../examples/station/station.product.pcbl --out "$work/station" >/dev/null
+cp "$work/station/board.net.json" "$work/station/board.svg" station/
+avr-gcc -mmcu=attiny1614 -DF_CPU=10000000UL -Os -std=gnu11 -Wall -Wextra $LDFLAGS -I"$work/station/BASE" ../../examples/weather/main.c -o "$work/station.elf"
+avr-objcopy -O ihex -R .eeprom -R .fuse "$work/station.elf" station/station.hex
 rm -r "$work"

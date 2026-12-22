@@ -85,7 +85,9 @@ route B { width: 0.3 mm; prefer: B.Cu; max_vias: 2; }
   It charges for length, turns, layer preference and through vias. It grows
   a tree from the first pad, trying up to 16 target pads per step and
   250,000 states per search. It tries lower via budgets first and retries
-  the reversed net order on failure. Pours are filled afterward.
+  the reversed net order on failure. If that fails too, all nets are routed
+  together: tracks may cross at first, and crossing costs more every round,
+  most of all where it keeps happening. Pours are filled afterward.
 
 ## Inspection and limits
 
@@ -96,8 +98,9 @@ are sums of emitted planar segments and exclude barrel depth. The expand
 command stops before geometry solving. Replay regenerates and compares
 the plan along with the evidence and export.
 
-A failed search does not establish infeasibility. Routing does not revisit
-placement. Try fixing a critical pose or routing a difficult net manually.
+If a part finds no room, or the tracks do not fit, the compiler tries up to 16
+other placements of the parts that you left to it. A failed search does not
+establish infeasibility. Try fixing a critical pose or routing a difficult net manually.
 
 ## Verified layout acceptance
 

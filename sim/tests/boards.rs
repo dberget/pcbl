@@ -120,6 +120,25 @@ fn simon() {
     assert_eq!(code, 0, "{text}");
     assert!(text.contains("game over in round 6"))
 }
+/// Two boards joined by a cable, with the firmware of the single one.
+#[test]
+fn station() {
+    let (code, text) = example("station", |n| n);
+    assert_eq!(code, 0, "{text}");
+    let want = fs::read_to_string(format!("{F}weather/shown.txt")).unwrap();
+    assert!(pictures(&text) == want, "{text}");
+    // The same bus on a cable of 3 m.
+    let (code, text) = example("station", |n| {
+        let long = n.replace("\"cable_nm\": 300000000", "\"cable_nm\": 3000000000");
+        assert_ne!(n, long);
+        long
+    });
+    assert_eq!(code, 1, "{text}");
+    assert!(
+        text.contains("net SCL is pulled up through 2.2 kOhm"),
+        "{text}"
+    )
+}
 /// The test that pcbl writes for a soldered board: it passes a good one, and
 /// names each solder bridge.
 #[test]

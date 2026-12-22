@@ -542,3 +542,71 @@ pub fn elaborate(d: &Design) -> Result<Board<'_>> {
     errors.finish()?;
     Ok(b)
 }
+
+/// Several finished boards side by side as one circuit, for the checks and files
+/// of a product. `to` has the new number of each net of each board.
+pub fn join<'a>(
+    d: &'a Design,
+    boards: &[(String, Board)],
+    copper: Vec<Vec<Feature>>,
+    shift: &[i64],
+    names: Vec<String>,
+    to: &Map<(usize, usize), usize>,
+) -> Result<Board<'a>> {
+    let layers = boards.iter().map(|b| b.1.layers).max().unwrap_or(2);
+    let mut all = Board {
+        d,
+        instances: vec![],
+        pins: vec![],
+        lands: vec![],
+        features: vec![],
+        limits: vec![(0, 0); names.len()],
+        names,
+        layers,
+        lookup: Map::new(),
+        pours: vec![],
+        bypasses: vec![],
+    };
+    for (i, ((name, b), copper)) in boards.iter().zip(copper).enumerate() {
+        let (parts, pins, lands) = (all.instances.len(), all.pins.len(), all.lands.len());
+        for p in &b.instances {
+            all.instances.push(Instance {
+                name: format!("{name}.{}", p.name),
+                ty: format!("{name}/{}", p.ty),
+                value: p.value.clone(),
+                at: (p.at.0 + shift[i], p.at.1),
+                rot: p.rot,
+            })
+        }
+        for p in &b.pins {
+            all.pins.push(Terminal {
+                part: p.part + parts,
+                pin: p.pin.clone(),
+                net: to[&(i, p.net)],
+                reason: p.reason,
+                locations: p.locations.iter().map(|a| (a.0 + shift[i], a.1)).collect(),
+            })
+        }
+        for (k, &q) in &b.lookup {
+            all.lookup.insert(format!("{name}.{k}"), q + pins);
+        }
+        for l in &b.lands {
+            all.lands.push(Land {
+                pin: l.pin + pins,
+                pad: l.pad.clone(),
+            })
+        }
+        for f in copper {
+            let net = to[&(i, f.net)];
+            all.features.push(crate::product::moved(
+                f,
+                shift[i],
+                net,
+                lands,
+                (b.layers, layers),
+            ))
+        }
+    }
+    all.check_electrical()?;
+    Ok(all)
+}

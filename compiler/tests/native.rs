@@ -384,3 +384,103 @@ fn part_from_kicad() {
         assert!(!ok && text.contains(says), "{says}: {text}")
     }
 }
+
+/// Two boards and a cable: right, and wrong in the ways that cables are.
+#[test]
+fn product() {
+    const FROM: &str = "../sim/examples/station";
+    let c = Case::new("product");
+    for f in [
+        "base.contract",
+        "base.layout",
+        "head.contract",
+        "head.layout",
+    ] {
+        let f = format!("{f}.pcbl");
+        fs::copy(format!("{FROM}/{f}"), c.0.join(&f)).unwrap();
+    }
+    let good = fs::read_to_string(format!("{FROM}/station.product.pcbl")).unwrap();
+    let path = c.0.join("station.pcbl");
+    let run = |mode: &str, text: &str| {
+        fs::write(&path, text).unwrap();
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_pcbl"));
+        cmd.env_clear().arg(mode).arg(&path);
+        let r = cmd.arg("--out").arg(c.0.join("out")).output().unwrap();
+        let said = String::from_utf8_lossy(&r.stdout) + String::from_utf8_lossy(&r.stderr);
+        assert!(!said.contains("panicked"), "{said}");
+        (r.status.success(), said.to_string())
+    };
+    let pins = "pins: straight;";
+    assert!(good.contains(pins));
+    let wires = |s: &str| good.replace(pins, s);
+    let four = "wire 1 to 1; wire 2 to 2; wire 3 to 3; wire 4 to 4;";
+    let base = fs::read_to_string(c.0.join("base.contract.pcbl")).unwrap();
+    for (text, says) in [
+        (wires("pins: flipped;"), "joins BASE.V3V3 to HEAD.SCL"),
+        (
+            wires("wire 1 to 1; wire 2 to 2; wire 3 to 4; wire 4 to 3;"),
+            "joins BASE.SCL to HEAD.SDA. If that is right, write cross SCL to SDA;",
+        ),
+        (
+            wires("wire 1 to 2; wire 2 to 1; wire 3 to 3; wire 4 to 4; cross GND to V3V3; cross V3V3 to GND;"),
+            "the boards do not agree on this voltage",
+        ),
+        (
+            wires("pins: straight; unused BASE.J2.1: \"x\"; unused HEAD.J1.1: \"x\";"),
+            "has no ground",
+        ),
+        (
+            wires("wire 1 to 1; wire 2 to 2; wire 3 to 3;"),
+            "BASE.J2.4, net SDA, has no wire",
+        ),
+        (
+            wires("wire 1 to 1; wire 2 to 2; wire 3 to 3; wire 4 to 3;"),
+            "HEAD.J1.3 has 2 wires",
+        ),
+        (
+            wires(&format!("{four} unused BASE.J2.4: \"x\";")),
+            "BASE.J2.4 is unused, but has a wire",
+        ),
+        (wires(&format!("{four} cross TX to RX;")), "no wire from TX to RX"),
+        (wires(""), "say which pin of cable W1 goes to which"),
+        (good.replace("HEAD.J1", "HEAD.U3"), "is not a connector"),
+        (good.replace("HEAD.J1", "HEAD.J9"), "has no part J9"),
+        (good.replace("BASE.J2", "BASE.J1"), "BASE.J1 has 5 pins, but HEAD.J1 has 4"),
+        (good.replace("BASE.J2", "BASE.P.J1"), "not numbered from 1"),
+        (good.replace("300 mm", "101 m"), "at most 100 m"),
+        (
+            good.replace("    cable W1", "    board THIRD: \"head.contract.pcbl\" layout \"head.layout.pcbl\";\n    cable W1"),
+            "no cable goes from BASE to THIRD",
+        ),
+    ] {
+        let (passed, said) = run("build", &text);
+        assert!(!passed && said.contains(says), "expected {says:?} in {said}");
+        assert!(!c.0.join("out").exists(), "{says}")
+    }
+    // The base sends 5 V down the cable, and the head takes 3.0 to 3.6 V.
+    let five = base
+        .replace("J1.1, J2.2 }", "J1.1 }")
+        .replace("U1.VIN, U1.EN }", "U1.VIN, U1.EN, J2.2 }");
+    assert_ne!(base, five);
+    fs::write(c.0.join("base.contract.pcbl"), &five).unwrap();
+    let (passed, said) = run("build", &good);
+    assert!(
+        !passed && said.contains("BASE.V5 is 4.4 to 5.5 V, but HEAD.V3V3 is 3 to 3.6 V"),
+        "{said}"
+    );
+    fs::write(c.0.join("base.contract.pcbl"), &base).unwrap();
+
+    let (passed, said) = run("build", &good);
+    assert!(
+        passed && said.contains("voltages, levels and grounds agree"),
+        "{said}"
+    );
+    let table = fs::read_to_string(c.0.join("out/wires.csv")).unwrap();
+    assert!(table.contains("W1,300,BASE.J2.3,SCL,HEAD.J1.3,SCL"));
+    assert!(c.0.join("out/HEAD/board.kicad_pcb").exists());
+    assert!(run("replay", &good).0);
+    let (passed, said) = run("replay", &good.replace("300 mm", "2.5 m"));
+    assert!(!passed && said.contains("stale"), "{said}");
+    fs::write(c.0.join("out/HEAD/board.kicad_pcb"), "x").unwrap();
+    assert!(!run("replay", &good).0)
+}

@@ -1,0 +1,11 @@
+// A weather station of two boards.
+product Station {
+    board BASE: "base.contract.pcbl" layout "base.layout.pcbl";
+    board HEAD: "head.contract.pcbl" layout "head.layout.pcbl";
+
+    // Ground, 3.3 V, clock and data. The same pin at both ends.
+    cable W1: BASE.J2 to HEAD.J1 {
+        length: 300 mm;
+        pins: straight;
+    }
+}

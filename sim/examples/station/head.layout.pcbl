@@ -1,0 +1,10 @@
+layout Head 34 x 40 mm {
+    place DS1 at (17, 3) mm;
+    place J1 at (4, 36) mm;
+    place U3 at (28, 35) mm;
+    place C3 near U3.VDD within 5 mm;
+
+    route GND { width: 0.4 mm; max_vias: 8; }
+    route V3V3 { width: 0.4 mm; max_vias: 8; }
+    route all { width: 0.25 mm; max_vias: 8; }
+}

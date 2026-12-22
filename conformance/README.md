@@ -12,6 +12,7 @@ $R --only copper/via                # some of them
 $R fuzz garbage --seconds 60        # broken files, which must not cause a crash
 $R fuzz math                        # exact arithmetic, true and false claims
 $R fuzz solve --kicad kicad-cli     # random boards for the placer and router
+$R fuzz dense --count 40            # chips with little room between them, for the router
 $R fuzz duel --opponent ./old.sh    # nudged numbers, against another compiler
 ```
 
@@ -45,3 +46,6 @@ A design that is refused must not leave a KiCad file behind.
 | `program/` | Functions, loops, units and exact arithmetic |
 | `solver/` | Placement and routing by intent |
 | `later/` | For language that is documented but not there yet. Being refused is fine in this folder, passing wrongly is not. Empty at the moment. |
+
+The Python version agreed with every case that it can read until 2026-12-21. The cases
+about shared supplies, small vias in pours and rules that stop early are newer.

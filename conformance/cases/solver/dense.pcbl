@@ -1,0 +1,47 @@
+// expect: pass
+// Two routes in a row, in any order, do not work here. All nets have to be routed together.
+// check: parts 6
+// check: net P0.11 N0
+// check: net P0.13 N0
+// check: net P5.1 N0
+// check: net P0.9 N0
+// check: net P0.5 N1
+// check: net P1.1 N1
+// check: net P0.12 N1
+// check: net P0.10 N2
+// check: net P0.8 N2
+// check: net P0.3 N2
+// check: net P5.2 N3
+// check: net P3.1 N3
+// check: net P0.7 N4
+// check: net P0.1 N4
+// check: net P3.2 N5
+// check: net P4.1 N5
+// check: net P2.2 N5
+// check: net P0.2 N6
+// check: net P0.4 N6
+// check: net P0.14 N6
+// check: net P2.1 N7
+// check: net P1.2 N7
+// check: net P4.2 N7
+fab P { min_trace_width: 0.16 mm; min_clearance: 0.16 mm; min_via_drill: 0.3 mm; min_annular_ring: 0.15 mm; copper_layers: 2; min_hole_spacing: 0.3 mm; min_part_spacing: 0.25 mm; }
+part R { kind: resistor; body 1.6 x 0.8 mm; pin 1: Passive; pad 1 at (-0.8, 0) mm rect 0.8 x 0.95 mm; pin 2: Passive; pad 2 at (0.8, 0) mm rect 0.8 x 0.95 mm; }
+part U { kind: ic; body 3.9 x 8.65 mm; pin 1: Passive; pad 1 at (-2.475, -3.81) mm rect 1.95 x 0.6 mm; pin 2: Passive; pad 2 at (-2.475, -2.54) mm rect 1.95 x 0.6 mm; pin 3: Passive; pad 3 at (-2.475, -1.27) mm rect 1.95 x 0.6 mm; pin 4: Passive; pad 4 at (-2.475, 0.00) mm rect 1.95 x 0.6 mm; pin 5: Passive; pad 5 at (-2.475, 1.27) mm rect 1.95 x 0.6 mm; pin 6: Passive; pad 6 at (-2.475, 2.54) mm rect 1.95 x 0.6 mm; pin 7: Passive; pad 7 at (-2.475, 3.81) mm rect 1.95 x 0.6 mm; pin 8: Passive; pad 8 at (2.475, 3.81) mm rect 1.95 x 0.6 mm; pin 9: Passive; pad 9 at (2.475, 2.54) mm rect 1.95 x 0.6 mm; pin 10: Passive; pad 10 at (2.475, 1.27) mm rect 1.95 x 0.6 mm; pin 11: Passive; pad 11 at (2.475, 0.00) mm rect 1.95 x 0.6 mm; pin 12: Passive; pad 12 at (2.475, -1.27) mm rect 1.95 x 0.6 mm; pin 13: Passive; pad 13 at (2.475, -2.54) mm rect 1.95 x 0.6 mm; pin 14: Passive; pad 14 at (2.475, -3.81) mm rect 1.95 x 0.6 mm; }
+board B 17 x 12 mm {
+    place P0: U at (4.50, 6.00) mm rotate 180;
+    place P1: R at (10.50, 1.95) mm rotate 90;
+    place P2: R at (10.50, 4.65) mm rotate 270;
+    place P3: R at (14.50, 7.35) mm rotate 90;
+    place P4: R at (10.50, 10.05) mm rotate 180;
+    place P5: R at (14.50, 10.05) mm rotate 90;
+    net N0 { P0.11, P0.13, P5.1, P0.9 }
+    net N1 { P0.5, P1.1, P0.12 }
+    net N2 { P0.10, P0.8, P0.3 }
+    net N3 { P5.2, P3.1 }
+    net N4 { P0.7, P0.1 }
+    net N5 { P3.2, P4.1, P2.2 }
+    net N6 { P0.2, P0.4, P0.14 }
+    net N7 { P2.1, P1.2, P4.2 }
+    unused P0.6: "left over";
+    route all { width: 0.2 mm; max_vias: 12; }
+}
