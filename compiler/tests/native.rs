@@ -776,6 +776,18 @@ fn bracket() {
             "Make the plate or the arm thinner",
         ),
         ("-150 to 150", "-200 to 200", "once around at most"),
+        ("carries 50 g", "carries 250 g", "take a stronger motor"),
+        ("in 0.5 s", "in 0.05 s", "take a stronger motor"),
+        ("at 300 rpm", "", "at how many rpm"),
+        ("at 300 rpm", "at 30 rpm", "gets to 60 rpm"),
+        ("        torque 160 mNm at 300 rpm;\n", "", "needs a torque"),
+        ("160 mNm at 300 rpm", "9 Nm at 300 rpm", "With width: "),
+        ("weight 280 g", "weight 9 kg", "Make thick larger"),
+        (
+            "bracket ARM {",
+            "bracket ARM { material: WOOD;",
+            "PLA or PETG",
+        ),
     ] {
         let (passed, said) = run(a, b);
         assert!(

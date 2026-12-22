@@ -406,11 +406,14 @@ thing Nema17 {                          // bought, seen from the side with the s
     boss 22 x 2 mm;                     // the collar: its diameter, and how far it stands out
     shaft 5 x 24 mm;
     screws 31 x 31 mm diameter 3 mm;    // four, around the middle
+    weight 280 g;
+    torque 160 mNm at 300 rpm;          // from its data sheet, at the speed that is needed
 }
 
 bracket ARM {
     fix MOTOR: Nema17 on back;
     fix BASE on floor by 6 mm;          // a board, 6 mm above the floor
+    material: PETG;                     // or PLA, if nothing is written
 }
 ```
 
@@ -427,6 +430,8 @@ An arm turns with a shaft:
     arm HAND on MOTOR {
         length: 45 mm;                  // from the middle of the shaft to the tip
         from -150 to 150 deg;           // 0 is up, and it counts like a clock, seen from the shaft's end
+        carries 50 g;                   // at its tip
+        moves 90 deg in 0.5 s;          // from rest to rest, the fastest move
     }
 ```
 
@@ -436,9 +441,27 @@ other arms at any of their angles, and the table that the floor stands on. If th
 the compiler moves things up or apart until it does not, and refuses the bracket if that does
 not help. The page has a slider that turns the arms.
 
-The parts of a board need a `height`, as in a case. Not checked: whether the bracket and the
-arms are strong enough, whether the motor is, how plugs and wires get there or if an arm
-catches them, and how the bracket itself is fixed. An arm is only pressed onto its shaft. No
+With `weight`, `torque`, `carries` and `moves` it also checks:
+
+- **The motor.** What it takes to hold the arm and its load at the worst angle of the range, and
+  to speed them up for the move. The motor has to give twice that.
+- **The arm.** That it does not break with the load, or with all of the motor's torque if
+  something stops it. And that it does not sag so far that it uses up half of the free room.
+- **The back**, if there is a floor too. That it holds the weight of the things on it, without
+  leaning by more than half of `room`.
+
+If an arm is too weak, the message names the width or thickness that would hold. The sums are
+those for a bar held at one end. Printed PLA is taken to bear 12 MPa and PETG 10 MPa, about a
+quarter of what they yield at, with half of the stiffness of a [maker's data
+sheet](https://www.matterhackers.com/r/xFvGl8), because plastic goes on giving way under a load
+that stays. This holds for parts that are filled all the way. The figures for strength, creep and
+margin are rules of thumb and have not been tested on a print. Without a `torque` only the arm is
+checked, and without a `weight` the back is not.
+
+The parts of a board need a `height`, as in a case. Not checked: how plugs and wires get there or
+if an arm catches them, how the bracket itself is fixed and whether it tips over, the weight of
+boards, what the load at the tip hits, the pull on the motor's bearings, and heat, which makes
+plastic soft. An arm is only pressed onto its shaft. No
 bracket has been printed yet.
 
 ## buy: which part to order

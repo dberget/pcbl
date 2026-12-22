@@ -23,6 +23,10 @@ pub struct Thing {
     pub shaft: Option<(i64, i64)>,
     /// How far apart its four screws are, and their thread.
     pub screws: Option<([i64; 2], i64)>,
+    /// In milligrams.
+    pub weight: Option<i64>,
+    /// In micronewton meters, and up to how many turns a minute.
+    pub torque: Option<(i64, Option<i64>)>,
 }
 /// A floor, a back or both, with what is fixed to them.
 #[derive(Debug)]
@@ -30,13 +34,14 @@ pub struct Bracket {
     pub line: usize,
     pub name: String,
     pub thick: i64,
+    pub material: String,
     /// Between the things on it.
     pub room: i64,
     pub fixed: Vec<Fix>,
     pub arms: Vec<Arm>,
 }
 /// A printed bar that turns with the shaft of a thing.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Arm {
     pub name: String,
     pub on: String,
@@ -46,6 +51,10 @@ pub struct Arm {
     pub thick: i64,
     /// In degrees. 0 is up, and it counts like a clock seen from the end of the shaft.
     pub range: [i64; 2],
+    /// At its tip, in milligrams.
+    pub carries: Option<i64>,
+    /// How many degrees in how many milliseconds, from rest to rest.
+    pub moves: Option<(i64, i64)>,
 }
 #[derive(Debug)]
 pub struct Fix {
@@ -236,6 +245,8 @@ impl Parser {
             boss: None,
             shaft: None,
             screws: None,
+            weight: None,
+            torque: None,
         };
         self.need("{")?;
         while !self.eat("}") {
@@ -248,7 +259,31 @@ impl Parser {
                     self.need("diameter")?;
                     t.screws = Some((apart, self.len()?))
                 }
-                k => bail!("a thing has one size, boss, shaft and screws, not '{k}'"),
+                "weight" if t.weight.is_none() => t.weight = Some(self.weight()?),
+                "torque" if t.torque.is_none() => {
+                    let n = self.take()?;
+                    let unit = match self.take()?.as_str() {
+                        "Nm" => 1_000_000,
+                        "mNm" => 1000,
+                        u => bail!("torque is in Nm or mNm, not {u}"),
+                    };
+                    let torque = scaled(&n, unit)?;
+                    ensure!(
+                        torque > 0 && torque <= 100_000_000,
+                        "torque is above 0 and up to 100 Nm"
+                    );
+                    let rpm = if self.eat("at") {
+                        let n = scaled(&self.take()?, 1)?;
+                        self.need("rpm")?;
+                        Some(n)
+                    } else {
+                        None
+                    };
+                    t.torque = Some((torque, rpm))
+                }
+                k => {
+                    bail!("a thing has one size, boss, shaft, screws, weight and torque, not '{k}'")
+                }
             }
             self.need(";")?
         }
@@ -262,11 +297,27 @@ impl Parser {
         }
         Ok(t)
     }
+    /// In milligrams.
+    fn weight(&mut self) -> Result<i64> {
+        let n = self.take()?;
+        let unit = match self.take()?.as_str() {
+            "g" => 1000,
+            "kg" => 1_000_000,
+            u => bail!("weight is in g or kg, not {u}"),
+        };
+        let mg = scaled(&n, unit)?;
+        ensure!(
+            mg > 0 && mg <= 100_000_000,
+            "a weight is above 0 and up to 100 kg"
+        );
+        Ok(mg)
+    }
     fn arm(&mut self) -> Result<Arm> {
         let name = self.id()?;
         self.need("on")?;
         let on = self.id()?;
         let (mut length, mut width, mut thick, mut range) = (None, None, None, None);
+        let (mut carries, mut moves) = (None, None);
         self.need("{")?;
         while !self.eat("}") {
             let key = self.take()?;
@@ -288,12 +339,29 @@ impl Parser {
                     "an arm turns from a smaller to a larger angle, and once around at most"
                 );
                 range = Some([from, to])
+            } else if key == "carries" && carries.is_none() {
+                carries = Some(self.weight()?)
+            } else if key == "moves" && moves.is_none() {
+                let deg = scaled(&self.take()?, 1)?;
+                self.need("deg")?;
+                self.need("in")?;
+                let n = self.take()?;
+                let ms = match self.take()?.as_str() {
+                    "s" => scaled(&n, 1000)?,
+                    "ms" => scaled(&n, 1)?,
+                    u => bail!("time is in s or ms, not {u}"),
+                };
+                ensure!(
+                    (1..=360).contains(&deg) && (10..=3_600_000).contains(&ms),
+                    "an arm moves 1 to 360 degrees in 10 ms to an hour"
+                );
+                moves = Some((deg, ms))
             } else {
                 let v = match key.as_str() {
                     "length" => &mut length,
                     "width" => &mut width,
                     "thick" => &mut thick,
-                    k => bail!("an arm has length, width, thick and one from, not '{k}'"),
+                    k => bail!("an arm has length, width, thick, and one from, carries and moves, not '{k}'"),
                 };
                 ensure!(v.is_none(), "{key} is given twice");
                 self.need(":")?;
@@ -306,7 +374,16 @@ impl Parser {
             }
             self.need(";")?
         }
+        if let (Some((deg, _)), Some([from, to])) = (moves, range) {
+            ensure!(
+                deg <= to - from,
+                "arm {name} moves {deg} degrees, but turns only {}",
+                to - from
+            )
+        }
         Ok(Arm {
+            carries,
+            moves,
             length: length.with_context(|| format!("arm {name} needs a length"))?,
             range: range.with_context(|| {
                 format!("say how far arm {name} turns, as in from -90 to 90 deg")
@@ -322,6 +399,7 @@ impl Parser {
             line,
             name: self.id()?,
             thick: 4_000_000,
+            material: "PLA".into(),
             room: 3_000_000,
             fixed: vec![],
             arms: vec![],
@@ -340,6 +418,17 @@ impl Parser {
                 "room" => {
                     self.need(":")?;
                     c.room = self.len()?
+                }
+                "material" => {
+                    self.need(":")?;
+                    c.material = self.id()?;
+                    let all = crate::strength::MATERIALS.map(|m| m.name);
+                    ensure!(
+                        all.contains(&c.material.as_str()),
+                        "material is {}, not {}",
+                        all.join(" or "),
+                        c.material
+                    )
                 }
                 "arm" => {
                     c.arms.push(self.arm()?);
@@ -382,7 +471,7 @@ impl Parser {
                         by,
                     })
                 }
-                k => bail!("a bracket has thick, room, fix and arm, not '{k}'"),
+                k => bail!("a bracket has thick, material, room, fix and arm, not '{k}'"),
             }
             self.need(";")?
         }

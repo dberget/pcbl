@@ -21,6 +21,7 @@ mod proof;
 mod route;
 mod selftest;
 mod solid;
+mod strength;
 mod sweep;
 mod untangle;
 use anyhow::{ensure, Context, Result};
@@ -281,8 +282,12 @@ fn whole(path: &Path, text: &str, dir: &Path, again: bool) -> Result<()> {
         );
         for a in &c.arms {
             println!(
-                "{}: an arm on {}, clear from {} to {} degrees",
-                a.name, a.on, a.range[0], a.range[1]
+                "{}: an arm on {}, clear from {} to {} degrees, {}",
+                a.name,
+                a.on,
+                a.range[0],
+                a.range[1],
+                strength::told(c, a, &p.things)
             )
         }
     }

@@ -472,6 +472,29 @@ pub fn make(c: &Bracket, things: &[Thing], boards: &[(String, Board)]) -> Result
         let of = all.iter().zip(&items).filter(|(_, i)| i.back == side);
         of.map(|(a, _)| a[1][k]).max().unwrap_or(0) + EDGE
     };
+    let mut errors = Diagnostics::default();
+    let strong: Vec<_> = c
+        .arms
+        .iter()
+        .map(|a| crate::strength::arm(c, a, things, &mut errors))
+        .collect();
+    let stands = if floor && back {
+        // As if all holes of the back were at one height.
+        let holes: i64 = items
+            .iter()
+            .filter(|i| i.back)
+            .map(|i| {
+                let screws: i64 = i.holes.iter().map(|h| h.2).sum::<i64>() / 2;
+                i.holes.iter().map(|h| h.2).max().unwrap_or(0).max(screws)
+            })
+            .sum();
+        let high = items.iter().zip(&at).filter(|(i, _)| i.back);
+        let high = high.map(|(i, p)| p.up + i.size[1] / 2).max().unwrap();
+        crate::strength::plate(c, things, x[1] - x[0] - holes, high, &mut errors)
+    } else {
+        json!({"not_checked": "only a back on a floor is"})
+    };
+    errors.finish()?;
     let mut ops = vec![];
     if floor {
         let from = if back { -t } else { 0 };
@@ -604,12 +627,13 @@ pub fn make(c: &Bracket, things: &[Thing], boards: &[(String, Board)]) -> Result
             mm(size[2])
         ),
         print: format!(
-            "Print <a href=\"{0}.stl\">{0}</a>{1}.",
+            "Print <a href=\"{0}.stl\">{0}</a>{1} in {2}, filled all the way.",
             c.name,
             c.arms
                 .iter()
                 .map(|a| format!(" and <a href=\"{0}.stl\">{0}</a>", a.name))
-                .collect::<String>()
+                .collect::<String>(),
+            c.material
         ),
         tray: &mesh,
         lid: &vec![],
@@ -620,7 +644,8 @@ pub fn make(c: &Bracket, things: &[Thing], boards: &[(String, Board)]) -> Result
     });
     let along = ["x", "y", "z"];
     let facts = json!({"name": c.name, "size_nm": size, "parts_nm": boxes(&parts),
-        "arms": c.arms.iter().map(|a| json!({"name": a.name, "on": a.on, "from_to_degrees": a.range})).collect::<Vec<_>>(),
+        "material": c.material, "back": stands,
+        "arms": c.arms.iter().zip(&strong).map(|(a, s)| json!({"name": a.name, "on": a.on, "from_to_degrees": a.range, "strength": s})).collect::<Vec<_>>(),
         "holes": through.iter().map(|(n, k, m, d, z)| json!({"for": n, "along": along[*k],
             "at_nm": m, "diameter_nm": d, "from_to_nm": z})).collect::<Vec<_>>()});
     files.insert(format!("{}.stl", c.name), stl(&mesh));
