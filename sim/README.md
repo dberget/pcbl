@@ -26,7 +26,7 @@ and the signals.
 | [matrix](examples/matrix) | 64 LEDs in a loop, two shift registers on SPI, scrolling text |
 | [simon](examples/simon) | The game: four buttons, four colours and a buzzer. The page plays its tones |
 | [piano](examples/piano) | Eight keys and a buzzer. The compiler chose the pins |
-| [station](examples/station) | The weather station as two boards and a cable, with the same firmware |
+| [station](examples/station) | The weather station as two boards and a cable, with the same firmware and a case to print |
 | [weather](examples/weather) | Sensor and 128 x 64 screen on one I2C bus, with a graph and two buttons |
 
 Each has the board, the firmware in C, and a script that uses it.

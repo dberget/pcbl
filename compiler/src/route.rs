@@ -126,7 +126,7 @@ impl Grid {
                 trace: None,
             });
         }
-        for &rect in avoid {
+        for rect in avoid.iter().copied().chain(b.mounts().map(|m| m.1)) {
             grid.obstacles.push(Obstacle {
                 rect,
                 face: 0,

@@ -106,6 +106,19 @@ impl Board<'_> {
                 .map(move |&(at, d)| (add(p.at, rotate(at, p.rot)), d))
         })
     }
+    /// The heads of screws, where no copper may be: the name, and the area.
+    pub fn mounts(&self) -> impl Iterator<Item = (&str, (Pt, Pt))> + '_ {
+        self.instances.iter().filter_map(|p| {
+            let part = &self.d.parts[&p.ty];
+            let (w, h) = size(part.body?, p.rot);
+            let c = add(p.at, rotate(part.offset, p.rot));
+            let area = (
+                (c.0 - w / 2, c.1 - h / 2),
+                (c.0 + (w + 1) / 2, c.1 + (h + 1) / 2),
+            );
+            (part.kind == "mount").then_some((p.name.as_str(), area))
+        })
+    }
     pub fn gap(&self) -> i64 {
         self.d.fab["min_clearance"]
     }

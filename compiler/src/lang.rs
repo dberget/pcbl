@@ -49,6 +49,8 @@ pub struct Part {
     pub pads: Vec<Pad>,
     pub body: Option<Pt>,
     pub offset: Pt,
+    /// How far it stands above the board, for a case.
+    pub height: Option<i64>,
     pub holes: Vec<(Pt, i64)>,
     pub rating: Option<i64>,
     /// Pins that can stand for each other, with what they drive or accept there.
@@ -504,9 +506,10 @@ impl Parser {
                                 | "led"
                                 | "diode"
                                 | "connector"
+                                | "mount"
                                 | "other"
                         ),
-                        "unknown part kind {}. Use ic, resistor, capacitor, inductor, led, diode, connector or other",
+                        "unknown part kind {}. Use ic, resistor, capacitor, inductor, led, diode, connector, mount or other",
                         p.kind
                     )
                 }
@@ -524,6 +527,7 @@ impl Parser {
                         p.offset = self.pair()?;
                     }
                 }
+                "height" if p.height.is_none() => p.height = Some(self.len()?),
                 "rated" if p.rating.is_none() => {
                     let (a, b) = self.volts()?;
                     ensure!(
@@ -661,6 +665,18 @@ impl Parser {
                 k => bail!("unsupported or duplicate part clause '{k}'"),
             }
             self.need(";")?
+        }
+        if p.kind == "mount" {
+            let around = |&(at, d): &(Pt, i64)| {
+                p.body.is_some_and(|(w, h)| {
+                    2 * (at.0 - p.offset.0).abs() + d <= w && 2 * (at.1 - p.offset.1).abs() + d <= h
+                })
+            };
+            ensure!(
+                p.pins.is_empty() && p.holes.len() == 1 && p.holes.iter().all(around),
+                "a mount has no pins, one hole for the screw, and a body around it for the screw's head"
+            );
+            return Ok(p);
         }
         ensure!(
             !p.pins.is_empty()

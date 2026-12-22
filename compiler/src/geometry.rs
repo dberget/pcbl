@@ -132,6 +132,34 @@ pub fn physical(b: &Board) -> Result<()> {
             }
         }
     }
+    for (name, (lo, hi)) in b.mounts() {
+        for f in b
+            .features
+            .iter()
+            .filter(|f| f.layer <= 1 || f.layer == b.layers)
+        {
+            let touches = |(a, c): (Pt, Pt), r: i64| {
+                a.0 - r < hi.0 && lo.0 < c.0 + r && a.1 - r < hi.1 && lo.1 < c.1 + r
+            };
+            let hit = match &f.shape {
+                Shape::Trace(p) => p.windows(2).any(|w| {
+                    let (x, y) = (w[0], w[1]);
+                    // Exact for tracks along an axis, and careful for others.
+                    touches(
+                        ((x.0.min(y.0), x.1.min(y.1)), (x.0.max(y.0), x.1.max(y.1))),
+                        f.corner,
+                    )
+                }),
+                _ => touches(bounds(f), 0),
+            };
+            if hit {
+                errors.add(format!(
+                    "{} is under the screw of {name} · a screw can scratch through to it",
+                    label(b, f)
+                ))
+            }
+        }
+    }
     for (i, p) in b.instances.iter().enumerate() {
         if let Some(wh) = b.d.parts[&p.ty].body {
             boxes.push((
@@ -246,6 +274,7 @@ pub fn fill(b: &mut Board) -> Result<()> {
             let m = d / 2 + b.gap();
             blocks.push((x - m, y - m, x + m, y + m));
         }
+        blocks.extend(b.mounts().map(|(_, (a, c))| (a.0, a.1, c.0, c.1)));
         for f in &b.features {
             if !f.faces(b.layers).contains(&layer) || matches!(f.shape, Shape::Fill) {
                 continue;

@@ -484,3 +484,124 @@ fn product() {
     fs::write(c.0.join("out/HEAD/board.kicad_pcb"), "x").unwrap();
     assert!(!run("replay", &good).0)
 }
+
+/// A printed case follows the parts, and is refused if a part would not fit.
+#[test]
+fn case() {
+    const FROM: &str = "../sim/examples/station";
+    let c = Case::new("case");
+    let read = |f: &str| fs::read_to_string(format!("{FROM}/{f}.pcbl")).unwrap();
+    let (circuit, layout) = (read("base.contract"), read("base.layout"));
+    let good = {
+        let t = read("station.product");
+        let case = &t[t.find("    case BOX").unwrap()..];
+        format!("product Alone {{\n    board BASE: \"c.pcbl\" layout \"l.pcbl\";\n{case}")
+    };
+    let run = |circuit: &str, layout: &str, product: &str| {
+        for (f, t) in [("c", circuit), ("l", layout), ("p", product)] {
+            fs::write(c.0.join(format!("{f}.pcbl")), t).unwrap()
+        }
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_pcbl"));
+        cmd.env_clear().arg("build").arg(c.0.join("p.pcbl"));
+        let r = cmd.arg("--out").arg(c.0.join("out")).output().unwrap();
+        let said = String::from_utf8_lossy(&r.stdout) + String::from_utf8_lossy(&r.stderr);
+        assert!(!said.contains("panicked"), "{said}");
+        (r.status.success(), said.to_string())
+    };
+    let change = |t: &str, a: &str, b: &str| {
+        assert!(t.contains(a), "{a}");
+        t.replacen(a, b, 1)
+    };
+    let product = |a: &str, b: &str| (circuit.clone(), layout.clone(), change(&good, a, b));
+    let part = |a: &str, b: &str| (change(&circuit, a, b), layout.clone(), good.clone());
+    let place = |a: &str, b: &str| (circuit.clone(), change(&layout, a, b), good.clone());
+    for ((circuit, layout, product), says) in [
+        (
+            product("open P.J1 on left by 2 mm;", ""),
+            "nobody can reach P.J1",
+        ),
+        (
+            product(
+                "open P.J1 on left by 2 mm;",
+                "closed P.J1: \"x\"; gap: 0.3 mm;",
+            ),
+            "P.J1 runs into the left wall. Write open P.J1 on left;",
+        ),
+        (
+            product("open J1 on lid;", "open J1 on lid; closed J1: \"x\";"),
+            "both open and closed",
+        ),
+        (
+            product("open P.J1 on left", "open P.J1 on right"),
+            "mm from the right wall",
+        ),
+        (
+            product("open P.J1 on left by 2 mm", "open P.J1 on left by 5 mm"),
+            "around the corner of the left wall",
+        ),
+        (
+            product("open J1 on lid;", "closed J1: \"x\"; above: 7 mm;"),
+            "J1 is 8.6 mm high and runs into the lid",
+        ),
+        (
+            product("open J1 on lid;", "open J1 on lid; open J7 on lid;"),
+            "has no part J7",
+        ),
+        (
+            product("open J2 on lid;", "open J2 on lid; open M1 on lid;"),
+            "it has no height",
+        ),
+        (
+            product("open D1 on lid by 1 mm;", "open D1 on lid by 20 mm;"),
+            "over the edge of the lid",
+        ),
+        (
+            product("open SW1 on lid;", "open SW1 on lid by 6 mm;"),
+            "between the openings",
+        ),
+        (
+            product("open SW1 on lid;", "wall: 0.2 mm;"),
+            "wall is from 0.8 to 10 mm",
+        ),
+        (product(": BASE {", ": SIDE {"), "there is no board SIDE"),
+        (part("height 5 mm;", ""), "SW1 has no height"),
+        (
+            part("body 6 x 6 mm;\n    hole", "body 4.4 x 4.4 mm;\n    hole"),
+            "too thin around a hole",
+        ),
+        (part("kind: mount;", "kind: other;"), "pin/pad mismatch"),
+        (
+            place(
+                "route all {",
+                "via GND at (5.8, 38) mm size 0.6 mm drill 0.3 mm;\n    route all {",
+            ),
+            "under the screw of M3",
+        ),
+    ] {
+        let (passed, said) = run(&circuit, &layout, &product);
+        assert!(
+            !passed && said.contains(says),
+            "expected {says:?} in {said}"
+        );
+        assert!(!c.0.join("out").exists(), "{says}")
+    }
+    // Each corner of the opening for the plug, before and after the plug moves.
+    let corners = |y: f32| {
+        let stl = fs::read(c.0.join("out/BOX.tray.stl")).unwrap();
+        let n = u32::from_le_bytes(stl[80..84].try_into().unwrap()) as usize;
+        assert_eq!(stl.len(), 84 + 50 * n);
+        let number = |i: usize| f32::from_le_bytes(stl[i..i + 4].try_into().unwrap());
+        (0..n)
+            .flat_map(|t| (0..3).map(move |v| 84 + 50 * t + 12 + 12 * v))
+            .any(|i| number(i) == -2.5 && (number(i + 4) - y).abs() < 1e-4)
+    };
+    let (passed, said) = run(&circuit, &layout, &good);
+    assert!(passed, "{said}");
+    // The socket is 8.94 mm wide and 8 mm from the top edge of a 44 mm board.
+    assert!(corners(44.0 - 8.0 + 4.47 + 2.0) && !corners(43.0 - 8.0 + 4.47 + 2.0));
+    fs::remove_dir_all(c.0.join("out")).unwrap();
+    let lower = change(&layout, "layout Base 56 x 44 mm", "layout Base 56 x 45 mm");
+    let (passed, said) = run(&circuit, &lower, &good);
+    assert!(passed, "{said}");
+    assert!(corners(45.0 - 8.0 + 4.47 + 2.0))
+}

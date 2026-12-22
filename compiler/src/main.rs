@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 mod board;
+mod case;
 mod diagnostics;
 mod electrical;
 mod explain;
@@ -17,6 +18,7 @@ mod product;
 mod proof;
 mod route;
 mod selftest;
+mod solid;
 mod untangle;
 use anyhow::{ensure, Context, Result};
 use std::{
@@ -178,17 +180,13 @@ fn build(dir: &Path, files: &proof::Files, notes: &proof::Notes) -> Result<()> {
 
 /// Compare a folder with what its sources give now, and check it again.
 fn replay(dir: &Path, files: &proof::Files, notes: &proof::Notes) -> Result<()> {
-    same(dir, files)?;
-    proof::verify(dir, files, notes)
-}
-fn same(dir: &Path, files: &proof::Files) -> Result<()> {
     for (name, text) in files.iter().filter(|(name, _)| *name != PROJECT) {
         ensure!(
             fs::read(dir.join(name)).with_context(|| format!("missing {name}"))? == text.as_bytes(),
             "stale or altered artifact {name}"
         )
     }
-    Ok(())
+    proof::verify(dir, files, notes)
 }
 
 fn count(n: usize, what: &str) -> String {
@@ -239,15 +237,20 @@ fn whole(path: &Path, text: &str, dir: &Path, again: bool) -> Result<()> {
         for (name, _, files, notes) in &rest {
             replay(&dir.join(name), files, notes).with_context(|| format!("board {name}"))?
         }
-        same(dir, &files)?
+        for (name, data) in &files {
+            ensure!(
+                fs::read(dir.join(name)).with_context(|| format!("missing {name}"))? == *data,
+                "stale or altered artifact {name}"
+            )
+        }
     } else {
         fs::create_dir(dir).context("choose a new output directory in an existing folder")?;
         let result = (|| -> Result<()> {
             for (name, _, files, notes) in &rest {
                 build(&dir.join(name), files, notes).with_context(|| format!("board {name}"))?
             }
-            for (name, text) in &files {
-                fs::write(dir.join(name), text)?
+            for (name, data) in &files {
+                fs::write(dir.join(name), data)?
             }
             Ok(())
         })();
@@ -259,6 +262,9 @@ fn whole(path: &Path, text: &str, dir: &Path, again: bool) -> Result<()> {
     }
     for (name, summary, ..) in &rest {
         println!("{name}: {summary} · Rattle PASS")
+    }
+    for c in &p.cases {
+        println!("{}: a case for {}, to print", c.name, c.board)
     }
     println!(
         "{} · {} · {} · voltages, levels and grounds agree\n{}",

@@ -26,6 +26,7 @@ netclass Signal {
 part UsbC {
     kind: connector;
     body 8.94 x 6.905 mm;
+    height 3.3 mm;
     pin A5 CC1: Bidirectional;
     pin A9 VBUS: Passive;
     pin A12 GND: Passive;
@@ -50,6 +51,7 @@ part UsbC {
 part Ldo {
     kind: ic;
     body 1.6 x 2.9 mm;
+    height 1.45 mm;
     pin 1 VIN: Power accepts 3.8 to 6 V;
     pin 2 GND: Power;
     pin 3 EN: Input accepts 0 V to VIN low 0.4 V high 1.5 V;
@@ -67,6 +69,7 @@ part Ldo {
 part Mcu {
     kind: ic;
     body 3.9 x 8.65 mm;
+    height 1.75 mm;
     pin 1 VCC: Power accepts 1.8 to 5.5 V;
     pin 2 PA4: Bidirectional;
     pin 3 PA5: Bidirectional;
@@ -101,6 +104,7 @@ part Mcu {
 part Led0603 {
     kind: led;
     body 1.6 x 0.8 mm;
+    height 0.8 mm;
     pin 1 K: Passive;
     pin 2 A: Passive;
     pad 1 at (-0.7875, 0) mm roundrect 0.875 x 0.95 mm radius 0.21875 mm;
@@ -111,6 +115,7 @@ part Led0603 {
 part R0603 {
     kind: resistor;
     body 1.6 x 0.825 mm;
+    height 0.55 mm;
     pin 1: Passive;
     pin 2: Passive;
     pad 1 at (-0.825, 0) mm roundrect 0.8 x 0.95 mm radius 0.2 mm;
@@ -122,6 +127,7 @@ part C0603 {
     kind: capacitor;
     rated 16 V;
     body 1.6 x 0.8 mm;
+    height 0.95 mm;
     pin 1: Passive;
     pin 2: Passive;
     pad 1 at (-0.775, 0) mm roundrect 0.9 x 0.95 mm radius 0.225 mm;
@@ -133,6 +139,7 @@ part C0805 {
     kind: capacitor;
     rated 16 V;
     body 2 x 1.25 mm;
+    height 1.45 mm;
     pin 1: Passive;
     pin 2: Passive;
     pad 1 at (-0.95, 0) mm roundrect 1 x 1.45 mm radius 0.25 mm;
@@ -142,6 +149,7 @@ part C0805 {
 part Button {
     kind: other;
     body 6 x 6 mm;
+    height 5 mm;
     pin 1: Passive;
     pin 2: Passive;
     pad 1 at (-3.25, -2.25) mm circle 2 mm drill 1.1 mm;
@@ -154,6 +162,7 @@ part Button {
 part Header5 {
     kind: connector;
     body 2.54 x 12.7 mm at (0, 5.08) mm;
+    height 8.6 mm;
     pin 1 Pin_1: Passive;
     pin 2 Pin_2: Passive;
     pin 3 Pin_3: Passive;
@@ -170,6 +179,7 @@ part Header5 {
 part Jst4 {
     kind: connector;
     body 10.31 x 4.91 mm at (2.795, 0.345) mm;
+    height 6 mm;
     pin 1 Pin_1: Passive;
     pin 2 Pin_2: Passive;
     pin 3 Pin_3: Passive;
@@ -178,6 +188,13 @@ part Jst4 {
     pad 2 at (2, 0) mm oval 1.2 x 1.75 mm drill 0.75 mm;
     pad 3 at (4, 0) mm oval 1.2 x 1.75 mm drill 0.75 mm;
     pad 4 at (6, 0) mm oval 1.2 x 1.75 mm drill 0.75 mm;
+}
+
+// A hole for an M3 screw, with room for its head.
+part ScrewM3 {
+    kind: mount;
+    body 6 x 6 mm;
+    hole at (0, 0) mm diameter 3.2 mm;
 }
 
 // USB-C as a 5 V input: the connector, a pull-down for each CC pin and a capacitor.
@@ -197,6 +214,9 @@ circuit Base {
     size           <= 60 x 50 mm;
     edge_clearance >= 0.400 mm;
 
+    use M1: ScrewM3;
+    use M2: ScrewM3;
+    use M3: ScrewM3;
     use P: UsbPower;
     use U1: Ldo "AP2112K-3.3";
     use U2: Mcu "ATtiny1614-SS";

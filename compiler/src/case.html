@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>@name@</title>
+<style>
+body{margin:0;background:#0b1019;color:#dbe4ee;font:15px/1.5 system-ui;height:100vh;display:flex;flex-direction:column}
+header{padding:14px 20px;display:flex;gap:6px 24px;flex-wrap:wrap;align-items:center}
+h1{font-size:18px;margin:0}
+a{color:#8fd3ff}
+canvas{flex:1;min-height:0;width:100%;touch-action:none;cursor:grab}
+label{display:flex;gap:8px;align-items:center}
+</style>
+<header>
+<h1>@name@</h1><span>around <a href="@board@/board.html">@board@</a>, @size@</span>
+<label>Lid <input id="lift" type="range" min="0" max="60" value="35"></label>
+<span>Print <a href="@name@.tray.stl">the tray</a> and <a href="@name@.lid.stl">the lid</a>. The posts have holes of @drill@ mm for screws that cut their own thread.</span>
+</header>
+<canvas id="c"></canvas>
+<script>
+const D=/*DATA*/;
+const canvas=document.getElementById('c'),gl=canvas.getContext('webgl',{antialias:true});
+if(!gl)document.querySelector('header').append('This browser cannot show it, as it has no WebGL.');
+const boxOf=([a,b])=>{const o=[];
+for(const [k,u,v] of [[0,1,2],[1,2,0],[2,0,1]])for(const s of [0,1]){
+const p=(i,j)=>{const q=[0,0,0];q[k]=[a,b][s][k];q[u]=[a,b][i][u];q[v]=[a,b][j][v];return q};
+const c=[p(0,0),p(1,0),p(1,1),p(0,1)];if(!s)c.reverse();
+o.push(...c[0],...c[1],...c[2],...c[0],...c[2],...c[3])}
+return o};
+const shades={J:[.78,.8,.84],U:[.16,.18,.22],R:[.2,.2,.24],C:[.72,.6,.42],D:[.55,.9,.6],S:[.3,.32,.38],P:[.78,.8,.84]};
+const things=[[D.tray,[.93,.62,.3],0],[boxOf(D.board),[.1,.42,.3],0]];
+for(const [n,b] of D.parts)things.push([boxOf(b),shades[n.split('.').pop()[0]]||[.4,.42,.5],0]);
+things.push([D.lid,[.96,.7,.4],1]);
+const mid=[0,1,2].map(k=>(D.board[0][k]+D.board[1][k])/2);
+const far=Math.hypot(...[0,1,2].map(k=>D.board[1][k]-D.board[0][k]));
+let a=-.6,e=.75,zoom=1;
+if(gl){
+const sh=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);gl.attachShader(pr,o)};
+const pr=gl.createProgram();
+sh(gl.VERTEX_SHADER,'attribute vec3 p,n;uniform mat4 m;uniform float z;varying vec3 v;void main(){v=n;gl_Position=m*vec4(p+vec3(0,0,z),1);}');
+sh(gl.FRAGMENT_SHADER,'precision mediump float;varying vec3 v;uniform vec3 c;uniform vec3 l;void main(){gl_FragColor=vec4(c*(.45+.55*max(dot(normalize(v),l),0.)+.12*v.z),1);}');
+gl.linkProgram(pr);gl.useProgram(pr);
+const U=n=>gl.getUniformLocation(pr,n),um=U('m'),uz=U('z'),uc=U('c'),ul=U('l');
+for(const t of things){const p=t[0],n=[];
+for(let i=0;i<p.length;i+=9){const u=[0,1,2].map(k=>p[i+3+k]-p[i+k]),w=[0,1,2].map(k=>p[i+6+k]-p[i+k]);
+const c=[u[1]*w[2]-u[2]*w[1],u[2]*w[0]-u[0]*w[2],u[0]*w[1]-u[1]*w[0]],l=Math.hypot(...c)||1;
+for(let j=0;j<3;j++)n.push(c[0]/l,c[1]/l,c[2]/l)}
+t.buffers=[p,n].map(d=>{const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(d),gl.STATIC_DRAW);return b})}
+gl.enable(gl.DEPTH_TEST);
+const draw=()=>{
+const r=devicePixelRatio||1,W=canvas.width=canvas.clientWidth*r,H=canvas.height=canvas.clientHeight*r;
+gl.viewport(0,0,W,H);gl.clearColor(.043,.063,.098,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+const lift=+document.getElementById('lift').value;
+const ca=Math.cos(a),sa=Math.sin(a),ce=Math.cos(e),se=Math.sin(e);
+const right=[ca,sa,0],up=[-sa*se,ca*se,ce],back=[sa*ce,-ca*ce,se];
+const s=1.5*zoom/far,sx=W>H?s*H/W:s,sy=W>H?s:s*W/H,c=[mid[0],mid[1],mid[2]+lift/3];
+const row=(v,k)=>[v[0]*k,v[1]*k,v[2]*k,-(v[0]*c[0]+v[1]*c[1]+v[2]*c[2])*k];
+const X=row(right,sx),Y=row(up,sy),Z=row(back,-.2/far);
+gl.uniformMatrix4fv(um,false,[X[0],Y[0],Z[0],0,X[1],Y[1],Z[1],0,X[2],Y[2],Z[2],0,X[3],Y[3],Z[3],1]);
+const l=[0,1,2].map(k=>.55*back[k]+.5*up[k]-.35*right[k]),n=Math.hypot(...l);
+gl.uniform3f(ul,l[0]/n,l[1]/n,l[2]/n);
+for(const t of things){gl.uniform3f(uc,...t[1]);gl.uniform1f(uz,t[2]*lift);
+['p','n'].forEach((k,i)=>{const q=gl.getAttribLocation(pr,k);gl.bindBuffer(gl.ARRAY_BUFFER,t.buffers[i]);gl.enableVertexAttribArray(q);gl.vertexAttribPointer(q,3,gl.FLOAT,false,0,0)});
+gl.drawArrays(gl.TRIANGLES,0,t[0].length/3)}};
+let held=null;
+canvas.onpointerdown=v=>{held=[v.clientX,v.clientY];canvas.setPointerCapture(v.pointerId)};
+canvas.onpointerup=()=>held=null;
+canvas.onpointermove=v=>{if(!held)return;a-=(v.clientX-held[0])*.008;e=Math.max(-1.5,Math.min(1.5,e+(v.clientY-held[1])*.008));held=[v.clientX,v.clientY];draw()};
+canvas.addEventListener('wheel',v=>{v.preventDefault();zoom=Math.max(.3,Math.min(6,zoom*Math.exp(-v.deltaY*.001)));draw()},{passive:false});
+document.getElementById('lift').oninput=draw;onresize=draw;draw()}
+</script>
+</html>

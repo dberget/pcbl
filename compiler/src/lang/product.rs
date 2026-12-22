@@ -8,6 +8,27 @@ pub struct Product {
     pub name: String,
     pub boards: Vec<Source>,
     pub cables: Vec<Cable>,
+    pub cases: Vec<Case>,
+}
+/// A printed box around one board.
+#[derive(Debug)]
+pub struct Case {
+    pub line: usize,
+    pub name: String,
+    pub board: String,
+    pub wall: i64,
+    /// Between the board and the walls.
+    pub gap: i64,
+    /// Under the board, for the wires of parts.
+    pub below: i64,
+    /// Over the board, if it is not to follow from the parts.
+    pub above: Option<i64>,
+    /// How thick the board is.
+    pub thick: i64,
+    /// The part, the side or the lid, and the room around the part.
+    pub open: Vec<(String, String, i64)>,
+    /// Connectors that stay inside, and why.
+    pub closed: Vec<(String, String)>,
 }
 #[derive(Debug)]
 pub struct Source {
@@ -68,6 +89,7 @@ impl Parser {
             name: self.id()?,
             boards: vec![],
             cables: vec![],
+            cases: vec![],
         };
         self.need("{")?;
         while !self.eat("}") {
@@ -102,12 +124,86 @@ impl Parser {
                     );
                     out.cables.push(c)
                 }
-                k => bail!("expected board or cable, found '{k}'"),
+                "case" => {
+                    let c = self.case(line)?;
+                    ensure!(
+                        !out.cases.iter().any(|k| k.name == c.name)
+                            && !out.boards.iter().any(|b| b.name == c.name),
+                        "the name {} is taken",
+                        c.name
+                    );
+                    out.cases.push(c)
+                }
+                k => bail!("expected board, cable or case, found '{k}'"),
             }
         }
         ensure!(self.peek().is_empty(), "nothing may follow the product");
         ensure!(!out.boards.is_empty(), "a product needs a board");
         Ok(out)
+    }
+    fn case(&mut self, line: usize) -> Result<Case> {
+        let name = self.id()?;
+        self.need(":")?;
+        let board = self.id()?;
+        let mut c = Case {
+            line,
+            name,
+            board,
+            wall: 2_000_000,
+            gap: 500_000,
+            below: 4_000_000,
+            above: None,
+            thick: 1_600_000,
+            open: vec![],
+            closed: vec![],
+        };
+        let mut said = vec![];
+        self.need("{")?;
+        while !self.eat("}") {
+            let key = self.take()?;
+            if key == "open" {
+                let part = self.path()?;
+                self.need("on")?;
+                let side = self.id()?;
+                ensure!(
+                    ["left", "right", "top", "bottom", "lid"].contains(&side.as_str()),
+                    "an opening is on left, right, top, bottom or lid, not '{side}'"
+                );
+                let room = if self.eat("by") { self.len()? } else { 500_000 };
+                ensure!(
+                    !c.open.iter().any(|o| o.0 == part && o.1 == side),
+                    "{part} is open on {side} twice"
+                );
+                c.open.push((part, side, room))
+            } else if key == "closed" {
+                let part = self.path()?;
+                c.closed.push((part, self.reason()?))
+            } else {
+                self.need(":")?;
+                let v = self.len()?;
+                let (at, least, most) = match key.as_str() {
+                    "wall" => (&mut c.wall, 800_000, 10_000_000),
+                    "gap" => (&mut c.gap, 200_000, 20_000_000),
+                    "below" => (&mut c.below, 2_000_000, 100_000_000),
+                    "above" => (c.above.insert(0), 1_000_000, 300_000_000),
+                    "board" => (&mut c.thick, 400_000, 6_000_000),
+                    k => bail!(
+                        "a case has wall, gap, below, above, board, open and closed, not '{k}'"
+                    ),
+                };
+                ensure!(
+                    v >= least && v <= most,
+                    "{key} is from {} to {} mm",
+                    least as f64 / 1e6,
+                    most as f64 / 1e6
+                );
+                *at = v;
+                ensure!(!said.contains(&key), "{key} is given twice");
+                said.push(key)
+            }
+            self.need(";")?
+        }
+        Ok(c)
     }
     /// A length of up to 100 m. Lengths on a board end at 2 m.
     fn reach(&mut self) -> Result<i64> {

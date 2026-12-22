@@ -8,4 +8,14 @@ product Station {
         length: 300 mm;
         pins: straight;
     }
+
+    // To print: a tray with a post under each screw, and a lid.
+    case BOX: BASE {
+        open P.J1 on left by 2 mm;    // room for the plug around the socket
+        open J2 on lid;
+        open D1 on lid by 1 mm;
+        open J1 on lid;
+        open SW1 on lid;
+        open SW2 on lid;
+    }
 }

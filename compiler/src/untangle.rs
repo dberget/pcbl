@@ -590,6 +590,14 @@ pub fn solve(b: &Board, jobs: &[Job], via: Via) -> Result<Vec<Vec<Path>>, Option
             hole: false,
         })
     }
+    for (_, area) in b.mounts() {
+        fixed.push(Block {
+            thing: Thing::Box(area),
+            face: 0,
+            gap: 0,
+            hole: false,
+        })
+    }
     for k in &b.features {
         let gap = b.limits[k.net].1;
         if let Shape::Trace(pts) = &k.shape {

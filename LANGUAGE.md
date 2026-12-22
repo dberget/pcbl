@@ -94,11 +94,12 @@ netclass Power {
 
 ```pcbl
 part Timer555 {
-    kind: ic;                      // ic resistor capacitor inductor led diode connector other
+    kind: ic;                      // ic resistor capacitor inductor led diode connector mount other
     body 3.9 x 4.9 mm;             // or: body 4 x 2 mm at (1, 0) mm;
     pin 8 VCC: Power;              // Input Output Bidirectional Passive Power
     pad 8 at (2.7, -1.905) mm rect 1.55 x 0.6 mm;
     hole at (0, 1) mm diameter 0.6 mm;
+    height 1.75 mm;                // only needed for a case
 }
 ```
 
@@ -321,6 +322,39 @@ A supply that comes from another board is declared on the net, such as
 These checks are done by the compiler and tested, not proved. The voltage that is lost
 along a cable is not calculated. [station](sim/examples/station) is a complete example.
 
+### case: a box to print
+
+```pcbl
+case BOX: BASE {
+    open P.J1 on left by 2 mm;    // room for the plug around the socket
+    open SW1 on lid;
+}
+```
+
+This writes `BOX.tray.stl` and `BOX.lid.stl` for a 3D printer, and `BOX.html` to look
+at them. The tray has a post under each screw of the board, and the lid is held by a
+rim that goes inside the walls. An opening follows its part: when the part moves, the
+opening moves with it. Sides are `left`, `right`, `top`, `bottom` and `lid`.
+
+A screw is a part of kind `mount`. It has a hole and no pins, and no copper comes under
+its body. The other parts need a `height` above the board.
+
+```pcbl
+part ScrewM3 { kind: mount; body 6 x 6 mm; hole at (0, 0) mm diameter 3.2 mm; }
+```
+
+| In a `case` | If it is not given |
+|---|---|
+| `wall`, thickness of walls, floor and lid | 2 mm |
+| `gap`, between the board and the walls | 0.5 mm |
+| `below`, under the board | 4 mm |
+| `above`, over the board | from the highest part without an opening in the lid |
+| `board`, thickness of the board | 1.6 mm |
+
+A case is refused if a part runs into it, if a connector has no opening and no
+line such as `closed J1: "only for programming";`, if a part is more than 3 mm from the wall with its opening, or if the board has fewer than
+two screws. Parts count as boxes of their body and height. No case has been printed yet.
+
 ## buy: which part to order
 
 ```pcbl
@@ -375,14 +409,14 @@ was measured.
 | Copper to the board's edge, if `edge_clearance` is given | Rattle, proved |
 | Joints that only graze, loose ends, locating holes, hole spacing, part spacing, vias in pads | Compiler, tested |
 | Voltages, logic levels, ratings and rules | Compiler, tested |
-| Cables between boards | Compiler, tested |
+| Cables between boards, and cases | Compiler, tested |
 | Turning the text into shapes, and writing the KiCad file | Compiler, tested |
 
 [PROOFS.md](compiler/PROOFS.md) describes the proofs and their limits.
 
 ## Not supported yet
 
-- Curved tracks, slots, custom pad shapes and mounting holes.
+- Curved tracks, slots and custom pad shapes.
 - Pours over part of a layer.
 - Boards that are not rectangles.
 - Text on the board.

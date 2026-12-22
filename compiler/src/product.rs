@@ -216,7 +216,7 @@ fn agree(said: &[(String, Range)], driven: bool) -> Result<Option<Range>> {
 }
 
 /// The files of the whole product. `boards` have their final copper.
-pub fn link(p: &Product, mut boards: Vec<(String, Board)>) -> Result<BTreeMap<String, String>> {
+pub fn link(p: &Product, mut boards: Vec<(String, Board)>) -> Result<BTreeMap<String, Vec<u8>>> {
     let mut errors = Diagnostics::default();
     let mut taken = BTreeSet::new();
     let mut all = vec![];
@@ -398,6 +398,26 @@ pub fn link(p: &Product, mut boards: Vec<(String, Board)>) -> Result<BTreeMap<St
             merged.parts.insert(format!("{name}/{ty}"), part.clone());
         }
     }
+    let mut errors = Diagnostics::default();
+    let mut cases = vec![];
+    let mut facts = vec![];
+    for c in &p.cases {
+        let ends = p.cables.iter().flat_map(|k| &k.ends);
+        let cabled = ends.filter(|e| e.0 == c.board).map(|e| e.1.clone());
+        let made = boards
+            .iter()
+            .find(|b| b.0 == c.board)
+            .with_context(|| format!("there is no board {}", c.board))
+            .and_then(|b| crate::case::make(c, &b.1, &cabled.collect()));
+        match made {
+            Ok(m) => {
+                cases.extend(m.files);
+                facts.push(m.facts)
+            }
+            Err(e) => errors.add(format!("product:{}: case {}: {e:#}", c.line, c.name)),
+        }
+    }
+    errors.finish()?;
     let table = table(p, &boards, &all);
     let mut lines = vec![];
     for w in &all {
@@ -429,13 +449,18 @@ pub fn link(p: &Product, mut boards: Vec<(String, Board)>) -> Result<BTreeMap<St
     let whole = board::join(&merged, &boards, taken, &shift, names, &to)?;
     let svg = drawing(&whole, &outlines, &lines);
     let page = page(p, &outlines, &table, &svg);
-    Ok(BTreeMap::from([
-        ("board.net.json".into(), netlist(&whole, &reach)?),
+    let mut files = BTreeMap::from([
+        ("board.net.json".to_string(), netlist(&whole, &reach)?),
         ("board.svg".into(), svg),
         ("board.html".into(), page),
         ("wires.csv".into(), csv(&table)),
-        ("product.json".into(), summary(p, &table)),
-    ]))
+        ("product.json".into(), summary(p, &table, facts)),
+    ])
+    .into_iter()
+    .map(|(name, text)| (name, text.into_bytes()))
+    .collect::<BTreeMap<_, _>>();
+    files.extend(cases);
+    Ok(files)
 }
 
 fn netlist(b: &Board, reach: &BTreeMap<usize, i64>) -> Result<String> {
@@ -474,7 +499,7 @@ fn csv(rows: &[Row]) -> String {
     }
     s
 }
-fn summary(p: &Product, rows: &[Row]) -> String {
+fn summary(p: &Product, rows: &[Row], cases: Vec<serde_json::Value>) -> String {
     let wires: Vec<_> = rows
         .iter()
         .map(|r| {
@@ -494,7 +519,7 @@ fn summary(p: &Product, rows: &[Row]) -> String {
         .collect();
     let boards: Vec<_> = p.boards.iter().map(|b| &b.name).collect();
     let v = json!({"schema": "pcbl.product.v1", "product": p.name, "boards": boards,
-        "cables": cables, "wires": wires});
+        "cables": cables, "wires": wires, "cases": cases});
     format!("{v:#}\n")
 }
 
@@ -565,6 +590,14 @@ fn page(p: &Product, outlines: &[Outline], rows: &[Row], svg: &str) -> String {
             "<li><a href=\"{name}/board.html\">{name}</a>: {board}, {} × {} mm</li>",
             mm(*w),
             mm(*h)
+        )
+        .unwrap()
+    }
+    for c in &p.cases {
+        write!(
+            boards,
+            "<li><a href=\"{0}.html\">{0}</a>: a case for {1}</li>",
+            c.name, c.board
         )
         .unwrap()
     }

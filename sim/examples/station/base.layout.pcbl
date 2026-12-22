@@ -20,16 +20,19 @@ layout UsbPower {
     via GND at (C1.2.x, 10.4 mm) size 0.6 mm drill 0.3 mm;
 }
 
-layout Base 52 x 40 mm {
+layout Base 56 x 44 mm {
+    place M1 at (4, 19) mm;
+    place M2 at (52, 40) mm;
+    place M3 at (4, 40) mm;
     place P at (0, 0) mm;
     place U1 at (17, 8) mm;
     place C1 at (20.8, 8) mm rotate 270;
     place U2 at (31, 13) mm;
     place C2 at (26.6, 6.8) mm;
-    place J2 at (47, 9) mm rotate 270;
-    place J1 at (4, 36) mm rotate 90;
-    place SW1 at (26, 29) mm;
-    place SW2 at (39, 29) mm;
+    place J2 at (50, 9) mm rotate 270;
+    place J1 at (11, 39) mm rotate 90;
+    place SW1 at (28, 31) mm;
+    place SW2 at (41, 31) mm;
     place R1 near J2.3 within 8 mm;
     place R2 near J2.4 within 8 mm;
     place D1 at (12, 24) mm rotate 180;
