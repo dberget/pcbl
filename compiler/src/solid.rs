@@ -14,10 +14,13 @@ pub type Mesh = Vec<[P3; 3]>;
 pub enum Op {
     Add(Box3, String),
     Cut(Box3),
-    /// A hole along z: its middle, its diameter, and from where to where.
-    Bore([i64; 2], i64, [i64; 2]),
+    /// A hole along x, y or z, which are 0, 1 and 2. Its middle is on the next two
+    /// axes, in the order x, y, z, x. Then its diameter, and from where to where.
+    Bore(usize, [i64; 2], i64, [i64; 2]),
 }
 struct Bore {
+    /// Along which axis, and the two across it.
+    k: [usize; 3],
     at: [i64; 2],
     d: i64,
     z: [i64; 2],
@@ -75,6 +78,22 @@ fn before(at: [i64; 2], a: [i64; 2], b: [i64; 2]) -> std::cmp::Ordering {
     half(a).cmp(&half(b)).then(0.cmp(&(a.0 * b.1 - a.1 * b.0)))
 }
 
+impl Bore {
+    /// From the axes of the hole to x, y and z.
+    fn turn<T: Copy>(&self, [u, v]: [T; 2], w: T) -> [T; 3] {
+        let mut p = [w; 3];
+        (p[self.k[1]], p[self.k[2]]) = (u, v);
+        p
+    }
+    fn room(&self) -> Box3 {
+        let r = self.d / 2 + RIM;
+        let [u, v] = self.at;
+        [
+            self.turn([u - r, v - r], self.z[0]),
+            self.turn([u + r, v + r], self.z[1]),
+        ]
+    }
+}
 impl Solid {
     /// How many pieces it would fall into.
     pub fn pieces(&self) -> usize {
@@ -117,10 +136,10 @@ impl Solid {
                         lines[k].extend([b[0][k], b[1][k]])
                     }
                 }
-                Op::Bore(at, d, z) => {
-                    lines[0].extend(square(*at, *d, 0));
-                    lines[1].extend(square(*at, *d, 1));
-                    lines[2].extend(z)
+                Op::Bore(k, at, d, z) => {
+                    lines[(k + 1) % 3].extend(square(*at, *d, 0));
+                    lines[(k + 2) % 3].extend(square(*at, *d, 1));
+                    lines[*k].extend(z)
                 }
             }
         }
@@ -146,22 +165,38 @@ impl Solid {
                     s.fill(b, k + 1)
                 }
                 Op::Cut(b) => s.fill(b, 0),
-                Op::Bore(at, d, z) => {
-                    let x = square(at, d, 0).map(|v| s.index(0, v));
-                    let y = square(at, d, 1).map(|v| s.index(1, v));
-                    s.bores.push(Bore { at, d, z, x, y })
+                Op::Bore(k, at, d, z) => {
+                    let k = [k, (k + 1) % 3, (k + 2) % 3];
+                    let x = square(at, d, 0).map(|v| s.index(k[1], v));
+                    let y = square(at, d, 1).map(|v| s.index(k[2], v));
+                    s.bores.push(Bore { k, at, d, z, x, y })
                 }
             }
         }
         for b in &s.bores {
-            for z in s.index(2, b.z[0])..s.index(2, b.z[1]) {
+            for z in s.index(b.k[0], b.z[0])..s.index(b.k[0], b.z[1]) {
                 ensure!(
                     s.layer(b, z as isize) == Some(true),
                     "something cuts into the material around a screw hole"
                 )
             }
         }
+        for (i, a) in s.bores.iter().enumerate() {
+            for b in &s.bores[..i] {
+                let (p, q) = (a.room(), b.room());
+                ensure!(
+                    (0..3).any(|k| p[1][k] <= q[0][k] || q[1][k] <= p[0][k]),
+                    "two screw holes are too close to each other"
+                )
+            }
+        }
         Ok(s)
+    }
+    /// Whether there is a hole around this axis, at least this wide and long.
+    pub fn open(&self, k: usize, at: [i64; 2], d: i64, z: [i64; 2]) -> bool {
+        self.bores
+            .iter()
+            .any(|b| b.k[0] == k && b.at == at && b.d >= d && b.z[0] <= z[0] && z[1] <= b.z[1])
     }
     fn index(&self, k: usize, v: i64) -> usize {
         self.lines[k].partition_point(|&l| l < v)
@@ -191,15 +226,19 @@ impl Solid {
     fn layer(&self, b: &Bore, z: isize) -> Option<bool> {
         let mut all = (b.y[0]..b.y[1])
             .flat_map(|y| (b.x[0]..b.x[1]).map(move |x| (x, y)))
-            .map(|(x, y)| self.full(x as isize, y as isize, z));
+            .map(|(x, y)| {
+                let [x, y, z] = b.turn([x as isize, y as isize], z);
+                self.full(x, y, z)
+            });
         let first = all.next()?;
         all.all(|v| v == first).then_some(first)
     }
     fn bored(&self, b: &Bore, z: isize) -> bool {
+        let k = b.k[0];
         z >= 0
-            && (z as usize) < self.n(2)
-            && self.lines[2][z as usize] >= b.z[0]
-            && self.lines[2][z as usize] < b.z[1]
+            && (z as usize) < self.n(k)
+            && self.lines[k][z as usize] >= b.z[0]
+            && self.lines[k][z as usize] < b.z[1]
     }
     /// The name of something solid inside of a box. Touching it does not count.
     pub fn hits(&self, b: Box3) -> Option<&str> {
@@ -241,11 +280,12 @@ impl Solid {
     /// Triangles around the whole of it, counterclockwise from outside.
     pub fn mesh(&self) -> Result<Mesh> {
         let mut out: Mesh = vec![];
-        let near = |x: usize, y: usize, z: isize| {
-            // The faces above and below a hole are made with the hole.
+        let near = |k: usize, at: [usize; 3], z: isize| {
+            // The faces at both ends of a hole are made with the hole.
             self.bores.iter().any(|b| {
-                (b.x[0]..b.x[1]).contains(&x)
-                    && (b.y[0]..b.y[1]).contains(&y)
+                b.k[0] == k
+                    && (b.x[0]..b.x[1]).contains(&at[b.k[1]])
+                    && (b.y[0]..b.y[1]).contains(&at[b.k[2]])
                     && (self.bored(b, z - 1) || self.bored(b, z))
             })
         };
@@ -261,9 +301,7 @@ impl Solid {
                         for up in [false, true] {
                             let mut o = i;
                             o[k] += if up { 1 } else { -1 };
-                            if self.full(o[0], o[1], o[2])
-                                || k == 2 && near(x, y, i[2] + isize::from(up))
-                            {
+                            if self.full(o[0], o[1], o[2]) || near(k, at, i[k] + isize::from(up)) {
                                 continue;
                             }
                             let (u, v) = ((k + 1) % 3, (k + 2) % 3);
@@ -285,34 +323,35 @@ impl Solid {
             }
         }
         for b in &self.bores {
+            let [k, ku, kv] = b.k;
             let inner = ring(b.at, b.d);
             let mut outer = vec![];
-            for &x in &self.lines[0][b.x[0]..=b.x[1]] {
-                outer.push([x, self.lines[1][b.y[0]]]);
-                outer.push([x, self.lines[1][b.y[1]]])
+            for &x in &self.lines[ku][b.x[0]..=b.x[1]] {
+                outer.push([x, self.lines[kv][b.y[0]]]);
+                outer.push([x, self.lines[kv][b.y[1]]])
             }
-            for &y in &self.lines[1][b.y[0]..=b.y[1]] {
-                outer.push([self.lines[0][b.x[0]], y]);
-                outer.push([self.lines[0][b.x[1]], y])
+            for &y in &self.lines[kv][b.y[0]..=b.y[1]] {
+                outer.push([self.lines[ku][b.x[0]], y]);
+                outer.push([self.lines[ku][b.x[1]], y])
             }
             outer.sort_by(|p, q| before(b.at, *p, *q));
             outer.dedup();
             let (n, m) = (outer.len(), inner.len());
-            for z in 0..=self.n(2) as isize {
+            for z in 0..=self.n(k) as isize {
                 let (low, high) = (self.bored(b, z - 1), self.bored(b, z));
-                if z < self.n(2) as isize && high {
-                    let (a, c) = (self.lines[2][z as usize], self.lines[2][z as usize + 1]);
+                if z < self.n(k) as isize && high {
+                    let (a, c) = (self.lines[k][z as usize], self.lines[k][z as usize + 1]);
                     for i in 0..m {
                         let (p, q) = (inner[i], inner[(i + 1) % m]);
-                        let v = |p: [i64; 2], z| [p[0], p[1], z];
+                        let v = |p: [i64; 2], z| b.turn(p, z);
                         quad(&mut out, [v(p, a), v(p, c), v(q, c), v(q, a)], true)
                     }
                 }
                 if low == high {
                     continue;
                 }
-                let h = self.lines[2][z as usize];
-                let v = |p: [i64; 2]| [p[0], p[1], h];
+                let h = self.lines[k][z as usize];
+                let v = |p: [i64; 2]| b.turn(p, h);
                 let mut face = |t: [P3; 3], up: bool| out.push(turned(t, up));
                 match self.layer(b, if low { z } else { z - 1 }) {
                     // The end of a blind hole.
@@ -414,6 +453,22 @@ mod tests {
         Op::Add([a, b], "block".into())
     }
     #[test]
+    fn holes_go_any_way() {
+        const M: i64 = 1_000_000;
+        let ops = |far| {
+            vec![
+                block([0, 0, 0], [20 * M, 30 * M, 40 * M]),
+                Op::Bore(0, [5 * M, 6 * M], 3 * M, [0, 20 * M]),
+                Op::Bore(1, [30 * M, 10 * M], 3 * M, [0, 9 * M]),
+                Op::Bore(2, [10 * M, far], 3 * M, [20 * M, 40 * M]),
+            ]
+        };
+        // The mesh checks itself.
+        let s = Solid::new(ops(20 * M)).unwrap();
+        assert!(!s.mesh().unwrap().is_empty() && s.open(1, [30 * M, 10 * M], 3 * M, [0, 9 * M]));
+        assert!(Solid::new(ops(5 * M)).is_err())
+    }
+    #[test]
     fn meshes_are_closed() {
         const M: i64 = 1_000_000;
         // Blind from above and from below, all the way through, and with lines of
@@ -425,7 +480,7 @@ mod tests {
                     ops.push(Op::Cut([[9 * M, 0, 0], [11 * M, 3 * M, 5 * M]]));
                     ops.push(block([0, 10 * M, 10 * M], [M, 11 * M, 12 * M]))
                 }
-                ops.push(Op::Bore([10 * M + 1, 10 * M - 7], 2_500_000, z));
+                ops.push(Op::Bore(2, [10 * M + 1, 10 * M - 7], 2_500_000, z));
                 let s = Solid::new(ops).unwrap();
                 let mesh = s.mesh().unwrap();
                 assert_eq!(stl(&mesh).len(), 84 + 50 * mesh.len());
@@ -439,7 +494,7 @@ mod tests {
         let ops = vec![
             block([0, 0, 0], [10_000_000; 3]),
             Op::Cut([[5_000_000, 0, 0], [10_000_000; 3]]),
-            Op::Bore([5_000_000, 5_000_000], 2_000_000, [0, 10_000_000]),
+            Op::Bore(2, [5_000_000, 5_000_000], 2_000_000, [0, 10_000_000]),
         ];
         assert!(Solid::new(ops).is_err())
     }

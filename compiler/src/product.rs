@@ -443,6 +443,16 @@ pub fn link(p: &Product, mut boards: Vec<(String, Board)>) -> Result<BTreeMap<St
             Err(e) => errors.add(format!("product:{}: case {}: {e:#}", c.line, c.name)),
         }
     }
+    let mut held = vec![];
+    for c in &p.brackets {
+        match crate::bracket::make(c, &p.things, &boards) {
+            Ok(m) => {
+                cases.extend(m.files);
+                held.push(m.facts)
+            }
+            Err(e) => errors.add(format!("product:{}: bracket {}: {e:#}", c.line, c.name)),
+        }
+    }
     errors.finish()?;
     let table = table(p, &boards, &all);
     let mut lines = vec![];
@@ -533,7 +543,7 @@ pub fn link(p: &Product, mut boards: Vec<(String, Board)>) -> Result<BTreeMap<St
         ("board.svg".into(), svg),
         ("board.html".into(), page),
         ("wires.csv".into(), csv(&table)),
-        ("product.json".into(), summary(p, &table, facts)),
+        ("product.json".into(), summary(p, &table, facts, held)),
     ])
     .into_iter()
     .map(|(name, text)| (name, text.into_bytes()))
@@ -695,7 +705,12 @@ fn csv(rows: &[Row]) -> String {
     }
     s
 }
-fn summary(p: &Product, rows: &[Row], cases: Vec<serde_json::Value>) -> String {
+fn summary(
+    p: &Product,
+    rows: &[Row],
+    cases: Vec<serde_json::Value>,
+    brackets: Vec<serde_json::Value>,
+) -> String {
     let wires: Vec<_> = rows
         .iter()
         .map(|r| {
@@ -715,7 +730,7 @@ fn summary(p: &Product, rows: &[Row], cases: Vec<serde_json::Value>) -> String {
         .collect();
     let boards: Vec<_> = p.boards.iter().map(|b| &b.name).collect();
     let v = json!({"schema": "pcbl.product.v1", "product": p.name, "boards": boards,
-        "cables": cables, "wires": wires, "cases": cases});
+        "cables": cables, "wires": wires, "cases": cases, "brackets": brackets});
     format!("{v:#}\n")
 }
 
@@ -794,6 +809,14 @@ fn page(p: &Product, outlines: &[Outline], rows: &[Row], svg: &str) -> String {
             boards,
             "<li><a href=\"{0}.html\">{0}</a>: a case for {1}</li>",
             c.name, c.board
+        )
+        .unwrap()
+    }
+    for c in &p.brackets {
+        write!(
+            boards,
+            "<li><a href=\"{0}.html\">{0}</a>: a bracket</li>",
+            c.name
         )
         .unwrap()
     }

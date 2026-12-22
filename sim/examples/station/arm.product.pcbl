@@ -1,0 +1,17 @@
+// The weather station's base and a stepper motor on one printed bracket.
+product Arm {
+    board BASE: "base.contract.pcbl" layout "base.layout.pcbl";
+
+    // A NEMA 17 motor, seen from its shaft.
+    thing Nema17 {
+        size 42.3 x 42.3 x 40 mm;
+        boss 22 x 2 mm;
+        shaft 5 x 24 mm;
+        screws 31 x 31 mm diameter 3 mm;
+    }
+
+    bracket ARM {
+        fix MOTOR: Nema17 on back;
+        fix BASE on floor by 6 mm;
+    }
+}

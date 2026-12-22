@@ -32,18 +32,13 @@ pub struct Made {
     pub files: BTreeMap<String, Vec<u8>>,
     pub facts: Value,
 }
-type Area = [[i64; 2]; 2];
+pub type Area = [[i64; 2]; 2];
 
-/// `cabled` has the parts of this board with a cable.
-pub fn make(c: &Case, b: &Board, cabled: &BTreeSet<String>) -> Result<Made> {
-    let mut errors = Diagnostics::default();
-    let (w, h) = b.d.size;
-    // The board counts y downwards, and a solid upwards.
+/// The parts of a board as boxes, with how high they are. Also what keeps a board from
+/// being fixed flat.
+pub fn bodies<'a>(b: &'a Board, errors: &mut Diagnostics) -> Vec<(&'a str, Area, i64)> {
+    let h = b.d.size.1;
     let area = |a: (i64, i64), z: (i64, i64)| -> Area { [[a.0, h - z.1], [z.0, h - a.1]] };
-    let floor = c.wall;
-    let under = floor + c.below;
-    let top = under + c.thick;
-
     let mut parts: Vec<(&str, Area, i64)> = vec![];
     for p in &b.instances {
         let part = &b.d.parts[&p.ty];
@@ -74,11 +69,67 @@ pub fn make(c: &Case, b: &Board, cabled: &BTreeSet<String>) -> Result<Made> {
     for (l, f) in b.lands.iter().zip(&b.features) {
         if l.pad.back && matches!(f.shape, Shape::Pad(_)) {
             errors.add(format!(
-                "{} is on the back, where a case expects no parts",
+                "{} is on the back, where nothing may be if it is screwed to a print",
                 b.pin_name(l.pin)
             ))
         }
     }
+    parts
+}
+
+/// What a screw of the board goes into.
+pub struct Post<'a> {
+    pub name: &'a str,
+    pub at: [i64; 2],
+    pub half: i64,
+    pub pilot: i64,
+}
+pub fn posts<'a>(b: &'a Board, errors: &mut Diagnostics) -> Vec<Post<'a>> {
+    let h = b.d.size.1;
+    let mut out = vec![];
+    for p in &b.instances {
+        let part = &b.d.parts[&p.ty];
+        if part.kind != "mount" {
+            continue;
+        }
+        let (at, d) = part.holes[0];
+        let Some(body) = part.body else { continue };
+        let off = (at.0 - part.offset.0, at.1 - part.offset.1);
+        let half = (body.0 / 2 - off.0.abs())
+            .min(body.1 / 2 - off.1.abs())
+            .min(POST / 2);
+        // The usual hole for a screw that cuts its own thread: 2.5 mm for M3.
+        let pilot = (d * 78 / 100 + 10_000) / 20_000 * 20_000;
+        if 2 * half < pilot + 2 * 1_200_000 {
+            errors.add(format!(
+                "the post under {} would be {} mm wide, too thin around a hole of {} mm. Give part {} a larger body",
+                p.name,
+                mm(2 * half),
+                mm(pilot),
+                p.ty
+            ));
+            continue;
+        }
+        let at = add(p.at, rotate(at, p.rot));
+        out.push(Post {
+            name: &p.name,
+            at: [at.0, h - at.1],
+            half,
+            pilot,
+        })
+    }
+    out
+}
+
+/// `cabled` has the parts of this board with a cable.
+pub fn make(c: &Case, b: &Board, cabled: &BTreeSet<String>) -> Result<Made> {
+    let mut errors = Diagnostics::default();
+    let (w, h) = b.d.size;
+    let floor = c.wall;
+    let under = floor + c.below;
+    let top = under + c.thick;
+
+    let parts = bodies(b, &mut errors);
     let has = |name: &str| b.instances.iter().any(|p| p.name == name);
     for p in &b.instances {
         let name = &p.name;
@@ -264,38 +315,16 @@ pub fn make(c: &Case, b: &Board, cabled: &BTreeSet<String>) -> Result<Made> {
 
     let mut screws: Vec<[i64; 2]> = vec![];
     let mut drill = 0;
-    for p in &b.instances {
-        let part = &b.d.parts[&p.ty];
-        if part.kind != "mount" {
-            continue;
-        }
-        let (at, d) = part.holes[0];
-        let body = part.body.context("a mount needs a body")?;
-        let off = (at.0 - part.offset.0, at.1 - part.offset.1);
-        let half = (body.0 / 2 - off.0.abs())
-            .min(body.1 / 2 - off.1.abs())
-            .min(POST / 2);
-        // The usual hole for a screw that cuts its own thread: 2.5 mm for M3.
-        let pilot = (d * 78 / 100 + 10_000) / 20_000 * 20_000;
-        if 2 * half < pilot + 2 * 1_200_000 {
-            errors.add(format!(
-                "the post under {} would be {} mm wide, too thin around a hole of {} mm. Give part {} a larger body",
-                p.name,
-                mm(2 * half),
-                mm(pilot),
-                p.ty
-            ));
-            continue;
-        }
-        let at = add(p.at, rotate(at, p.rot));
-        screws.push([at.0, at.1]);
-        let post = grown([[at.0, h - at.1]; 2], half);
+    for p in posts(b, &mut errors) {
+        let [x, y] = p.at;
+        screws.push(p.at);
+        let post = grown([[x, y]; 2], p.half);
         tray.push(Op::Add(
             up(post, floor, under),
             format!("the post under {}", p.name),
         ));
-        tray.push(Op::Bore([at.0, h - at.1], pilot, [floor, under]));
-        drill = drill.max(pilot)
+        tray.push(Op::Bore(2, p.at, p.pilot, [floor, under]));
+        drill = drill.max(p.pilot)
     }
     errors.finish()?;
     let spread = |k: usize| {
@@ -391,7 +420,7 @@ pub fn make(c: &Case, b: &Board, cabled: &BTreeSet<String>) -> Result<Made> {
         .iter()
         .map(|t| t.map(|[x, y, z]| [x, h - y, ceiling + c.wall - z]))
         .collect();
-    let boxes: Vec<_> = parts
+    let boxes_of: Vec<_> = parts
         .iter()
         .map(|&(n, a, t)| (n, up(a, top, top + t)))
         .collect();
@@ -403,8 +432,30 @@ pub fn make(c: &Case, b: &Board, cabled: &BTreeSet<String>) -> Result<Made> {
     ];
     let facts = json!({"name": c.name, "board": c.board, "outside_nm": outer,
         "board_nm": board, "screw_hole_nm": drill,
-        "parts_nm": boxes.iter().map(|(n, b)| (n.to_string(), json!(b))).collect::<serde_json::Map<_, _>>()});
-    let page = page(c, &body, &cover, board, &boxes, outer, drill);
+        "parts_nm": boxes(&boxes_of)});
+    let page = page(&Scene {
+        name: &c.name,
+        about: format!(
+            "around <a href=\"{0}/board.html\">{0}</a>, {1} × {2} × {3} mm",
+            c.board,
+            mm(outer[0]),
+            mm(outer[1]),
+            mm(outer[2])
+        ),
+        print: format!(
+            "Print <a href=\"{0}.tray.stl\">the tray</a> and <a href=\"{0}.lid.stl\">the lid</a>. The posts have holes of {1} mm for screws that cut their own thread.",
+            c.name,
+            mm(drill)
+        ),
+        tray: &body,
+        lid: &cover,
+        view: board,
+        parts: &[(c.board.as_str(), board)]
+            .into_iter()
+            .chain(boxes_of.iter().copied())
+            .collect::<Vec<_>>(),
+        boards: &[&c.board],
+    });
     Ok(Made {
         files: BTreeMap::from([
             (format!("{}.tray.stl", c.name), stl(&body)),
@@ -415,33 +466,36 @@ pub fn make(c: &Case, b: &Board, cabled: &BTreeSet<String>) -> Result<Made> {
     })
 }
 
-/// A page to turn the case around and to lift its lid.
-fn page(
-    c: &Case,
-    tray: &Mesh,
-    lid: &Mesh,
-    board: Box3,
-    parts: &[(&str, Box3)],
-    outer: [i64; 3],
-    drill: i64,
-) -> String {
-    let flat = |m: &Mesh| -> Vec<f64> {
-        m.iter()
-            .flatten()
-            .flatten()
-            .map(|&v| (v / 1000) as f64 / 1e3)
-            .collect()
-    };
-    let solid = |b: Box3| b.map(|p| p.map(|v| (v / 1000) as f64 / 1e3));
-    let data = json!({"tray": flat(tray), "lid": flat(lid), "board": solid(board),
-        "parts": parts.iter().map(|(n, b)| json!([n, solid(*b)])).collect::<Vec<_>>()});
+pub fn boxes(parts: &[(&str, Box3)]) -> Value {
+    let all = parts.iter().map(|(n, b)| (n.to_string(), json!(b)));
+    Value::Object(all.collect())
+}
+/// A page to turn a print around, with what is in it.
+pub struct Scene<'a> {
+    pub name: &'a str,
+    pub about: String,
+    pub print: String,
+    pub tray: &'a Mesh,
+    pub lid: &'a Mesh,
+    /// What to look at.
+    pub view: Box3,
+    pub parts: &'a [(&'a str, Box3)],
+    pub boards: &'a [&'a str],
+}
+pub fn page(s: &Scene) -> String {
+    let small = |v: i64| (v / 1000) as f64 / 1e3;
+    let flat = |m: &Mesh| -> Vec<f64> { m.iter().flatten().flatten().map(|&v| small(v)).collect() };
+    let solid = |b: Box3| b.map(|p| p.map(small));
+    let parts: Vec<_> = s
+        .parts
+        .iter()
+        .map(|(n, b)| json!([n, solid(*b), s.boards.contains(n)]))
+        .collect();
+    let data =
+        json!({"tray": flat(s.tray), "lid": flat(s.lid), "view": solid(s.view), "parts": parts});
     include_str!("case.html")
-        .replace("@name@", &c.name)
-        .replace("@board@", &c.board)
-        .replace(
-            "@size@",
-            &format!("{} × {} × {} mm", mm(outer[0]), mm(outer[1]), mm(outer[2])),
-        )
-        .replace("@drill@", &mm(drill))
+        .replace("@name@", s.name)
+        .replace("@about@", &s.about)
+        .replace("@print@", &s.print)
         .replace("/*DATA*/", &data.to_string())
 }

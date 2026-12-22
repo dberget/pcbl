@@ -733,3 +733,57 @@ fn cable_and_regulator() {
     let said = run("3.4", "", "5 m");
     assert!(said.contains("only 3.30"), "{said}");
 }
+
+/// Nobody says where things go on a bracket, only on which plate.
+#[test]
+fn bracket() {
+    let c = Case::new("bracket");
+    let read = |f: &str| fs::read_to_string(format!("../sim/examples/station/{f}")).unwrap();
+    for f in ["base.contract.pcbl", "base.layout.pcbl"] {
+        fs::write(c.0.join(f), read(f)).unwrap()
+    }
+    let good = read("arm.product.pcbl");
+    let run = |a: &str, b: &str| {
+        assert!(good.contains(a), "{a}");
+        fs::write(c.0.join("p.pcbl"), good.replacen(a, b, 1)).unwrap();
+        let _ = fs::remove_dir_all(c.0.join("out"));
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_pcbl"));
+        cmd.env_clear().arg("build").arg(c.0.join("p.pcbl"));
+        let r = cmd.arg("--out").arg(c.0.join("out")).output().unwrap();
+        (
+            r.status.success(),
+            String::from_utf8_lossy(&r.stderr).to_string(),
+        )
+    };
+    for (a, b, says) in [
+        (
+            "        screws 31 x 31 mm diameter 3 mm;\n",
+            "",
+            "has no screws",
+        ),
+        ("screws 31 x 31", "screws 41 x 41", "outside of its size"),
+        (
+            "screws 31 x 31",
+            "screws 18 x 18",
+            "too close to each other",
+        ),
+        ("fix BASE on", "fix HEAD on", "there is no board HEAD"),
+        ("by 6 mm", "by 1 mm", "3 to 50 mm"),
+    ] {
+        let (passed, said) = run(a, b);
+        assert!(
+            !passed && said.contains(says),
+            "expected {says:?} in {said}"
+        )
+    }
+    // On any plate, and next to each other too.
+    for (a, b) in [
+        ("", ""),
+        ("Nema17 on back", "Nema17 on floor"),
+        ("BASE on floor", "BASE on back"),
+        ("fix BASE", "fix M2: Nema17 on back;\n        fix BASE"),
+    ] {
+        let (passed, said) = run(a, b);
+        assert!(passed, "{b}: {said}")
+    }
+}

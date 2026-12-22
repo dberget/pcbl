@@ -9,6 +9,39 @@ pub struct Product {
     pub boards: Vec<Source>,
     pub cables: Vec<Cable>,
     pub cases: Vec<Case>,
+    pub things: Vec<Thing>,
+    pub brackets: Vec<Bracket>,
+}
+/// Something bought, such as a motor. It is fixed with the side that its shaft leaves.
+#[derive(Debug)]
+pub struct Thing {
+    pub name: String,
+    /// Across and up on that side, and how far it goes back.
+    pub size: [i64; 3],
+    /// Diameters, and how far they stand out.
+    pub boss: Option<(i64, i64)>,
+    pub shaft: Option<(i64, i64)>,
+    /// How far apart its four screws are, and their thread.
+    pub screws: Option<([i64; 2], i64)>,
+}
+/// A floor, a back or both, with what is fixed to them.
+#[derive(Debug)]
+pub struct Bracket {
+    pub line: usize,
+    pub name: String,
+    pub thick: i64,
+    /// Between the things on it.
+    pub room: i64,
+    pub fixed: Vec<Fix>,
+}
+#[derive(Debug)]
+pub struct Fix {
+    pub name: String,
+    /// What it is, unless it is a board.
+    pub thing: Option<String>,
+    pub back: bool,
+    /// How far a board is from the plate.
+    pub by: i64,
 }
 /// A printed box around one board.
 #[derive(Debug)]
@@ -92,6 +125,8 @@ impl Parser {
             boards: vec![],
             cables: vec![],
             cases: vec![],
+            things: vec![],
+            brackets: vec![],
         };
         self.need("{")?;
         while !self.eat("}") {
@@ -136,12 +171,154 @@ impl Parser {
                     );
                     out.cases.push(c)
                 }
-                k => bail!("expected board, cable or case, found '{k}'"),
+                "thing" => {
+                    let t = self.thing()?;
+                    ensure!(
+                        !out.things.iter().any(|k| k.name == t.name),
+                        "there are two things {}",
+                        t.name
+                    );
+                    out.things.push(t)
+                }
+                "bracket" => {
+                    let c = self.bracket(line)?;
+                    ensure!(
+                        !out.cases.iter().any(|k| k.name == c.name)
+                            && !out.brackets.iter().any(|k| k.name == c.name)
+                            && !out.boards.iter().any(|b| b.name == c.name),
+                        "the name {} is taken",
+                        c.name
+                    );
+                    out.brackets.push(c)
+                }
+                k => bail!("expected board, cable, case, thing or bracket, found '{k}'"),
             }
         }
         ensure!(self.peek().is_empty(), "nothing may follow the product");
         ensure!(!out.boards.is_empty(), "a product needs a board");
         Ok(out)
+    }
+    /// Lengths with one unit, as in 42.3 x 42.3 x 40 mm.
+    fn sizes<const N: usize>(&mut self) -> Result<[i64; N]> {
+        let mut words = vec![self.take()?];
+        while words.len() < N {
+            self.need("x")?;
+            words.push(self.take()?)
+        }
+        let unit = self.unit()?;
+        let mut out = [0; N];
+        for (v, w) in out.iter_mut().zip(words) {
+            *v = scaled(&w, unit)?;
+            ensure!(
+                *v > 0 && *v <= 1_000_000_000,
+                "{w} is not from 0 to 1000 mm"
+            )
+        }
+        Ok(out)
+    }
+    fn thing(&mut self) -> Result<Thing> {
+        let mut t = Thing {
+            name: self.id()?,
+            size: [0; 3],
+            boss: None,
+            shaft: None,
+            screws: None,
+        };
+        self.need("{")?;
+        while !self.eat("}") {
+            match self.take()?.as_str() {
+                "size" if t.size[0] == 0 => t.size = self.sizes()?,
+                "boss" if t.boss.is_none() => t.boss = Some(self.sizes::<2>()?.into()),
+                "shaft" if t.shaft.is_none() => t.shaft = Some(self.sizes::<2>()?.into()),
+                "screws" if t.screws.is_none() => {
+                    let apart = self.sizes()?;
+                    self.need("diameter")?;
+                    t.screws = Some((apart, self.len()?))
+                }
+                k => bail!("a thing has one size, boss, shaft and screws, not '{k}'"),
+            }
+            self.need(";")?
+        }
+        ensure!(t.size[0] > 0, "thing {} needs a size", t.name);
+        if let Some(([x, y], d)) = t.screws {
+            ensure!(
+                x + d <= t.size[0] && y + d <= t.size[1],
+                "the screws of thing {} are outside of its size",
+                t.name
+            )
+        }
+        Ok(t)
+    }
+    fn bracket(&mut self, line: usize) -> Result<Bracket> {
+        let mut c = Bracket {
+            line,
+            name: self.id()?,
+            thick: 4_000_000,
+            room: 3_000_000,
+            fixed: vec![],
+        };
+        self.need("{")?;
+        while !self.eat("}") {
+            match self.take()?.as_str() {
+                "thick" => {
+                    self.need(":")?;
+                    c.thick = self.len()?;
+                    ensure!(
+                        (2_000_000..=20_000_000).contains(&c.thick) && c.thick % 2 == 0,
+                        "thick is from 2 to 20 mm"
+                    )
+                }
+                "room" => {
+                    self.need(":")?;
+                    c.room = self.len()?
+                }
+                "fix" => {
+                    let name = self.id()?;
+                    let thing = if self.eat(":") {
+                        Some(self.id()?)
+                    } else {
+                        None
+                    };
+                    self.need("on")?;
+                    let back = match self.take()?.as_str() {
+                        "back" => true,
+                        "floor" => false,
+                        k => bail!("a bracket has a floor and a back, not '{k}'"),
+                    };
+                    let by = if self.eat("by") {
+                        ensure!(
+                            thing.is_none(),
+                            "{name} lies flat on the bracket, so leave out by"
+                        );
+                        self.len()?
+                    } else {
+                        5_000_000
+                    };
+                    ensure!(
+                        (3_000_000..=50_000_000).contains(&by),
+                        "a board is 3 to 50 mm away, with room for the wires of its parts"
+                    );
+                    ensure!(
+                        !c.fixed.iter().any(|f| f.name == name),
+                        "{name} is fixed twice"
+                    );
+                    c.fixed.push(Fix {
+                        name,
+                        thing,
+                        back,
+                        by,
+                    })
+                }
+                k => bail!("a bracket has thick, room and fix, not '{k}'"),
+            }
+            self.need(";")?
+        }
+        ensure!(
+            !c.fixed.is_empty(),
+            "nothing is fixed to bracket {}",
+            c.name
+        );
+        Ok(c)
     }
     fn case(&mut self, line: usize) -> Result<Case> {
         let name = self.id()?;

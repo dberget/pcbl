@@ -398,6 +398,33 @@ A case is refused if a part runs into it, if a connector has no opening and no
 line such as `closed J1: "only for programming";`, if a part is more than 3 mm from the wall with its opening, or if the board has fewer than
 two screws. Parts count as boxes of their body and height. No case has been printed yet.
 
+### bracket: motors and boards on one print
+
+```pcbl
+thing Nema17 {                          // bought, seen from the side with the shaft
+    size 42.3 x 42.3 x 40 mm;           // across, up, and how far it goes back
+    boss 22 x 2 mm;                     // the collar: its diameter, and how far it stands out
+    shaft 5 x 24 mm;
+    screws 31 x 31 mm diameter 3 mm;    // four, around the middle
+}
+
+bracket ARM {
+    fix MOTOR: Nema17 on back;
+    fix BASE on floor by 6 mm;          // a board, 6 mm above the floor
+}
+```
+
+A bracket has a `floor`, a `back` or both. There are no coordinates: the compiler tries
+several arrangements and keeps the smallest one in which nothing touches anything else and a
+screwdriver reaches every screw of a board. Then it draws the plates around that, with a post
+under each screw of a board and holes for the shaft, collar and screws of a thing. It writes
+`ARM.stl` and `ARM.html`. `thick` of the plates is 4 mm and `room` between things 3 mm, if
+nothing else is written.
+
+The parts of a board need a `height`, as in a case. Not checked: whether the bracket is strong
+enough, how plugs and wires get there, whether anything turns, and how the bracket itself is
+fixed. No bracket has been printed yet.
+
 ## buy: which part to order
 
 ```pcbl
@@ -453,7 +480,7 @@ was measured.
 | Joints that only graze, loose ends, locating holes, hole spacing, part spacing, vias in pads | Compiler, tested |
 | Voltages, logic levels, ratings and rules | Compiler, tested |
 | Current and heat | Compiler, tested |
-| Cables between boards, and cases | Compiler, tested |
+| Cables between boards, cases and brackets | Compiler, tested |
 | Turning the text into shapes, and writing the KiCad file | Compiler, tested |
 
 [PROOFS.md](compiler/PROOFS.md) describes the proofs and their limits.

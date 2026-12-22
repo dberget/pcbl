@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 mod board;
+mod bracket;
 mod case;
 mod diagnostics;
 mod electrical;
@@ -269,6 +270,14 @@ fn whole(path: &Path, text: &str, dir: &Path, again: bool) -> Result<()> {
     }
     for c in &p.cases {
         println!("{}: a case for {}, to print", c.name, c.board)
+    }
+    for c in &p.brackets {
+        let holds: Vec<_> = c.fixed.iter().map(|f| f.name.as_str()).collect();
+        println!(
+            "{}: a bracket for {}, to print",
+            c.name,
+            holds.join(" and ")
+        )
     }
     println!(
         "{} · {} · {} · voltages, levels and grounds agree\n{}",
