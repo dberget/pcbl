@@ -14,7 +14,7 @@ use crate::{
         Bound, Design, Limits, Net, Range,
     },
 };
-use anyhow::{ensure, Context, Result};
+use anyhow::{bail, ensure, Context, Result};
 use serde_json::json;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -153,6 +153,11 @@ fn wires(
                 errors.add(format!("{} has {n} wires", name(e, q)))
             } else if n == 1 && unused {
                 errors.add(format!("{} is unused, but has a wire", name(e, q)))
+            } else if n == 1 && at(e).pins[q].reason != 0 {
+                errors.add(format!(
+                    "{0} is unused on its board, but has a wire. Write unused {0}: \"reason\"; and the same for the other end",
+                    name(e, q)
+                ))
             } else if n == 0 && !unused && at(e).pins[q].reason == 0 {
                 errors.add(format!(
                     "{}, net {}, has no wire. Add one, or write unused {}: \"reason\";",
@@ -193,17 +198,24 @@ fn levels(a: &Limits, b: &Limits) -> Option<Limits> {
 
 /// The voltage of a joined net, from what each board says about its part of it.
 fn agree(said: &[(String, Range)], driven: bool) -> Result<Option<Range>> {
-    let Some((first, start)) = said.first() else {
+    let Some((_, start)) = said.first() else {
         return Ok(None);
     };
+    // All of them against all, so that their order does not matter.
+    for (i, (name, r)) in said.iter().enumerate() {
+        for (other, q) in &said[..i] {
+            // A wide range may hold 0 V, but ground is only joined to ground.
+            let ground = (*r == (0, 0)) != (*q == (0, 0));
+            ensure!(
+                r.0 <= q.1 && q.0 <= r.1 && !ground,
+                "{other} is {}, but {name} is {} · the boards do not agree on this voltage",
+                volts(*q),
+                volts(*r)
+            )
+        }
+    }
     let mut v = *start;
-    for (name, r) in &said[1..] {
-        ensure!(
-            r.0 <= v.1 && v.0 <= r.1,
-            "{first} is {}, but {name} is {} · the boards do not agree on this voltage",
-            volts(*start),
-            volts(*r)
-        );
+    for (_, r) in &said[1..] {
         // Something that drives the net has to please everybody. Otherwise
         // either board may be right, so the parts have to stand both.
         v = if driven {
@@ -365,24 +377,38 @@ pub fn link(p: &Product, mut boards: Vec<(String, Board)>) -> Result<BTreeMap<St
             .iter()
             .filter_map(|(l, n)| Some((full(*l), n.volts?)))
             .collect();
-        let driven = g.iter().any(|&(i, n)| {
+        // What drives the net decides, by its own levels or those that its board
+        // gives to the net. The other boards only said what they expect.
+        let source = g.iter().find(|&&(i, n)| {
             let pins = &boards[i].1.pins;
             pins.iter()
                 .any(|q| q.net == n && q.reason == 0 && q.pin.drives.is_some())
         });
-        let volts = match agree(&said, driven) {
-            Ok(v) => v,
+        let volts = match agree(&said, source.is_some()) {
+            // The one that says how much current there is has the supply.
+            Ok(v) => match nets
+                .iter()
+                .filter(|n| n.1.most.is_some())
+                .collect::<Vec<_>>()[..]
+            {
+                [only] if source.is_none() && only.1.volts.is_some() => only.1.volts,
+                _ => v,
+            },
             Err(e) => {
                 errors.add(format!("{e:#}"));
                 None
             }
         };
-        let mut sure = nets.iter().filter_map(|(_, n)| n.levels.clone());
+        let mut sure = nets
+            .iter()
+            .filter(|(l, _)| source.is_none_or(|s| s == l))
+            .filter_map(|(_, n)| n.levels.clone());
         let first = sure.next();
         merged.top.nets.push(Net {
             name,
             volts,
             levels: sure.fold(first, |a, b| levels(&a?, &b)),
+            most: nets.iter().filter_map(|(_, n)| n.most).min(),
             ..Default::default()
         })
     }
@@ -447,6 +473,40 @@ pub fn link(p: &Product, mut boards: Vec<(String, Board)>) -> Result<BTreeMap<St
         .map(|(_, b)| std::mem::take(&mut b.features))
         .collect();
     let whole = board::join(&merged, &boards, taken, &shift, names, &to)?;
+    let (rails, mut report) = whole.check_electrical()?;
+    if let Some(c) = p
+        .cables
+        .iter()
+        .find(|c| c.gauge.is_some() && report.is_none())
+    {
+        bail!(
+            "product:{}: cable {} has a gauge, but no pin says what it draws",
+            c.line,
+            c.name
+        )
+    }
+    // A regulator that switches takes more current as its voltage falls, and then
+    // the cable loses more. Go on until that settles, with 1 mV to spare.
+    let mut fall = vec![0; whole.names.len()];
+    let mut left = 100;
+    while let Some(r) = &report {
+        let next = lost(p, &whole, &rails, r, &all, &|w| {
+            to[&net(&boards, w.ends[0])]
+        })?;
+        if next.iter().zip(&fall).all(|(a, b)| a <= b) {
+            break;
+        }
+        ensure!(
+            left > 0,
+            "the cables lose so much voltage that the current behind them has no end. Take thicker or shorter ones"
+        );
+        left -= 1;
+        fall = next
+            .iter()
+            .map(|v| if *v > 0 { v + 1000 } else { 0 })
+            .collect();
+        report = crate::power::check(&whole, &rails, &fall)?
+    }
     let svg = drawing(&whole, &outlines, &lines);
     let page = page(p, &outlines, &table, &svg);
     let mut files = BTreeMap::from([
@@ -460,7 +520,124 @@ pub fn link(p: &Product, mut boards: Vec<(String, Board)>) -> Result<BTreeMap<St
     .map(|(name, text)| (name, text.into_bytes()))
     .collect::<BTreeMap<_, _>>();
     files.extend(cases);
+    if let Some(r) = report {
+        files.insert("board.power.csv".into(), r.table.into_bytes());
+    }
     Ok(files)
+}
+
+/// Milliohms of one meter of copper wire at 50 °C, rounded up.
+pub fn copper(gauge: i64) -> Option<i128> {
+    Some(match gauge {
+        18 => 24,
+        20 => 38,
+        22 => 60,
+        24 => 95,
+        26 => 150,
+        28 => 239,
+        30 => 379,
+        _ => return None,
+    })
+}
+
+/// The voltage that is left at the far end of each cable. All of the load is taken
+/// to go through every cable of the net, and to come back through their grounds.
+fn lost(
+    p: &Product,
+    b: &Board,
+    rails: &[Option<Range>],
+    report: &crate::power::Report,
+    all: &[Wire],
+    of: &dyn Fn(&Wire) -> usize,
+) -> Result<Vec<i128>> {
+    let mut errors = Diagnostics::default();
+    let ground = |n: usize| rails[n] == Some((0, 0));
+    // Micro-volts for one net, from all cables with a known gauge.
+    let loss = |n: usize, load: i128| -> i128 {
+        p.cables
+            .iter()
+            .enumerate()
+            .filter_map(|(k, c)| {
+                let count = all.iter().filter(|w| w.cable == k && of(w) == n).count() as i128;
+                let ohms = copper(c.gauge?)? * i128::from(c.length);
+                // Nanoamperes, milliohms per meter and nanometers.
+                (count > 0).then(|| load.saturating_mul(ohms) / (count * 1_000_000_000_000_000) + 1)
+            })
+            .sum()
+    };
+    let mut nets: Vec<usize> = all
+        .iter()
+        .filter(|w| p.cables[w.cable].gauge.is_some())
+        .map(of)
+        .collect();
+    nets.sort();
+    nets.dedup();
+    let mut back = 0;
+    for &n in nets.iter().filter(|&&n| !ground(n)) {
+        match &report.loads[n] {
+            Ok(v) if *v >= crate::power::NONE => errors.add(format!(
+                "nothing limits the current that the cables carry for net {}",
+                b.names[n]
+            )),
+            Ok(v) => back += v,
+            Err(e) => errors.add(format!(
+                "cannot tell what the cables carry for net {}: {e}",
+                b.names[n]
+            )),
+        }
+    }
+    errors.finish()?;
+    let mut errors = Diagnostics::default();
+    let back: i128 = nets
+        .iter()
+        .filter(|&&n| ground(n))
+        .map(|&n| loss(n, back))
+        .max()
+        .unwrap_or(0);
+    let mut fall = vec![0; b.names.len()];
+    let home = |q: usize| {
+        b.instances[b.pins[q].part]
+            .name
+            .split('.')
+            .next()
+            .unwrap_or("")
+            .to_string()
+    };
+    for &n in nets.iter().filter(|&&n| !ground(n)) {
+        let (Some((low, _)), Ok(load)) = (rails[n], &report.loads[n]) else {
+            continue;
+        };
+        let away = loss(n, *load) + back;
+        fall[n] = away;
+        let source = (0..b.pins.len())
+            .find(|&q| b.pins[q].net == n && b.pins[q].pin.drives.is_some())
+            .map(home);
+        for (q, t) in b.pins.iter().enumerate() {
+            let Some((need, _)) = &t.pin.accepts else {
+                continue;
+            };
+            if t.net != n
+                || t.pin.dir != "Power"
+                || t.reason != 0
+                || need.pin.is_some()
+                || Some(home(q)) == source
+            {
+                continue;
+            }
+            let left = i128::from(low) - away;
+            if left < need.offset.into() {
+                let left = i64::try_from(left).unwrap_or(i64::MIN / 2);
+                errors.add(format!(
+                    "{} needs {}, but only {} may be left after the cable · too much voltage lost",
+                    crate::explain::pin(b, q),
+                    volts((need.offset, need.offset)),
+                    volts((left, left))
+                ))
+            }
+        }
+    }
+    errors.finish()?;
+    Ok(fall)
 }
 
 fn netlist(b: &Board, reach: &BTreeMap<usize, i64>) -> Result<String> {

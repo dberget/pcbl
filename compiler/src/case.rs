@@ -114,9 +114,20 @@ pub fn make(c: &Case, b: &Board, cabled: &BTreeSet<String>) -> Result<Made> {
 
     let on_lid = |name: &str| c.open.iter().any(|o| o.0 == name && o.1 == "lid");
     let tallest = parts.iter().filter(|p| !on_lid(p.0)).map(|p| p.2).max();
-    let above = c
-        .above
-        .unwrap_or((tallest.unwrap_or(0) + ROOM).max(4_000_000));
+    // A plug needs its room above the socket too.
+    let plugs = c.open.iter().filter(|o| o.1 != "lid").filter_map(|o| {
+        let part = parts.iter().find(|p| p.0 == o.0)?;
+        Some((part.0, part.2 + o.2))
+    });
+    let plug = plugs.max_by_key(|p| p.1);
+    let need = (tallest.unwrap_or(0) + ROOM).max(plug.map_or(0, |p| p.1));
+    let above = c.above.unwrap_or(need.max(4_000_000));
+    if let Some((name, room)) = plug.filter(|p| p.1 > above) {
+        errors.add(format!(
+            "the lid is in the way of what goes into {name}. Write above: {} mm; or leave it out",
+            mm(room)
+        ))
+    }
     let ceiling = top + above;
     let inside: Area = [[-c.gap, -c.gap], [w + c.gap, h + c.gap]];
     let outside: Area = [
@@ -182,7 +193,7 @@ pub fn make(c: &Case, b: &Board, cabled: &BTreeSet<String>) -> Result<Made> {
 
     let mut holes: Vec<(&str, &str, Area)> = vec![];
     for (name, side, room) in &c.open {
-        let Some(&(_, a, tall)) = parts.iter().find(|p| p.0 == name) else {
+        let Some(&(_, a, _)) = parts.iter().find(|p| p.0 == name) else {
             errors.add(format!(
                 "open {name}: it has no height, so it needs no opening"
             ));
@@ -221,12 +232,13 @@ pub fn make(c: &Case, b: &Board, cabled: &BTreeSet<String>) -> Result<Made> {
                 continue;
             }
             let low = (top - room).max(floor);
-            let mut end = top + tall + room;
-            if end + 1_000_000 > ceiling {
-                // Too little would be left above it.
-                end = ceiling
-            }
-            tray.push(Op::Cut(up(strip(axis, high, 0, c.wall, along), low, end)));
+            // Up to the lid, so that the board goes in from above with whatever
+            // stands out over its edge, and nothing is printed over air.
+            tray.push(Op::Cut(up(
+                strip(axis, high, 0, c.wall, along),
+                low,
+                ceiling,
+            )));
             lid.push(Op::Cut(up(
                 strip(axis, high, -PLAY - RIM, 0, along),
                 ceiling - deep,
@@ -250,14 +262,13 @@ pub fn make(c: &Case, b: &Board, cabled: &BTreeSet<String>) -> Result<Made> {
         holes.push((name, side, hole))
     }
 
-    let mut screws = 0;
+    let mut screws: Vec<[i64; 2]> = vec![];
     let mut drill = 0;
     for p in &b.instances {
         let part = &b.d.parts[&p.ty];
         if part.kind != "mount" {
             continue;
         }
-        screws += 1;
         let (at, d) = part.holes[0];
         let body = part.body.context("a mount needs a body")?;
         let off = (at.0 - part.offset.0, at.1 - part.offset.1);
@@ -277,6 +288,7 @@ pub fn make(c: &Case, b: &Board, cabled: &BTreeSet<String>) -> Result<Made> {
             continue;
         }
         let at = add(p.at, rotate(at, p.rot));
+        screws.push([at.0, at.1]);
         let post = grown([[at.0, h - at.1]; 2], half);
         tray.push(Op::Add(
             up(post, floor, under),
@@ -285,18 +297,28 @@ pub fn make(c: &Case, b: &Board, cabled: &BTreeSet<String>) -> Result<Made> {
         tray.push(Op::Bore([at.0, h - at.1], pilot, [floor, under]));
         drill = drill.max(pilot)
     }
-    if screws < 2 {
-        errors.add(format!(
-            "board {} has {screws} screw{}, and a case needs two or more to hold it. Add a part of kind mount",
-            c.board,
-            if screws == 1 { "" } else { "s" }
-        ))
-    }
     errors.finish()?;
+    let spread = |k: usize| {
+        let v = screws.iter().map(|s| s[k]);
+        v.clone().max().unwrap_or(0) - v.min().unwrap_or(0)
+    };
+    ensure!(
+        2 * spread(0).max(spread(1)) >= w.max(h),
+        "board {} needs two or more screws, at least {} mm apart, or it will rock when somebody pushes a plug in. Add parts of kind mount",
+        c.board,
+        mm(w.max(h) / 2)
+    );
     let mut errors = Diagnostics::default();
 
     let tray = Solid::new(tray).context("tray")?;
     let lid = Solid::new(lid).context("lid")?;
+    for (name, s) in [("tray", &tray), ("lid", &lid)] {
+        ensure!(
+            s.pieces() == 1,
+            "the openings cut the {name} into {} pieces. Leave more between them",
+            s.pieces()
+        )
+    }
     // What was built, against what is on the board.
     ensure!(
         tray.hits(up([[0, 0], [w, h]], under, top)).is_none(),

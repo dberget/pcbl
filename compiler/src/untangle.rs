@@ -253,6 +253,9 @@ impl Field {
             ((c / l) % w, c / l / w, c % l + 1)
         };
         let size = self.solid.len() * l * 2 * levels;
+        if size > u32::MAX as usize {
+            return None;
+        }
         if m.cost.len() < size {
             m.cost.resize(size, 0);
             m.from.resize(size, 0);
@@ -590,14 +593,6 @@ pub fn solve(b: &Board, jobs: &[Job], via: Via) -> Result<Vec<Vec<Path>>, Option
             hole: false,
         })
     }
-    for (_, area) in b.mounts() {
-        fixed.push(Block {
-            thing: Thing::Box(area),
-            face: 0,
-            gap: 0,
-            hole: false,
-        })
-    }
     for k in &b.features {
         let gap = b.limits[k.net].1;
         if let Shape::Trace(pts) = &k.shape {
@@ -632,6 +627,16 @@ pub fn solve(b: &Board, jobs: &[Job], via: Via) -> Result<Vec<Vec<Path>>, Option
             let mut map = vec![[0; 3]; cells * b.layers];
             for k in &fixed {
                 f.add(radius, gap, &mut map, k, true)
+            }
+            for (_, area) in b.mounts() {
+                // The body of a mount has its room already.
+                let k = Block {
+                    thing: Thing::Box(area),
+                    face: 0,
+                    gap: 0,
+                    hole: false,
+                };
+                f.add(radius, 0, &mut map, &k, true)
             }
             for y in 0..f.ys.len() {
                 for x in 0..f.xs.len() {
@@ -745,7 +750,7 @@ pub fn solve(b: &Board, jobs: &[Job], via: Via) -> Result<Vec<Vec<Path>>, Option
         }
         crowd = (crowd * 3 / 2).min(20_000_000);
         let n = order.len();
-        order.rotate_left(n / 3)
+        order.rotate_left((n / 3).max(1) % n)
     }
     if !done {
         return Err(None);

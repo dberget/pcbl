@@ -50,6 +50,8 @@ pub struct Cable {
     /// The board and its connector, at both ends.
     pub ends: [(String, String); 2],
     pub length: i64,
+    /// The size of its wires in AWG.
+    pub gauge: Option<i64>,
     pub order: Order,
     /// Nets that change their name on the way on purpose, such as TX to RX.
     pub crossed: Vec<(String, String)>,
@@ -228,6 +230,7 @@ impl Parser {
             name,
             ends: [a, b],
             length: 0,
+            gauge: None,
             order: Order::Wires(vec![]),
             crossed: vec![],
             open: vec![],
@@ -242,6 +245,17 @@ impl Parser {
                     ensure!(c.length == 0, "the length is given twice");
                     c.length = self.reach()?;
                     ensure!(c.length > 0, "a cable needs a length above zero")
+                }
+                "gauge" => {
+                    self.need(":")?;
+                    ensure!(c.gauge.is_none(), "the gauge is given twice");
+                    let n = scaled(&self.take()?, 1)?;
+                    self.need("AWG")?;
+                    ensure!(
+                        crate::product::copper(n).is_some(),
+                        "wires are of an even gauge from 18 to 30 AWG"
+                    );
+                    c.gauge = Some(n)
                 }
                 "pins" => {
                     self.need(":")?;
@@ -273,7 +287,9 @@ impl Parser {
                     c.open.push((pin, self.reason()?))
                 }
                 "isolated" => c.isolated = Some(self.reason()?),
-                k => bail!("a cable has length, pins, wire, cross, unused and isolated, not '{k}'"),
+                k => bail!(
+                    "a cable has length, gauge, pins, wire, cross, unused and isolated, not '{k}'"
+                ),
             }
             self.need(";")?
         }

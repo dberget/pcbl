@@ -76,6 +76,34 @@ fn before(at: [i64; 2], a: [i64; 2], b: [i64; 2]) -> std::cmp::Ordering {
 }
 
 impl Solid {
+    /// How many pieces it would fall into.
+    pub fn pieces(&self) -> usize {
+        let size = [0, 1, 2].map(|k| self.lines[k].len().saturating_sub(1));
+        let mut seen: Vec<_> = self.cells.iter().map(|&c| c == 0).collect();
+        let mut count = 0;
+        for start in 0..seen.len() {
+            if seen[start] {
+                continue;
+            }
+            count += 1;
+            seen[start] = true;
+            let mut next = vec![start];
+            while let Some(i) = next.pop() {
+                let mut step = 1;
+                for n in size {
+                    let at = i / step % n;
+                    for (go, j) in [(at > 0, i.wrapping_sub(step)), (at + 1 < n, i + step)] {
+                        if go && !seen[j] {
+                            seen[j] = true;
+                            next.push(j)
+                        }
+                    }
+                    step *= n
+                }
+            }
+        }
+        count
+    }
     pub fn new(ops: Vec<Op>) -> Result<Self> {
         let mut lines: [Vec<i64>; 3] = Default::default();
         let square = |at: [i64; 2], d: i64, k: usize| {

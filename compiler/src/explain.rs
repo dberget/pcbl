@@ -8,7 +8,7 @@ use std::collections::BTreeMap as Map;
 /// As many as one message lists.
 const MOST: usize = 20;
 
-fn decimal(n: i128, scale: u32) -> String {
+pub fn decimal(n: i128, scale: u32) -> String {
     let (a, one) = (n.unsigned_abs(), 10u128.pow(scale));
     let tail = format!("{:0w$}", a % one, w = scale as usize);
     let s = format!("{}{}.{tail}", if n < 0 { "-" } else { "" }, a / one);

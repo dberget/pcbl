@@ -605,3 +605,131 @@ fn case() {
     assert!(passed, "{said}");
     assert!(corners(45.0 - 8.0 + 4.47 + 2.0))
 }
+
+/// What the head needs has to get through the cable, the regulator and the USB plug.
+#[test]
+fn power() {
+    const FROM: &str = "../sim/examples/station";
+    let c = Case::new("power");
+    let run = |file: &str, a: &str, b: &str| {
+        for f in fs::read_dir(FROM).unwrap() {
+            let f = f.unwrap();
+            let name = f.file_name().into_string().unwrap();
+            if name.ends_with(".pcbl") {
+                let mut text = fs::read_to_string(f.path()).unwrap();
+                if name.starts_with(file) && !name.contains("layout") {
+                    assert!(text.contains(a), "{a}");
+                    text = text.replacen(a, b, 1)
+                }
+                fs::write(c.0.join(name), text).unwrap()
+            }
+        }
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_pcbl"));
+        cmd.env_clear()
+            .arg("build")
+            .arg(c.0.join("station.product.pcbl"));
+        let r = cmd.arg("--out").arg(c.0.join("out")).output().unwrap();
+        let said = String::from_utf8_lossy(&r.stderr).to_string();
+        assert!(!said.contains("panicked"), "{said}");
+        (r.status.success(), said)
+    };
+    for (file, a, b, says) in [
+        (
+            "head",
+            "draws 30 mA",
+            "draws 200 mA",
+            "U1 takes at most 450 mW",
+        ),
+        (
+            "head",
+            "draws 30 mA",
+            "",
+            "how much HEAD.DS1.2 (VCC) takes is not known",
+        ),
+        (
+            "station",
+            "length: 300 mm",
+            "length: 30 m",
+            "too much voltage lost",
+        ),
+        (
+            "station",
+            "gauge: 28 AWG",
+            "gauge: 27 AWG",
+            "even gauge from 18 to 30 AWG",
+        ),
+        (
+            "base",
+            "R3: R0603 \"1k\"",
+            "R3: R0603 \"47\"",
+            "D1 takes at most 20 mA",
+        ),
+        (
+            "base",
+            " from VIN",
+            "",
+            "does not say which input it comes from",
+        ),
+        (
+            "base",
+            " from VIN",
+            " from EN at 0%",
+            "the efficiency is above 0",
+        ),
+        (
+            "base",
+            "up to 500 mA",
+            "up to 40 mA",
+            "net V5 gives at most 40 mA",
+        ),
+    ] {
+        let (passed, said) = run(file, a, b);
+        assert!(
+            !passed && said.contains(says),
+            "expected {says:?} in {said}"
+        );
+        assert!(!c.0.join("out").exists(), "{says}")
+    }
+    let (passed, said) = run("station", "", "");
+    assert!(passed, "{said}");
+    let table = fs::read_to_string(c.0.join("out/board.power.csv")).unwrap();
+    assert!(table.contains("heat in BASE.U1,"), "{table}")
+}
+
+/// A regulator that switches takes more as its voltage falls. Here 1.8333 W go through
+/// 2.39 ohms from 4.5 V, so 3.07 V are left, and not the 3.53 V of the first round.
+#[test]
+fn cable_and_regulator() {
+    let c = Case::new("switch");
+    let fab = "fab P { min_trace_width: 0.15 mm; min_clearance: 0.2 mm; min_via_drill: 0.3 mm; min_annular_ring: 0.15 mm; copper_layers: 2; min_hole_spacing: 0.25 mm; min_part_spacing: 0.3 mm; }\n";
+    let pad = |n: i32| format!("pad {n} at ({}, 0) mm rect 1 x 1 mm;", 2 * n);
+    let plug = format!(
+        "part Plug {{ kind: connector; pin 1: Passive; pin 2: Passive; {} {} }}\n",
+        pad(1),
+        pad(2)
+    );
+    let base = format!("{fab}{plug}circuit Base {{ size <= 20 x 20 mm; use J1: Plug; net V at 4.5 to 5 V up to 700 mA {{ J1.1 }} net GND at 0 V {{ J1.2 }} }}\nlayout Base 20 x 20 mm {{ place J1 at (8, 10) mm; }}\n");
+    let run = |least: &str, share: &str, length: &str| {
+        let reg = format!("part Reg {{ kind: ic; pin 1 VIN: Power accepts {least} to 6 V draws 0.001 mA; pin 2 GND: Power; pin 3 VOUT: Power drives 3.3 V from VIN{share} up to 500 mA; pin 4 LOAD: Power accepts 3 to 4 V draws 500 mA; {} {} {} {} }}\n", pad(1), pad(2), pad(3), pad(4));
+        let far = format!("{fab}{plug}{reg}circuit Far {{ size <= 30 x 30 mm; use J1: Plug; use U1: Reg; net V at 2 to 5 V {{ J1.1, U1.VIN }} net GND at 0 V {{ J1.2, U1.GND }} net OUT {{ U1.VOUT, U1.LOAD }} }}\nlayout Far 30 x 30 mm {{ place J1 auto; place U1 auto; route all {{}} }}\n");
+        let far = far.replace("net V at 2 to 5 V", &format!("net V at {least} to 5 V"));
+        let whole = format!("product P {{ board A: \"a.pcbl\"; board B: \"b.pcbl\"; cable W: A.J1 to B.J1 {{ length: {length}; gauge: 28 AWG; pins: straight; }} }}\n");
+        for (f, t) in [("a", &base), ("b", &far), ("p", &whole)] {
+            fs::write(c.0.join(format!("{f}.pcbl")), t).unwrap()
+        }
+        let _ = fs::remove_dir_all(c.0.join("out"));
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_pcbl"));
+        cmd.env_clear().arg("build").arg(c.0.join("p.pcbl"));
+        let r = cmd.arg("--out").arg(c.0.join("out")).output().unwrap();
+        String::from_utf8_lossy(&r.stderr).to_string()
+    };
+    assert_eq!(
+        run("3.05", " at 90%", "5 m").replace("Rattle TPI1 PASS\n", ""),
+        ""
+    );
+    let said = run("3.1", " at 90%", "5 m");
+    assert!(said.contains("only 3.0"), "{said}");
+    // A linear one takes the same current at any voltage.
+    let said = run("3.4", "", "5 m");
+    assert!(said.contains("only 3.30"), "{said}");
+}

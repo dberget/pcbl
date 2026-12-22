@@ -52,11 +52,12 @@ part Ldo {
     kind: ic;
     body 1.6 x 2.9 mm;
     height 1.45 mm;
-    pin 1 VIN: Power accepts 3.8 to 6 V;
+    rated 450 mW;    // 184 °C/W without a heatsink, so 83 °C above the air
+    pin 1 VIN: Power accepts 3.8 to 6 V draws 0.1 mA;
     pin 2 GND: Power;
     pin 3 EN: Input accepts 0 V to VIN low 0.4 V high 1.5 V;
     pin 4 NC: Passive;   // not connected inside, says the library
-    pin 5 VOUT: Power drives 3.3 V +- 2%;
+    pin 5 VOUT: Power drives 3.3 V +- 2% from VIN up to 600 mA;
     pad 1 at (-1.1375, -0.95) mm roundrect 1.325 x 0.6 mm radius 0.15 mm;
     pad 2 at (-1.1375, 0) mm roundrect 1.325 x 0.6 mm radius 0.15 mm;
     pad 3 at (-1.1375, 0.95) mm roundrect 1.325 x 0.6 mm radius 0.15 mm;
@@ -70,19 +71,19 @@ part Mcu {
     kind: ic;
     body 3.9 x 8.65 mm;
     height 1.75 mm;
-    pin 1 VCC: Power accepts 1.8 to 5.5 V;
+    pin 1 VCC: Power accepts 1.8 to 5.5 V draws 12 mA;    // an estimate, on the high side
     pin 2 PA4: Bidirectional;
     pin 3 PA5: Bidirectional;
     pin 4 PA6: Bidirectional;
     pin 5 PA7: Bidirectional;
     pin 6 PB3: Bidirectional accepts -0.3 V to VCC + 0.3 V low 0.3 x VCC high 0.7 x VCC;
-    pin 7 PB2: Bidirectional drives 0 V to VCC low 0.6 V high VCC - 0.6 V;
+    pin 7 PB2: Bidirectional drives 0 V to VCC low 0.6 V high VCC - 0.6 V up to 20 mA;
     pin 8 PB1: Bidirectional accepts -0.3 V to VCC + 0.3 V low 0.3 x VCC high 0.7 x VCC;
     pin 9 PB0: Bidirectional accepts -0.3 V to VCC + 0.3 V low 0.3 x VCC high 0.7 x VCC;
     pin 10 RESET_N_PA0: Bidirectional accepts -0.3 V to VCC + 0.3 V low 0.3 x VCC high 0.7 x VCC;
     pin 11 PA1: Bidirectional;
     pin 12 PA2: Bidirectional;
-    pin 13 PA3: Bidirectional drives 0 V to VCC low 0.6 V high VCC - 0.6 V;
+    pin 13 PA3: Bidirectional drives 0 V to VCC low 0.6 V high VCC - 0.6 V up to 20 mA;
     pin 14 GND: Power;
     pad 1 at (-2.475, -3.81) mm roundrect 1.95 x 0.6 mm radius 0.15 mm;
     pad 2 at (-2.475, -2.54) mm roundrect 1.95 x 0.6 mm radius 0.15 mm;
@@ -105,6 +106,8 @@ part Led0603 {
     kind: led;
     body 1.6 x 0.8 mm;
     height 0.8 mm;
+    drops 1.8 to 3.4 V;
+    rated 20 mA;
     pin 1 K: Passive;
     pin 2 A: Passive;
     pad 1 at (-0.7875, 0) mm roundrect 0.875 x 0.95 mm radius 0.21875 mm;
@@ -116,6 +119,7 @@ part R0603 {
     kind: resistor;
     body 1.6 x 0.825 mm;
     height 0.55 mm;
+    rated 100 mW;
     pin 1: Passive;
     pin 2: Passive;
     pad 1 at (-0.825, 0) mm roundrect 0.8 x 0.95 mm radius 0.2 mm;
@@ -231,7 +235,7 @@ circuit Base {
     use C1: C0805 "4u7 16V X5R";
     use C2: C0603 "100n 16V X7R";
 
-    net V5: Power at 4.4 to 5.5 V { P.V5, U1.VIN, U1.EN }
+    net V5: Power at 4.4 to 5.5 V up to 500 mA { P.V5, U1.VIN, U1.EN }
     net GND: Power at 0 V { P.GND, U1.GND, C1.2, U2.GND, C2.2, D1.K, J1.5, SW1.2, SW2.2, J2.1 }
     net V3V3: Power { U1.VOUT, C1.1, U2.VCC, C2.1, R1.1, R2.1, J1.1, J2.2 }
     net SCL: Signal at 0 to 3.3 V low 0.4 V high 3.1 V { U2.PB0, R1.2, J2.3 }

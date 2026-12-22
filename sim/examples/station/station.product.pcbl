@@ -6,6 +6,7 @@ product Station {
     // Ground, 3.3 V, clock and data. The same pin at both ends.
     cable W1: BASE.J2 to HEAD.J1 {
         length: 300 mm;
+        gauge: 28 AWG;
         pins: straight;
     }
 

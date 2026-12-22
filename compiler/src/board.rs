@@ -184,7 +184,13 @@ impl Board<'_> {
         let p = &self.pins[i];
         format!("{}.{}", self.instances[p.part].name, p.pin.num)
     }
-    fn check_electrical(&self) -> Result<()> {
+    /// Voltages and levels, then currents and heat.
+    pub fn check_electrical(
+        &self,
+    ) -> Result<(
+        Vec<Option<crate::lang::Range>>,
+        Option<crate::power::Report>,
+    )> {
         let mut rails: Vec<_> = self.d.top.nets.iter().map(|n| n.volts).collect();
         rails.resize(self.names.len(), None);
         crate::electrical::check(self, &mut rails)?;
@@ -216,7 +222,8 @@ impl Board<'_> {
                 );
             }
         }
-        Ok(())
+        let report = crate::power::check(self, &rails, &[])?;
+        Ok((rails, report))
     }
     fn rules(&mut self, prefix: &str, s: &Scope, nets: &Map<String, usize>) -> Result<()> {
         let mut errors = crate::diagnostics::Diagnostics::default();
@@ -492,7 +499,7 @@ pub fn elaborate(d: &Design) -> Result<Board<'_>> {
             block: String::new(),
         })
     }
-    errors.record(b.check_electrical());
+    errors.record(b.check_electrical().map(|_| ()));
     for (prefix, origin, s, nets) in &scopes {
         errors.record(b.rules(prefix, s, nets));
         let face = |f: &str| {
@@ -620,6 +627,5 @@ pub fn join<'a>(
             ))
         }
     }
-    all.check_electrical()?;
     Ok(all)
 }

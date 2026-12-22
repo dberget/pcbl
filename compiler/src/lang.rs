@@ -23,6 +23,12 @@ pub struct Pin {
     pub drives: Option<Limits>,
     pub accepts: Option<Limits>,
     pub levels: Option<Limits>,
+    /// The most it can give or take, and what it takes, in nanoamperes.
+    pub most: Option<i64>,
+    pub draws: Option<i64>,
+    /// The input that a regulator takes this output from, and for one that switches,
+    /// how much of the power gets through, in thousandths of a percent.
+    pub from: Option<(String, Option<i64>)>,
 }
 pub type Limits = (Bound, Bound);
 #[derive(Clone, Default)]
@@ -53,6 +59,11 @@ pub struct Part {
     pub height: Option<i64>,
     pub holes: Vec<(Pt, i64)>,
     pub rating: Option<i64>,
+    /// The most through it in nanoamperes, and the most heat in nanowatts.
+    pub current: Option<i64>,
+    pub power: Option<i64>,
+    /// What an LED or a diode loses while it conducts.
+    pub drops: Option<Range>,
     /// Pins that can stand for each other, with what they drive or accept there.
     pub pools: Map<String, Vec<Pin>>,
 }
@@ -64,6 +75,8 @@ pub struct Net {
     pub pins: Vec<String>,
     pub volts: Option<Range>,
     pub levels: Option<Limits>,
+    /// The most that its supply can give, in nanoamperes.
+    pub most: Option<i64>,
 }
 #[derive(Clone)]
 pub enum Axis {
@@ -233,7 +246,7 @@ fn lex(mut text: &str) -> Result<Parser> {
         whole: false,
     })
 }
-fn scaled(s: &str, scale: i64) -> Result<i64> {
+pub fn scaled(s: &str, scale: i64) -> Result<i64> {
     let (whole, frac) = s.split_once('.').unwrap_or((s, ""));
     ensure!(
         whole.len() <= 10
@@ -489,6 +502,30 @@ impl Parser {
         };
         Ok((a - spread, a + spread))
     }
+    /// Milli, micro and plain, in billionths of the unit.
+    fn amount(&mut self, unit: &str) -> Result<i64> {
+        let n = self.take()?;
+        let u = self.take()?;
+        let by = match u.strip_suffix(unit) {
+            Some("") => 1_000_000_000,
+            Some("m") => 1_000_000,
+            Some("u") => 1000,
+            _ => bail!("expected {unit}, m{unit} or u{unit}, not {u}"),
+        };
+        let v = scaled(&n, by)?;
+        ensure!(v > 0, "expected more than 0 {unit}");
+        Ok(v)
+    }
+    fn amps(&mut self) -> Result<i64> {
+        self.amount("A")
+    }
+    fn most(&mut self) -> Result<Option<i64>> {
+        if !self.eat("up") {
+            return Ok(None);
+        }
+        self.need("to")?;
+        Ok(Some(self.amps()?))
+    }
     fn part(&mut self) -> Result<Part> {
         let mut p = Part::default();
         self.need("{")?;
@@ -528,6 +565,29 @@ impl Parser {
                     }
                 }
                 "height" if p.height.is_none() => p.height = Some(self.len()?),
+                "drops" if p.drops.is_none() => {
+                    let (a, b) = self.volts()?;
+                    ensure!(a >= 0, "a drop is not below 0 V");
+                    p.drops = Some((a, b))
+                }
+                "rated"
+                    if self
+                        .toks
+                        .get(self.i + 1)
+                        .is_some_and(|t| t.s.ends_with('A')) =>
+                {
+                    ensure!(p.current.is_none(), "the rated current is given twice");
+                    p.current = Some(self.amps()?)
+                }
+                "rated"
+                    if self
+                        .toks
+                        .get(self.i + 1)
+                        .is_some_and(|t| t.s.ends_with('W')) =>
+                {
+                    ensure!(p.power.is_none(), "the rated power is given twice");
+                    p.power = Some(self.amount("W")?)
+                }
                 "rated" if p.rating.is_none() => {
                     let (a, b) = self.volts()?;
                     ensure!(
@@ -572,6 +632,42 @@ impl Parser {
                     if pin.drives.is_some() || pin.accepts.is_some() {
                         pin.levels = self.levels()?;
                     }
+                    loop {
+                        if self.peek() == "from" && pin.from.is_none() {
+                            ensure!(
+                                pin.dir == "Power" && pin.drives.is_some(),
+                                "from is for a Power pin that drives a voltage"
+                            );
+                            self.need("from")?;
+                            let input = self.id()?;
+                            let mut share = None;
+                            if self.eat("at") {
+                                let v = scaled(&self.take()?, 1000)?;
+                                self.need("%")?;
+                                ensure!(
+                                    v > 0 && v <= 100_000,
+                                    "the efficiency is above 0 and up to 100%"
+                                );
+                                share = Some(v)
+                            }
+                            pin.from = Some((input, share))
+                        } else if self.peek() == "draws" && pin.draws.is_none() {
+                            ensure!(
+                                pin.drives.is_none(),
+                                "draws is for a pin that takes current, not for one that drives"
+                            );
+                            self.need("draws")?;
+                            pin.draws = Some(self.amps()?)
+                        } else if self.peek() == "up" && pin.most.is_none() {
+                            ensure!(
+                                pin.dir != "Power" || pin.drives.is_some(),
+                                "up to is for a pin that gives current. Write draws for what a supply pin takes"
+                            );
+                            pin.most = self.most()?
+                        } else {
+                            break;
+                        }
+                    }
                     p.pins.push(pin)
                 }
                 "pool" => {
@@ -604,6 +700,9 @@ impl Parser {
                         for q in &mut pool {
                             (q.drives, q.accepts) = (drives.clone(), accepts.clone());
                             q.levels = levels.clone()
+                        }
+                        if let Some(most) = self.most()? {
+                            pool.iter_mut().for_each(|q| q.most = Some(most))
                         }
                     }
                     ensure!(
@@ -873,6 +972,7 @@ impl Parser {
                                 "the levels of net {} have to be in volts. Only a part's pin can follow a supply",
                                 n.name
                             );
+                            n.most = self.most()?;
                         }
                         self.need("{")?;
                         loop {

@@ -14,6 +14,7 @@ mod lang;
 mod order;
 mod place;
 mod pool;
+mod power;
 mod product;
 mod proof;
 mod route;
@@ -124,6 +125,9 @@ fn compile(src: &str, layout: Option<&str>) -> Result<Made> {
     files.insert("board.bom.csv".into(), bom);
     files.insert("board.places.csv".into(), places);
     files.insert("board.html".into(), html);
+    if let (_, Some(report)) = b.check_electrical()? {
+        files.insert("board.power.csv".into(), report.table);
+    }
     files.insert("board.svg".into(), svg);
     files.insert("board.kicad_pcb".into(), kicad);
     files.insert(PROJECT.into(), export::kicad_project(&b));

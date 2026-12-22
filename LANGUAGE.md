@@ -186,8 +186,43 @@ Whatever drives a net has to be understood by every input on it, in the worst ca
 An input that always reads the same, such as one tied to a supply, needs no levels.
 Levels do not pass through a resistor, so say them on the net behind it.
 
-Pins without limits are not checked, and the compiler does not list them. Current,
-pull-up resistors and rise times are not checked.
+Pins without limits are not checked, and the compiler does not list them. Pull-up
+resistors and rise times are not checked.
+
+### Current and heat
+
+```pcbl
+rated 20 mA;                 // in a resistor, LED or diode
+rated 100 mW;                // in any part
+drops 1.8 to 3.4 V;          // what an LED or a diode loses at the current you want
+
+pin 1 VIN: Power accepts 4 to 6 V draws 0.1 mA;
+pin 5 VOUT: Power drives 3.3 V +- 2% from VIN up to 600 mA;
+pin 3 OUT: Output drives 0 V to VCC up to 20 mA;
+
+net V5 at 4.4 to 5.5 V up to 500 mA { J1.1, U1.VIN }
+```
+
+The compiler takes the worst case of all voltages and tolerances at once. It refuses a
+board where something gets more than it is good for, and writes what it found to
+`board.power.csv`. A regulator that switches is written `from VIN at 85%`.
+
+- Resistors are 5% if their value does not say it, as in `"4k7 1%"`.
+- What a supply has to give is known only if every supply pin on it says what it
+  `draws`. If one does not, a limit on that supply does not compile.
+- What a chip gives through its outputs is added to what it draws.
+- A net between resistors and LEDs needs no voltage. If a chip or a plug is on it, it
+  counts as anything from the lowest to the highest voltage of the board.
+- The result is exact for parts in one line. In other circuits it can be too high.
+- Without `drops`, an LED counts as losing nothing.
+- Nothing limits a net behind a coil, or behind a capacitor on a net that switches, until
+  the net says its voltage.
+
+Not counted: start-up, short circuits, diodes that break through, input leakage, heat in transistors, and
+the copper on the board. A cable with a `gauge: 28 AWG;` loses voltage on the way there
+and back, and a chip behind it has to get along with what is left.
+If no pin drives a net of a cable, the board that writes `up to` on it has the supply.
+The shift of the ground between the two boards is not compared with logic levels.
 
 ## Placement and copper
 
@@ -409,6 +444,7 @@ was measured.
 | Copper to the board's edge, if `edge_clearance` is given | Rattle, proved |
 | Joints that only graze, loose ends, locating holes, hole spacing, part spacing, vias in pads | Compiler, tested |
 | Voltages, logic levels, ratings and rules | Compiler, tested |
+| Current and heat | Compiler, tested |
 | Cables between boards, and cases | Compiler, tested |
 | Turning the text into shapes, and writing the KiCad file | Compiler, tested |
 
