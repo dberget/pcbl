@@ -42,7 +42,10 @@ rustup target add wasm32-unknown-unknown
 make wasm          # in the top folder
 ```
 
-[docs/play](../docs/play) has the pages of four examples. Download one and open it.
+Four examples are online: [Simon](https://dberget.github.io/pcbl/docs/play/simon.html), the
+[piano](https://dberget.github.io/pcbl/docs/play/piano.html), the [LED matrix](https://dberget.github.io/pcbl/docs/play/matrix.html)
+and the [weather station](https://dberget.github.io/pcbl/docs/play/weather.html). Their pages are in
+[docs/play](../docs/play).
 
 ## Test and program a real board
 

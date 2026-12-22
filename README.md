@@ -4,9 +4,14 @@ PCBL is a small programming language for circuit boards. A source file describes
 the parts, the wiring and the design rules. The compiler places and routes the
 board, checks it and writes a KiCad file. If a check fails, it reports the error.
 
-![A layout in PCBL and the board that it compiles to](docs/blinker.png)
+![PCBL code, the board that it compiles to, and the result of the checker](docs/code-and-board.png)
 
-*The layout of a 555 blinker. Its [circuit](compiler/examples/blinker.contract.pcbl) is in a separate file.*
+*A 555 blinker, shortened. The full [circuit](compiler/examples/blinker.contract.pcbl) and
+[layout](compiler/examples/blinker.intent.pcbl) are two files.*
+
+**Play in the browser:** [Simon](https://dberget.github.io/pcbl/docs/play/simon.html), a [piano](https://dberget.github.io/pcbl/docs/play/piano.html),
+an [LED matrix](https://dberget.github.io/pcbl/docs/play/matrix.html) and a [weather station](https://dberget.github.io/pcbl/docs/play/weather.html).
+Each is a simulated board that runs its real firmware.
 
 It is designed for use by AI agents, and can be written by hand.
 
