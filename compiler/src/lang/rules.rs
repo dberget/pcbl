@@ -13,6 +13,27 @@ pub enum Expr {
     Text(String),
     Length(i64),
 }
+impl Expr {
+    /// The plain wishes in it that two parts stay apart, as in
+    /// `distance(U3.pad, U2.pad) >= 12 mm`.
+    pub fn apart(&self, all: &mut Vec<(String, String, i64)>) {
+        let Expr::Binary(op, a, b) = self else { return };
+        match (op.as_str(), &**a, &**b) {
+            ("&&", a, b) => {
+                a.apart(all);
+                b.apart(all)
+            }
+            (">=" | ">", Expr::Call(f, args), Expr::Length(far)) if f == "distance" => {
+                if let [Expr::Path(a), Expr::Path(b)] = &args[..] {
+                    if let (Some(a), Some(b)) = (a.strip_suffix(".pad"), b.strip_suffix(".pad")) {
+                        all.push((a.into(), b.into(), *far))
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
 impl Parser {
     pub(super) fn rule(&mut self, block: bool) -> Result<Rule> {
         let start = self.i;

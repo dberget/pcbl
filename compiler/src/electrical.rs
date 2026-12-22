@@ -191,5 +191,51 @@ pub fn check(b: &Board, rails: &mut [Option<Range>]) -> Result<()> {
             );
         }
     }
-    Ok(())
+    idle(b, rails)
+}
+/// Parts and nets that cannot do anything the way they are connected.
+fn idle(b: &Board, rails: &[Option<Range>]) -> Result<()> {
+    let mut errors = crate::diagnostics::Diagnostics::default();
+    let lowest = rails.iter().flatten().map(|r| r.0).min();
+    for (net, name) in b.names.iter().enumerate() {
+        let mut on = (0..b.pins.len()).filter(|&i| b.pins[i].net == net);
+        let (Some(i), None) = (on.next(), on.next()) else {
+            continue;
+        };
+        let part = &b.instances[b.pins[i].part];
+        // What is plugged in goes on from a plug.
+        if b.pins[i].reason == 0 && b.d.parts[&part.ty].kind != "connector" {
+            errors.add(format!(
+                "net {name} goes nowhere: only {} is on it. Connect it, or say why not: unused {}.{}: \"...\"",
+                pin(b, i),
+                part.name,
+                b.pins[i].pin.num
+            ))
+        }
+    }
+    for (i, part) in b.instances.iter().enumerate() {
+        let kind = b.d.parts[&part.ty].kind.as_str();
+        let pins: Vec<_> = (0..b.pins.len())
+            .filter(|&k| b.pins[k].part == i && b.pins[k].reason == 0)
+            .collect();
+        let &[p, q] = &pins[..] else { continue };
+        if b.pins[p].net == b.pins[q].net && !["ic", "connector", "mount"].contains(&kind) {
+            errors.add(format!(
+                "{} does nothing: both of its pins are on net {}",
+                part.name, b.names[b.pins[p].net]
+            ))
+        } else if kind == "led" {
+            for k in [p, q] {
+                let name = b.pins[k].pin.alias.as_str();
+                let most = rails[b.pins[k].net].map(|r| r.1);
+                if (name == "A" || name == "Anode") && most.is_some() && most <= lowest {
+                    errors.add(format!(
+                        "{} never lights: its anode is on net {}, the lowest voltage of the board. Turn it round",
+                        part.name, b.names[b.pins[k].net]
+                    ))
+                }
+            }
+        }
+    }
+    errors.finish()
 }

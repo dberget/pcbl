@@ -189,6 +189,15 @@ Levels do not pass through a resistor, so say them on the net behind it.
 Pins without limits are not checked, and the compiler does not list them. Pull-up
 resistors and rise times are not checked.
 
+### Connections that do nothing
+
+These do not compile:
+
+- a net with only one pin on it, unless that is the pin of a connector. Write
+  `unused U1.PB3: "Free";` for a pin that is meant to be alone.
+- a part with two pins, such as a resistor or a key, that has both on one net.
+- an LED with its pin `A` or `Anode` on the lowest voltage of the board.
+
 ### Current and heat
 
 ```pcbl

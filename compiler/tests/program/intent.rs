@@ -231,3 +231,30 @@ fn via_annulus_respects_keepout_even_when_trace_clears() {
     // 0.15 mm trace still clears. Only the 0.30 mm via radius intrudes.
     reject_changes(&c, &[(9, 4, 10299999)]);
 }
+/// Each ground pad gets a way to the pour on the back, and tracks that cut the pour do
+/// not leave a part of it alone. The checker would refuse a pad that is not joined.
+#[test]
+fn pads_are_joined_to_a_pour() {
+    let c = Case::new("plane");
+    let text = fs::read_to_string("examples/blinker.intent.pcbl").unwrap();
+    let layout = c.dir.join("plane.pcbl");
+    let build = |to: &str, out: &str| {
+        let text = text.replace("route all {}", to);
+        fs::write(&layout, text).unwrap();
+        let r = Command::new(env!("CARGO_BIN_EXE_pcbl"))
+            .env_clear()
+            .args(["build", "examples/blinker.contract.pcbl", "--layout"])
+            .arg(&layout)
+            .arg("--out")
+            .arg(c.dir.join(out))
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&r.stderr).to_string();
+        (r.status.success(), said)
+    };
+    let (passed, said) = build("pour GND on B.Cu; route all {}", "alone");
+    assert!(!passed && said.contains("is not joined"), "{said}");
+    let (passed, said) = build("pour GND on B.Cu; route GND {} route all {}", "board");
+    assert!(passed, "{said}");
+    assert_eq!(ir(&c)["plan"]["routes"].as_array().unwrap().len(), 5);
+}

@@ -243,10 +243,33 @@ impl Grid {
         }
         true
     }
-    fn find(&self, starts: &BTreeSet<(Pt, usize)>, b: &Feature, cap: usize) -> Result<Path> {
+    fn find(
+        &self,
+        starts: &BTreeSet<(Pt, usize)>,
+        b: &Feature,
+        cap: usize,
+        limit: usize,
+    ) -> Result<Path> {
+        self.seek(
+            starts,
+            |p| (b.at.0 - p.0).abs() + (b.at.1 - p.1).abs(),
+            |p, u| p == b.at && b.faces(self.layers).contains(&u.face),
+            cap,
+            limit,
+        )
+    }
+    /// The cheapest path to where `there` says yes. `estimate` is never more than
+    /// what is left to go.
+    fn seek(
+        &self,
+        starts: &BTreeSet<(Pt, usize)>,
+        estimate: impl Fn(Pt) -> i64,
+        there: impl Fn(Pt, State) -> bool,
+        cap: usize,
+        limit: usize,
+    ) -> Result<Path> {
         let mut frontier = BinaryHeap::new();
         let mut visited = HashMap::new();
-        let estimate = |p: Pt| (b.at.0 - p.0).abs() + (b.at.1 - p.1).abs();
         for &(origin, face) in starts {
             let s = State {
                 x: self.xs.binary_search(&origin.0).unwrap(),
@@ -265,7 +288,7 @@ impl Grid {
                 continue;
             }
             let p = self.point(u);
-            if p == b.at && b.faces(self.layers).contains(&u.face) {
+            if there(p, u) {
                 let mut nodes = vec![];
                 let mut k = u;
                 loop {
@@ -280,8 +303,8 @@ impl Grid {
                 return Ok(nodes);
             }
             ensure!(
-                visited.len() < 250000,
-                "search exceeded 250000 routing states"
+                visited.len() < limit,
+                "search exceeded {limit} routing states"
             );
             let mut offer = |s: State, step: i64| {
                 let g = cost + step;
@@ -474,7 +497,7 @@ fn route_net(b: &mut Board, net: usize, site: Site, spec: &RouteSpec) -> Result<
         let mut joined = false;
         let mut targets = BTreeSet::new();
         for (_, i, j) in pairs.into_iter().filter(|p| targets.insert(p.2)).take(16) {
-            match grid.find(&starts, &b.features[j], remaining) {
+            match grid.find(&starts, &b.features[j], remaining, 250_000) {
                 Ok(path) => {
                     starts.extend(path.iter().copied());
                     remaining -= emit(b, site, net, width, via(b), path);
@@ -519,16 +542,92 @@ fn together(b: &mut Board, jobs: &[(usize, Site, &RouteSpec)]) -> Result<bool> {
     }
     Ok(true)
 }
+/// Joins the pads of a net to its pour on another layer, each with a short track and
+/// a via.
+fn stitch(b: &mut Board, net: usize, site: Site, spec: &RouteSpec) -> Result<()> {
+    let job = wish(b, net, spec)?;
+    let planes: BTreeSet<_> = b.pours.iter().filter(|p| p.0 == net).map(|p| p.1).collect();
+    for i in 0..b.lands.len() {
+        let pad = &b.features[i];
+        if pad.net != net || pad.faces(b.layers).any(|f| planes.contains(&f)) {
+            continue;
+        }
+        let grid = Grid::new(b, net, job.width, job.prefer, &job.avoid);
+        let starts = pad.faces(b.layers).map(|f| (pad.at, f)).collect();
+        // A via that is there already does as well.
+        let known: BTreeSet<_> = b.features[b.lands.len()..]
+            .iter()
+            .filter(|f| f.net == net && matches!(f.shape, Shape::Via))
+            .map(|f| f.at)
+            .collect();
+        let path = grid
+            .seek(
+                &starts,
+                |_| 0,
+                |p, u| planes.contains(&u.face) || known.contains(&p),
+                1,
+                STITCH,
+            )
+            .with_context(|| format!("{} to its pour", b.pin_name(b.lands[i].pin)))?;
+        emit(b, site, net, job.width, via(b), path);
+    }
+    Ok(())
+}
+/// Tracks between the pieces of a pour that other tracks have cut.
+fn mend(b: &mut Board, net: usize, site: Site, spec: &RouteSpec) -> Result<()> {
+    let job = wish(b, net, spec)?;
+    for _ in 0..MENDS {
+        let start = b.features.len();
+        crate::geometry::fill(b)?;
+        let pieces = crate::proof::pieces(b, net)?;
+        b.features.truncate(start);
+        // Pads and vias are where a track can start.
+        let ends = |piece: &Vec<usize>| -> Vec<usize> {
+            piece
+                .iter()
+                .copied()
+                .filter(|&i| i < start && !matches!(b.features[i].shape, Shape::Trace(_)))
+                .collect()
+        };
+        let mut pieces: Vec<_> = pieces.iter().map(ends).filter(|p| !p.is_empty()).collect();
+        if pieces.len() < 2 {
+            return Ok(());
+        }
+        pieces.sort_by_key(|p| p.len());
+        let small = pieces.remove(0);
+        let starts: BTreeSet<_> = small
+            .iter()
+            .flat_map(|&i| b.features[i].faces(b.layers).map(move |f| (i, f)))
+            .map(|(i, f)| (b.features[i].at, f))
+            .collect();
+        let near = |j: usize| {
+            let d = small
+                .iter()
+                .map(|&i| dist(b.features[i].at, b.features[j].at));
+            d.min()
+        };
+        let mut others = pieces.concat();
+        others.sort_by_key(|&j| near(j));
+        let grid = Grid::new(b, net, job.width, job.prefer, &job.avoid);
+        let path = others
+            .iter()
+            .take(4)
+            .find_map(|&j| grid.find(&starts, &b.features[j], 2, STITCH).ok())
+            .context("other tracks cut its pour into pieces")?;
+        emit(b, site, net, job.width, via(b), path);
+    }
+    bail!("other tracks cut its pour into too many pieces")
+}
+/// States to look at for a way to a pour, and how often to join its pieces.
+const STITCH: usize = 40_000;
+const MENDS: usize = 12;
 pub fn solve(b: &mut Board) -> Result<()> {
     let specs = &b.d.top.routes;
     if specs.is_empty() {
         return Ok(());
     }
-    let manual: BTreeSet<_> = b.features[b.lands.len()..]
-        .iter()
-        .map(|f| f.net)
-        .chain(b.pours.iter().map(|p| p.0))
-        .collect();
+    let manual: BTreeSet<_> = b.features[b.lands.len()..].iter().map(|f| f.net).collect();
+    let poured: BTreeSet<_> = b.pours.iter().map(|p| p.0).collect();
     ensure!(
         !specs.contains_key("all") || !b.d.top.nets.iter().any(|n| n.name == "all"),
         "ambiguous route all: rename net all"
@@ -549,6 +648,7 @@ pub fn solve(b: &mut Board) -> Result<()> {
         )
     }
     let mut jobs = vec![];
+    let mut planes = vec![];
     for (net, n) in b.d.top.nets.iter().enumerate() {
         let explicit = specs.get(&n.name);
         if manual.contains(&net) {
@@ -559,37 +659,58 @@ pub fn solve(b: &mut Board) -> Result<()> {
             );
             continue;
         }
+        if poured.contains(&net) {
+            if let Some(&(site, ref spec)) = explicit {
+                planes.push((net, site, spec))
+            }
+            continue;
+        }
         if let Some(&(site, ref spec)) = explicit.or_else(|| specs.get("all")) {
             jobs.push((net, site, spec))
         }
     }
     // Route the least flexible nets first. Retry the reverse order on congestion.
     jobs.sort_by_key(|(_, _, r)| r.max_vias.unwrap_or(4));
+    let failed = |b: &Board, net: usize, site: Site, spec: &RouteSpec, e: anyhow::Error| {
+        e.context(format!(
+            "{}:{}: cannot route {}{}. Allow more vias or a narrower track, move parts apart, or draw it yourself",
+            site.file,
+            site.line,
+            b.names[net],
+            if spec.avoid.is_empty() {
+                String::new()
+            } else {
+                format!(" around {}", spec.avoid.join(" and "))
+            }
+        ))
+    };
+    // The ways to a pour are short and can go nowhere else, so they come first.
+    for &(net, site, spec) in &planes {
+        stitch(b, net, site, spec).map_err(|e| failed(b, net, site, spec, e))?
+    }
+    let whole = |b: &mut Board| -> Result<()> {
+        for &(net, site, spec) in &planes {
+            mend(b, net, site, spec).map_err(|e| failed(b, net, site, spec, e))?
+        }
+        Ok(())
+    };
     let start = b.features.len();
     let mut first_failure = None;
     for _ in 0..2 {
         let mut failure = None;
         for &(net, site, spec) in &jobs {
             if let Err(e) = route_net(b, net, site, spec) {
-                failure = Some(e.context(format!(
-                    "{}:{}: cannot route {}{}. Allow more vias or a narrower track, move parts apart, or draw it yourself",
-                    site.file,
-                    site.line,
-                    b.names[net],
-                    if spec.avoid.is_empty() {
-                        String::new()
-                    } else {
-                        format!(" around {}", spec.avoid.join(" and "))
-                    }
-                )));
+                failure = Some(failed(b, net, site, spec, e));
                 break;
             }
         }
-        let Some(e) = failure else { return Ok(()) };
+        let Some(e) = failure.or_else(|| whole(b).err()) else {
+            return Ok(());
+        };
         b.features.truncate(start);
         if let Some(first) = first_failure {
             if together(b, &jobs)? {
-                return Ok(());
+                return whole(b);
             }
             return Err(e.context(format!(
                 "initial order failed: {first:#}. Reverse order failed"

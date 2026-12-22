@@ -108,6 +108,8 @@ fn gcd(mut a: i64, mut b: i64) -> i64 {
     a
 }
 
+/// Positions to try for one part.
+const BEST: usize = 128;
 /// Positions that a variant tries for one part.
 const SPREAD: usize = 32;
 /// Other placements to try if the first one fails.
@@ -124,6 +126,8 @@ struct Search<'a> {
     deepest: usize,
     /// Two anchors with no point of the 1 nm grid on the line between them.
     empty: std::cell::Cell<bool>,
+    /// Two parts whose pads a rule keeps apart, and how far.
+    apart: Vec<(String, String, i64)>,
 }
 impl Search<'_> {
     fn candidates(&self, id: &str, placed: &Placed, occupied: &[Rect]) -> Result<Vec<Pose>> {
@@ -148,20 +152,46 @@ impl Search<'_> {
                 }
             }
         }
+        let pads: Vec<_> = self.parts[id].pads.iter().map(|p| p.at).collect();
+        // Pads that a rule keeps this part away from.
+        let mut avoid = vec![];
+        for (a, b, far) in &self.apart {
+            let other = match id {
+                _ if id == a => b,
+                _ if id == b => a,
+                _ => continue,
+            };
+            if let Some(&(at, r)) = placed.get(other) {
+                let all = self.parts[other].pads.iter();
+                avoid.extend(all.map(|p| (add(at, rotate(p.at, r)), i128::from(*far).pow(2))))
+            }
+        }
         let mut choices = vec![];
+        let mut taken = vec![];
         for r in 0..4 {
             if spec.rot.is_some_and(|v| v != r) {
                 continue;
             }
             let rect = envelope(self.parts[id], r);
+            let (mut sx, mut sy, mut own) = (0, 0, 0);
+            for &(p, q) in &wires {
+                let p = rotate(p, r);
+                let (x, y) = (i128::from(p.0 - q.0), i128::from(p.1 - q.1));
+                (sx, sy, own) = (sx + x, sy + y, own + x * x + y * y)
+            }
             let mut propose = |at: Pt, ideal: Pt| {
                 if !rect.shifted(at).fits(self.d, occupied, self.gap) {
                     return;
                 }
-                let wire: i128 = wires
-                    .iter()
-                    .map(|&(p, q)| dist(add(at, rotate(p, r)), q))
-                    .sum();
+                let near = |&(q, far): &(Pt, i128)| {
+                    pads.iter().any(|&p| dist(add(at, rotate(p, r)), q) < far)
+                };
+                if avoid.iter().any(near) {
+                    return;
+                }
+                // The sum of dist(at + rotate(p, r), q), multiplied out.
+                let (x, y) = (i128::from(at.0), i128::from(at.1));
+                let wire = wires.len() as i128 * (x * x + y * y) + 2 * (x * sx + y * sy) + own;
                 choices.push((dist(at, ideal) + wire, r, at));
             };
             match &spec.goal {
@@ -212,16 +242,45 @@ impl Search<'_> {
                     let pitch = (rad / 32).clamp(1, 250000).max(rad / 64);
                     let nx = rad.min(w) / pitch;
                     let ny = rad.min(h) / pitch;
-                    for i in -nx..=nx {
-                        for j in -ny..=ny {
-                            let at = add(origin, (i * pitch, j * pitch));
-                            if dist(origin, at) <= i128::from(rad).pow(2) {
+                    for j in -ny..=ny {
+                        // What is in the way in this row, from left to right.
+                        let y = origin.1 + j * pitch;
+                        let (top, bottom) = (y + rect.lo.1, y + rect.hi.1);
+                        if top < edge || bottom > h - edge {
+                            continue;
+                        }
+                        taken.clear();
+                        taken.extend(
+                            occupied
+                                .iter()
+                                .filter(|o| bottom + self.gap > o.lo.1 && top < o.hi.1 + self.gap)
+                                .map(|o| {
+                                    let (l, r) = (o.lo.0 - self.gap, o.hi.0 + self.gap);
+                                    (l - rect.hi.0 - origin.0, r - rect.lo.0 - origin.0)
+                                }),
+                        );
+                        taken.sort_unstable();
+                        let mut next = 0;
+                        let mut until = i64::MIN;
+                        for i in -nx..=nx {
+                            let x = i * pitch;
+                            while next < taken.len() && taken[next].0 < x {
+                                until = until.max(taken[next].1);
+                                next += 1
+                            }
+                            let at = add(origin, (x, j * pitch));
+                            if x >= until && dist(origin, at) <= i128::from(rad).pow(2) {
                                 propose(at, origin)
                             }
                         }
                     }
                 }
             }
+        }
+        if self.variant == 0 && choices.len() > BEST {
+            // No pose comes up twice, so the best ones are all that is needed.
+            choices.select_nth_unstable(BEST);
+            choices.truncate(BEST)
         }
         choices.sort_unstable();
         choices.dedup();
@@ -240,7 +299,7 @@ impl Search<'_> {
         }
         Ok(choices
             .into_iter()
-            .take(128)
+            .take(BEST)
             .map(|(_, r, p)| (p, r))
             .collect())
     }
@@ -268,6 +327,45 @@ impl Search<'_> {
         }
         Ok(false)
     }
+}
+/// The order to place the parts in: each after those that it has to be close to.
+fn sequence(s: &Scope, parts: &Parts, placed: &Placed, large: bool) -> Result<Vec<String>> {
+    let mut order: Vec<String> = vec![];
+    while order.len() < s.intents.len() {
+        let next = s
+            .intents
+            .iter()
+            .filter(|(id, _)| !order.contains(id))
+            .filter(|(_, p)| {
+                dependencies(&p.goal).iter().all(|key| {
+                    let id = target(&parts, key).unwrap().0;
+                    placed.contains_key(id) || order.iter().any(|n| n.as_str() == id)
+                })
+            })
+            .min_by_key(|(id, p)| {
+                let kind = match p.goal {
+                    Goal::Center => 0,
+                    Goal::Edge(_) => 1,
+                    Goal::Between(..) => 2,
+                    Goal::Near(..) => 3,
+                    Goal::Auto => 4,
+                };
+                let r = envelope(parts[*id], 0);
+                let area = i128::from(r.hi.0 - r.lo.0) * i128::from(r.hi.1 - r.lo.1);
+                (kind, if large { -area } else { 0 })
+            });
+        let Some((id, _)) = next else {
+            bail!(
+                "cyclic or unplaced anchors for {:?}",
+                s.intents
+                    .keys()
+                    .filter(|id| !order.contains(id))
+                    .collect::<Vec<_>>()
+            )
+        };
+        order.push(id.clone());
+    }
+    Ok(order)
 }
 pub fn solve(d: &mut Design, variant: usize) -> Result<()> {
     let s = &d.top;
@@ -303,58 +401,58 @@ pub fn solve(d: &mut Design, variant: usize) -> Result<()> {
             bail!("unknown part {ty}")
         }
     }
-    let mut order = vec![];
     for (id, spec) in &s.intents {
         ensure!(parts.contains_key(id), "unknown placement component {id}");
         for key in dependencies(&spec.goal) {
             target(&parts, key)?;
         }
     }
-    while order.len() < s.intents.len() {
-        let next = s
-            .intents
-            .iter()
-            .filter(|(id, _)| !order.contains(id))
-            .filter(|(_, p)| {
-                dependencies(&p.goal).iter().all(|key| {
-                    let id = target(&parts, key).unwrap().0;
-                    placed.contains_key(id) || order.iter().any(|n| n.as_str() == id)
-                })
-            })
-            .min_by_key(|(_, p)| match p.goal {
-                Goal::Center => 0,
-                Goal::Edge(_) => 1,
-                Goal::Between(..) => 2,
-                Goal::Near(..) => 3,
-                Goal::Auto => 4,
-            });
-        let Some((id, _)) = next else {
-            bail!(
-                "cyclic or unplaced anchors for {:?}",
-                s.intents
-                    .keys()
-                    .filter(|id| !order.contains(id))
-                    .collect::<Vec<_>>()
-            )
-        };
-        order.push(id);
-    }
+    let order = sequence(s, &parts, &placed, false)?;
     let gap = spacing(d);
+    // Each part keeps half of the gap around it for itself. None of that overlaps.
+    let area = |(w, h): Pt| i128::from(w) * i128::from(h);
+    let taken: i128 = s
+        .intents
+        .keys()
+        .map(|id| {
+            let r = envelope(parts[id], 0);
+            area((r.hi.0 - r.lo.0 + gap, r.hi.1 - r.lo.1 + gap))
+        })
+        .sum();
+    let e = gap - 2 * d.edge.unwrap_or(d.fab["min_clearance"]);
+    let there = area(((d.size.0 + e).max(0), (d.size.1 + e).max(0)));
+    ensure!(
+        taken <= there,
+        "no fit for all parts: with {} mm between them they take {} mm², and the board has {} mm² for them",
+        crate::explain::mm(gap),
+        taken / 1_000_000_000_000 + 1,
+        there / 1_000_000_000_000
+    );
+    let mut apart = vec![];
+    for (_, rule) in &s.rules {
+        if let Rule::Check(e) = rule {
+            e.apart(&mut apart)
+        }
+    }
+    apart.retain(|(a, b, _)| a != b && parts.contains_key(a) && parts.contains_key(b));
     let mut search = Search {
         d,
         parts,
-        order: order.into_iter().cloned().collect(),
+        order,
         gap,
         variant,
         remaining: 1024,
         deepest: 0,
         empty: Default::default(),
+        apart,
     };
     let mut found = search.visit(0, &mut placed, &mut occupied)?;
-    let deepest = search.deepest;
+    let stuck = search.order[search.deepest].clone();
     if variant == 0 && search.remaining == 0 {
-        // It ran out of tries near the best positions.
-        for v in 1..=VARIANTS {
+        // It ran out of tries near the best positions. Large parts first leaves
+        // more room for them.
+        search.order = sequence(s, &search.parts, &s.places, true)?;
+        for v in 0..=VARIANTS {
             if found {
                 break;
             }
@@ -364,7 +462,7 @@ pub fn solve(d: &mut Design, variant: usize) -> Result<()> {
         }
     }
     if !found {
-        let id = &search.order[deepest];
+        let id = &stuck;
         let p = &s.intents[id];
         if let (Goal::Between(a, b), true) = (&p.goal, search.empty.get()) {
             bail!(
@@ -392,6 +490,11 @@ pub fn solve(d: &mut Design, variant: usize) -> Result<()> {
         d.top.places.insert(id.clone(), placed[id]);
     }
     Ok(())
+}
+/// Whether a rule about a distance is what failed.
+pub fn misplaced(e: &anyhow::Error) -> bool {
+    let said = format!("{e:#}");
+    said.contains(" mm, and has to be ") || said.contains(" mm away, and the limit is ")
 }
 pub fn spacing(d: &Design) -> i64 {
     d.classes

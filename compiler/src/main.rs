@@ -78,8 +78,9 @@ fn compile(src: &str, layout: Option<&str>) -> Result<Made> {
     pools.start(&mut d)?;
     let asked = d.clone();
     let tracks = settle(&mut d, &pools, 0).or_else(|e| {
-        // Maybe the tracks fit if the parts are elsewhere.
-        ensure!(!asked.top.intents.is_empty() && route::gave_up(&e), e);
+        // Maybe the tracks fit, or the distances are right, if the parts are elsewhere.
+        let elsewhere = route::gave_up(&e) || place::misplaced(&e);
+        ensure!(!asked.top.intents.is_empty() && elsewhere, e);
         for v in 1..=place::VARIANTS {
             let mut other = asked.clone();
             if let Ok(tracks) = settle(&mut other, &pools, v) {

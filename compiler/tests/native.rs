@@ -682,6 +682,18 @@ fn power() {
             "up to 40 mA",
             "net V5 gives at most 40 mA",
         ),
+        (
+            "base",
+            "unused U2.PA1: \"Free\";",
+            "net LONE: Signal { U2.PA1 }",
+            "net LONE goes nowhere: only U2.11",
+        ),
+        (
+            "base",
+            "ALIVE: Signal { U2.PA3, R3.1 }\n    net LIGHT: Signal { R3.2, ",
+            "ALIVE: Signal { U2.PA3, R3.1, R3.2, ",
+            "R3 does nothing: both of its pins are on net ALIVE",
+        ),
     ] {
         let (passed, said) = run(file, a, b);
         assert!(

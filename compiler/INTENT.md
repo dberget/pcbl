@@ -89,6 +89,18 @@ route B { width: 0.3 mm; prefer: B.Cu; max_vias: 2; }
   together: tracks may cross at first, and crossing costs more every round,
   most of all where it keeps happening. Pours are filled afterward.
 
+### Ground on a plane
+
+```pcbl
+pour GND on B.Cu;
+route GND {}
+```
+
+A net with a pour and a request of its own gets a short track and a via from each
+pad that the pour does not reach. These come before all other nets. If the tracks of
+other nets cut the pour into pieces, the compiler joins the pieces with tracks. `route
+all` leaves nets with a pour alone, and `max_vias` does not count for them.
+
 ## Inspection and limits
 
 Open board.html and select copper to inspect its source and path. The plan
@@ -98,8 +110,10 @@ are sums of emitted planar segments and exclude barrel depth. The expand
 command stops before geometry solving. Replay regenerates and compares
 the plan along with the evidence and export.
 
-If a part finds no room, or the tracks do not fit, the compiler tries up to 16
-other placements of the parts that you left to it. A failed search does not
+If a part finds no room, the compiler starts again with the largest parts. If the
+tracks do not fit, or a rule about a distance fails, it tries up to 16 other
+placements of the parts that you left to it. Parts that take more area than the
+board has are refused at once. A failed search does not
 establish infeasibility. Try fixing a critical pose or routing a difficult net manually.
 
 ## Verified layout acceptance

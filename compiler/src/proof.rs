@@ -76,6 +76,41 @@ fn pads(b: &Board, out: &mut Files) -> String {
     out.insert("board.tpa".into(), s.clone());
     s.replacen("TPA1", "TPR2", 1)
 }
+/// The features of a net in groups that are joined.
+pub fn pieces(b: &Board, net: usize) -> Result<Vec<Vec<usize>>> {
+    let of: Vec<_> = (0..b.features.len())
+        .filter(|&i| b.features[i].net == net)
+        .collect();
+    let groups = of
+        .iter()
+        .map(|&i| crate::geometry::lower(b, &b.features[i]))
+        .collect::<Result<Vec<_>>>()?;
+    let rects: Vec<_> = of
+        .iter()
+        .map(|&i| crate::geometry::bounds(&b.features[i]))
+        .collect();
+    let mut left: Vec<usize> = (0..of.len()).collect();
+    let mut all = vec![];
+    while let Some(first) = left.pop() {
+        let (mut piece, mut k) = (vec![first], 0);
+        while k < piece.len() {
+            let i = piece[k];
+            let (a, c) = rects[i];
+            left.retain(|&j| {
+                let (p, q) = rects[j];
+                let apart = p.0 > c.0 || q.0 < a.0 || p.1 > c.1 || q.1 < a.1;
+                let new = !apart && joint(&groups[i], &groups[j]).is_some();
+                if new {
+                    piece.push(j)
+                }
+                !new
+            });
+            k += 1
+        }
+        all.push(piece.into_iter().map(|i| of[i]).collect())
+    }
+    Ok(all)
+}
 fn joint(a: &Group, b: &Group) -> Option<(usize, usize)> {
     for (i, &s) in a.rows.iter().enumerate() {
         for (j, &t) in b.rows.iter().enumerate() {
