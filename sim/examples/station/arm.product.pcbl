@@ -1,4 +1,4 @@
-// The weather station's base and a stepper motor on one printed bracket.
+// The weather station's base and a stepper motor with an arm, on one printed bracket.
 product Arm {
     board BASE: "base.contract.pcbl" layout "base.layout.pcbl";
 
@@ -13,5 +13,11 @@ product Arm {
     bracket ARM {
         fix MOTOR: Nema17 on back;
         fix BASE on floor by 6 mm;
+
+        // Printed too. 0 degrees is up.
+        arm HAND on MOTOR {
+            length: 45 mm;
+            from -150 to 150 deg;
+        }
     }
 }

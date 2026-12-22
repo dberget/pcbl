@@ -21,6 +21,7 @@ mod proof;
 mod route;
 mod selftest;
 mod solid;
+mod sweep;
 mod untangle;
 use anyhow::{ensure, Context, Result};
 use std::{
@@ -277,7 +278,13 @@ fn whole(path: &Path, text: &str, dir: &Path, again: bool) -> Result<()> {
             "{}: a bracket for {}, to print",
             c.name,
             holds.join(" and ")
-        )
+        );
+        for a in &c.arms {
+            println!(
+                "{}: an arm on {}, clear from {} to {} degrees",
+                a.name, a.on, a.range[0], a.range[1]
+            )
+        }
     }
     println!(
         "{} · {} · {} · voltages, levels and grounds agree\n{}",

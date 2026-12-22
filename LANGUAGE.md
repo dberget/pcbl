@@ -421,9 +421,25 @@ under each screw of a board and holes for the shaft, collar and screws of a thin
 `ARM.stl` and `ARM.html`. `thick` of the plates is 4 mm and `room` between things 3 mm, if
 nothing else is written.
 
-The parts of a board need a `height`, as in a case. Not checked: whether the bracket is strong
-enough, how plugs and wires get there, whether anything turns, and how the bracket itself is
-fixed. No bracket has been printed yet.
+An arm turns with a shaft:
+
+```pcbl
+    arm HAND on MOTOR {
+        length: 45 mm;                  // from the middle of the shaft to the tip
+        from -150 to 150 deg;           // 0 is up, and it counts like a clock, seen from the shaft's end
+    }
+```
+
+It is printed too, as `HAND.stl`, with `width` 12 mm and `thick` 6 mm if nothing else is
+written. The compiler checks every angle of the range against the other things, the boards, the
+other arms at any of their angles, and the table that the floor stands on. If the arm hits one,
+the compiler moves things up or apart until it does not, and refuses the bracket if that does
+not help. The page has a slider that turns the arms.
+
+The parts of a board need a `height`, as in a case. Not checked: whether the bracket and the
+arms are strong enough, whether the motor is, how plugs and wires get there or if an arm
+catches them, and how the bracket itself is fixed. An arm is only pressed onto its shaft. No
+bracket has been printed yet.
 
 ## buy: which part to order
 

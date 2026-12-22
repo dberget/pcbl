@@ -769,6 +769,13 @@ fn bracket() {
         ),
         ("fix BASE on", "fix HEAD on", "there is no board HEAD"),
         ("by 6 mm", "by 1 mm", "3 to 50 mm"),
+        ("HAND on MOTOR", "HAND on BASE", "no thing with that name"),
+        (
+            "shaft 5 x 24",
+            "shaft 5 x 9",
+            "Make the plate or the arm thinner",
+        ),
+        ("-150 to 150", "-200 to 200", "once around at most"),
     ] {
         let (passed, said) = run(a, b);
         assert!(
@@ -786,4 +793,12 @@ fn bracket() {
         let (passed, said) = run(a, b);
         assert!(passed, "{b}: {said}")
     }
+    // An arm that points down lifts its motor off the table.
+    let high = |range: &str| {
+        assert!(run("-150 to 150", range).0);
+        let s = fs::read_to_string(c.0.join("out/product.json")).unwrap();
+        let v: serde_json::Value = serde_json::from_str(&s).unwrap();
+        v["brackets"][0]["size_nm"][2].as_i64().unwrap()
+    };
+    assert!(high("-180 to 180") > high("-90 to 90") + 10_000_000)
 }

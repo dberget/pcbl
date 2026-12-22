@@ -14,6 +14,7 @@ label{display:flex;gap:8px;align-items:center}
 <header>
 <h1>@name@</h1><span>@about@</span>
 <label id="lid">Lid <input id="lift" type="range" min="0" max="60" value="35"></label>
+<label id="arms">Turn <input id="turn" type="range" min="0" max="1000" value="0"></label>
 <span>@print@</span>
 </header>
 <canvas id="c"></canvas>
@@ -37,6 +38,8 @@ const shades={J:[.78,.8,.84],U:[.16,.18,.22],R:[.2,.2,.24],C:[.72,.6,.42],D:[.55
 if(!D.lid.length)document.getElementById('lid').remove();
 const things=[[D.tray,[.93,.62,.3],0]];
 for(const [n,b,board] of D.parts)things.push([n.startsWith('the ')?round(b):boxOf(b),board?[.1,.42,.3]:n.startsWith('the ')?[.78,.8,.84]:shades[n.split('.').pop()[0]]||[.4,.42,.5],0]);
+for(const [,m,at,axis,range] of D.arms)things.push([m,[.3,.65,.9],0,{at,axis,range}]);
+if(!D.arms.length)document.getElementById('arms').remove();
 if(D.lid.length)things.push([D.lid,[.96,.7,.4],1]);
 const mid=[0,1,2].map(k=>(D.view[0][k]+D.view[1][k])/2);
 const far=Math.hypot(...[0,1,2].map(k=>D.view[1][k]-D.view[0][k]));
@@ -44,10 +47,15 @@ let a=-.6,e=.75,zoom=1;
 if(gl){
 const sh=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);gl.attachShader(pr,o)};
 const pr=gl.createProgram();
-sh(gl.VERTEX_SHADER,'attribute vec3 p,n;uniform mat4 m;uniform float z;varying vec3 v;void main(){v=n;gl_Position=m*vec4(p+vec3(0,0,z),1);}');
+sh(gl.VERTEX_SHADER,'attribute vec3 p,n;uniform mat4 m,k;uniform float z;varying vec3 v;void main(){v=mat3(k)*n;gl_Position=m*(k*vec4(p,1)+vec4(0,0,z,0));}');
 sh(gl.FRAGMENT_SHADER,'precision mediump float;varying vec3 v;uniform vec3 c;uniform vec3 l;void main(){gl_FragColor=vec4(c*(.45+.55*max(dot(normalize(v),l),0.)+.12*v.z),1);}');
 gl.linkProgram(pr);gl.useProgram(pr);
-const U=n=>gl.getUniformLocation(pr,n),um=U('m'),uz=U('z'),uc=U('c'),ul=U('l');
+const U=n=>gl.getUniformLocation(pr,n),um=U('m'),uz=U('z'),uc=U('c'),ul=U('l'),uk=U('k');
+const one=[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1];
+// Turned around a line along one axis, by a share of its range.
+const spun=({at,axis,range},s)=>{const g=(range[0]+(range[1]-range[0])*s)*Math.PI/180,u=(axis+1)%3,v=(axis+2)%3,m=[...one],c=Math.cos(g),n=Math.sin(g);
+m[u*4+u]=c;m[u*4+v]=n;m[v*4+u]=-n;m[v*4+v]=c;m[12+u]=at[u]-c*at[u]+n*at[v];m[12+v]=at[v]-n*at[u]-c*at[v];return m};
+let share=.5;
 for(const t of things){const p=t[0],n=[];
 for(let i=0;i<p.length;i+=9){const u=[0,1,2].map(k=>p[i+3+k]-p[i+k]),w=[0,1,2].map(k=>p[i+6+k]-p[i+k]);
 const c=[u[1]*w[2]-u[2]*w[1],u[2]*w[0]-u[0]*w[2],u[0]*w[1]-u[1]*w[0]],l=Math.hypot(...c)||1;
@@ -66,7 +74,7 @@ const X=row(right,sx),Y=row(up,sy),Z=row(back,-.2/far);
 gl.uniformMatrix4fv(um,false,[X[0],Y[0],Z[0],0,X[1],Y[1],Z[1],0,X[2],Y[2],Z[2],0,X[3],Y[3],Z[3],1]);
 const l=[0,1,2].map(k=>.55*back[k]+.5*up[k]-.35*right[k]),n=Math.hypot(...l);
 gl.uniform3f(ul,l[0]/n,l[1]/n,l[2]/n);
-for(const t of things){gl.uniform3f(uc,...t[1]);gl.uniform1f(uz,t[2]*lift);
+for(const t of things){gl.uniform3f(uc,...t[1]);gl.uniform1f(uz,t[2]*lift);gl.uniformMatrix4fv(uk,false,t[3]?spun(t[3],share):one);
 ['p','n'].forEach((k,i)=>{const q=gl.getAttribLocation(pr,k);gl.bindBuffer(gl.ARRAY_BUFFER,t.buffers[i]);gl.enableVertexAttribArray(q);gl.vertexAttribPointer(q,3,gl.FLOAT,false,0,0)});
 gl.drawArrays(gl.TRIANGLES,0,t[0].length/3)}};
 let held=null;
@@ -74,6 +82,9 @@ canvas.onpointerdown=v=>{held=[v.clientX,v.clientY];canvas.setPointerCapture(v.p
 canvas.onpointerup=()=>held=null;
 canvas.onpointermove=v=>{if(!held)return;a-=(v.clientX-held[0])*.008;e=Math.max(-1.5,Math.min(1.5,e+(v.clientY-held[1])*.008));held=[v.clientX,v.clientY];draw()};
 canvas.addEventListener('wheel',v=>{v.preventDefault();zoom=Math.max(.3,Math.min(6,zoom*Math.exp(-v.deltaY*.001)));draw()},{passive:false});
-if(D.lid.length)document.getElementById('lift').oninput=draw;onresize=draw;draw()}
+if(D.lid.length)document.getElementById('lift').oninput=draw;onresize=draw;draw();
+if(D.arms.length){const bar=document.getElementById('turn');let go=!matchMedia('(prefers-reduced-motion:reduce)').matches;
+const step=w=>{if(!go)return;share=.5-.5*Math.cos(w/1500);bar.value=share*1000;draw();requestAnimationFrame(step)};
+bar.oninput=()=>{go=false;share=bar.value/1000;draw()};bar.value=500;if(go)requestAnimationFrame(step)}}
 </script>
 </html>

@@ -33,6 +33,19 @@ pub struct Bracket {
     /// Between the things on it.
     pub room: i64,
     pub fixed: Vec<Fix>,
+    pub arms: Vec<Arm>,
+}
+/// A printed bar that turns with the shaft of a thing.
+#[derive(Debug)]
+pub struct Arm {
+    pub name: String,
+    pub on: String,
+    /// From the middle of the shaft to the tip.
+    pub length: i64,
+    pub width: i64,
+    pub thick: i64,
+    /// In degrees. 0 is up, and it counts like a clock seen from the end of the shaft.
+    pub range: [i64; 2],
 }
 #[derive(Debug)]
 pub struct Fix {
@@ -249,6 +262,61 @@ impl Parser {
         }
         Ok(t)
     }
+    fn arm(&mut self) -> Result<Arm> {
+        let name = self.id()?;
+        self.need("on")?;
+        let on = self.id()?;
+        let (mut length, mut width, mut thick, mut range) = (None, None, None, None);
+        self.need("{")?;
+        while !self.eat("}") {
+            let key = self.take()?;
+            if key == "from" && range.is_none() {
+                let mut whole = || -> Result<i64> {
+                    let n = self.num()?;
+                    n.parse()
+                        .with_context(|| format!("expected whole degrees, not {n}"))
+                };
+                let from = whole()?;
+                self.need("to")?;
+                let to = self.num()?;
+                let to: i64 = to
+                    .parse()
+                    .with_context(|| format!("expected whole degrees, not {to}"))?;
+                self.need("deg")?;
+                ensure!(
+                    from < to && to - from <= 360 && from >= -360 && to <= 360,
+                    "an arm turns from a smaller to a larger angle, and once around at most"
+                );
+                range = Some([from, to])
+            } else {
+                let v = match key.as_str() {
+                    "length" => &mut length,
+                    "width" => &mut width,
+                    "thick" => &mut thick,
+                    k => bail!("an arm has length, width, thick and one from, not '{k}'"),
+                };
+                ensure!(v.is_none(), "{key} is given twice");
+                self.need(":")?;
+                let l = self.len()?;
+                ensure!(
+                    (1_000_000..=500_000_000).contains(&l),
+                    "{key} is from 1 to 500 mm"
+                );
+                *v = Some(l / 2 * 2)
+            }
+            self.need(";")?
+        }
+        Ok(Arm {
+            length: length.with_context(|| format!("arm {name} needs a length"))?,
+            range: range.with_context(|| {
+                format!("say how far arm {name} turns, as in from -90 to 90 deg")
+            })?,
+            width: width.unwrap_or(12_000_000),
+            thick: thick.unwrap_or(6_000_000),
+            name,
+            on,
+        })
+    }
     fn bracket(&mut self, line: usize) -> Result<Bracket> {
         let mut c = Bracket {
             line,
@@ -256,6 +324,7 @@ impl Parser {
             thick: 4_000_000,
             room: 3_000_000,
             fixed: vec![],
+            arms: vec![],
         };
         self.need("{")?;
         while !self.eat("}") {
@@ -271,6 +340,10 @@ impl Parser {
                 "room" => {
                     self.need(":")?;
                     c.room = self.len()?
+                }
+                "arm" => {
+                    c.arms.push(self.arm()?);
+                    continue;
                 }
                 "fix" => {
                     let name = self.id()?;
@@ -309,7 +382,7 @@ impl Parser {
                         by,
                     })
                 }
-                k => bail!("a bracket has thick, room and fix, not '{k}'"),
+                k => bail!("a bracket has thick, room, fix and arm, not '{k}'"),
             }
             self.need(";")?
         }
@@ -318,6 +391,21 @@ impl Parser {
             "nothing is fixed to bracket {}",
             c.name
         );
+        for (i, a) in c.arms.iter().enumerate() {
+            ensure!(
+                c.fixed.iter().any(|f| f.name == a.on && f.thing.is_some()),
+                "arm {} is on {}, and no thing with that name is fixed here",
+                a.name,
+                a.on
+            );
+            ensure!(
+                !c.fixed.iter().any(|f| f.name == a.name)
+                    && !c.arms[..i].iter().any(|k| k.name == a.name || k.on == a.on),
+                "the name {} or the shaft of {} is taken",
+                a.name,
+                a.on
+            )
+        }
         Ok(c)
     }
     fn case(&mut self, line: usize) -> Result<Case> {

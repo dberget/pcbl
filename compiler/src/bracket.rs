@@ -9,8 +9,9 @@ use crate::{
     case::{bodies, boxes, page, posts, Made, Scene},
     diagnostics::Diagnostics,
     explain::mm,
-    lang::product::{Bracket, Thing},
+    lang::product::{Arm, Bracket, Thing},
     solid::{stl, Box3, Op, Solid},
+    sweep::{Rect, Swing},
 };
 use anyhow::{bail, ensure, Context, Result};
 use serde_json::json;
@@ -158,6 +159,22 @@ fn around(boxes: &[Box3]) -> Box3 {
     all
 }
 
+/// An arm next to its plate: from how far out to how far out, and its shaft.
+struct Turn<'a> {
+    arm: &'a Arm,
+    item: usize,
+    out: [i64; 2],
+    shaft: i64,
+}
+/// What to change if an arrangement does not work.
+enum Bad {
+    Never(String),
+    /// Something under it is in the way.
+    Low(String),
+    /// Its neighbour is.
+    Near(String),
+}
+
 /// Puts items next to each other, `room` apart.
 fn row(items: &[&Item], room: i64) -> Vec<i64> {
     let mut x = 0;
@@ -207,10 +224,120 @@ pub fn make(c: &Bracket, things: &[Thing], boards: &[(String, Board)]) -> Result
         })
     }
     errors.finish()?;
+    let mut turns = vec![];
+    for arm in &c.arms {
+        let item = c.fixed.iter().position(|f| f.name == arm.on).unwrap();
+        let kind = c.fixed[item].thing.as_ref().unwrap();
+        let t = things.iter().find(|t| t.name == *kind).unwrap();
+        let (shaft, long) = t
+            .shaft
+            .with_context(|| format!("{} has no shaft for arm {}", arm.on, arm.name))?;
+        // Clear of the plate, of the collar and of the heads of all screws, which are
+        // about as high as the screws are wide.
+        let used = |t: &&Thing| c.fixed.iter().any(|f| f.thing.as_ref() == Some(&t.name));
+        let head = things
+            .iter()
+            .filter(used)
+            .filter_map(|t| t.screws)
+            .map(|s| s.1)
+            .max();
+        let from = (c.thick + head.unwrap_or(0)).max(t.boss.map_or(0, |b| b.1)) + 1_000_000;
+        ensure!(
+            long >= from + arm.thick.min(4_000_000),
+            "the shaft of {} is {} mm long, and arm {} needs {} mm. Make the plate or the arm thinner",
+            arm.on,
+            mm(long),
+            arm.name,
+            mm(from + arm.thick.min(4_000_000))
+        );
+        ensure!(
+            arm.width >= shaft + 6_000_000,
+            "arm {} has to be {} mm wide for its shaft",
+            arm.name,
+            mm(shaft + 6_000_000)
+        );
+        turns.push(Turn {
+            arm,
+            item,
+            out: [from, from + arm.thick],
+            shaft,
+        })
+    }
     let (floor, back) = (items.iter().any(|i| !i.back), items.iter().any(|i| i.back));
     let t = c.thick;
     let bodies_of = |i: &Item, p: &Place| -> Vec<Box3> {
         i.boxes.iter().map(|b| world(i, p, t, b.1)).collect()
+    };
+    // The plane that an arm turns in: x and up on the back, x and y under the floor.
+    let swing = |u: &Turn, at: &[Place]| -> Swing {
+        let i = &items[u.item];
+        let mid = [i.size[0] / 2, i.size[1] / 2, 0];
+        let b = world(i, &at[u.item], t, [mid, mid])[0];
+        Swing {
+            at: if i.back { [b[0], b[2]] } else { [b[0], b[1]] },
+            zero: [0, 1],
+            right: if i.back { [1, 0] } else { [-1, 0] },
+            length: u.arm.length,
+            width: u.arm.width,
+            range: u.arm.range,
+        }
+    };
+    let turning = |at: &[Place]| -> Option<Bad> {
+        for (k, u) in turns.iter().enumerate() {
+            let back = items[u.item].back;
+            let s = swing(u, at);
+            // It stands on a table with its floor.
+            if floor && back {
+                let r = 2 * s.reach();
+                let table = Rect::flat([s.at[0] - r, -r], [s.at[0] + r, 0], c.room);
+                if let Some(a) = s.hits(&table) {
+                    return Some(Bad::Low(format!(
+                        "arm {} hits the table under the bracket at {a} degrees",
+                        u.arm.name
+                    )));
+                }
+            }
+            let along = if back { [0, 2, 1] } else { [0, 1, 2] };
+            let deep = if back {
+                [-u.out[1], -u.out[0]]
+            } else {
+                [t - u.out[1], t - u.out[0]]
+            };
+            for (j, (i, p)) in items
+                .iter()
+                .zip(at)
+                .enumerate()
+                .filter(|(j, _)| *j != u.item)
+            {
+                for (name, b) in &i.boxes {
+                    let [lo, hi] = world(i, p, t, *b);
+                    if lo[along[2]] >= deep[1] + 1_000_000 || hi[along[2]] + 1_000_000 <= deep[0] {
+                        continue;
+                    }
+                    let flat = |v: [i64; 3]| [v[along[0]], v[along[1]]];
+                    if let Some(a) = s.hits(&Rect::flat(flat(lo), flat(hi), c.room)) {
+                        let said = format!("arm {} hits {name} at {a} degrees", u.arm.name);
+                        return Some(if items[j].back == back {
+                            Bad::Near(said)
+                        } else {
+                            Bad::Low(said)
+                        });
+                    }
+                }
+            }
+            for v in turns[..k].iter().filter(|v| items[v.item].back == back) {
+                if u.out[0] >= v.out[1] + 1_000_000 || v.out[0] >= u.out[1] + 1_000_000 {
+                    continue;
+                }
+                if let Some((a, b)) = s.clash(&swing(v, at), c.room) {
+                    return Some(Bad::Near(format!(
+                        "arm {} at {a} degrees hits arm {} at {b} degrees",
+                        u.arm.name, v.arm.name
+                    )));
+                }
+            }
+        }
+        None
     };
     let trouble = |at: &[Place]| -> Option<String> {
         for (k, (i, p)) in items.iter().zip(at).enumerate() {
@@ -241,25 +368,28 @@ pub fn make(c: &Bracket, things: &[Thing], boards: &[(String, Board)]) -> Result
         let boxes: Vec<_> = i.boxes.iter().map(|b| b.1).collect();
         (-around(&boxes)[0][1]).max(0)
     };
-    let one = row(&items.iter().collect::<Vec<_>>(), c.room);
-    let mut two = vec![0; items.len()];
-    for side in [false, true] {
-        let which: Vec<_> = (0..items.len())
-            .filter(|&k| items[k].back == side)
-            .collect();
-        let xs = row(
-            &which.iter().map(|&k| &items[k]).collect::<Vec<_>>(),
-            c.room,
-        );
-        let last = which
-            .last()
-            .map_or(0, |&k| xs[xs.len() - 1] + items[k].size[0]);
-        // Both rows around the same middle.
-        which
-            .iter()
-            .zip(xs)
-            .for_each(|(&k, x)| two[k] = x - last / 2)
-    }
+    let rows = |more: i64| {
+        let one = row(&items.iter().collect::<Vec<_>>(), c.room + more);
+        let mut two = vec![0; items.len()];
+        for side in [false, true] {
+            let which: Vec<_> = (0..items.len())
+                .filter(|&k| items[k].back == side)
+                .collect();
+            let xs = row(
+                &which.iter().map(|&k| &items[k]).collect::<Vec<_>>(),
+                c.room + more,
+            );
+            let last = which
+                .last()
+                .map_or(0, |&k| xs[xs.len() - 1] + items[k].size[0]);
+            // Both rows around the same middle.
+            which
+                .iter()
+                .zip(xs)
+                .for_each(|(&k, x)| two[k] = x - last / 2)
+        }
+        (one, two)
+    };
     let lay = |xs: &[i64], out: i64, up: i64| -> Vec<Place> {
         items
             .iter()
@@ -286,16 +416,34 @@ pub fn make(c: &Bracket, things: &[Thing], boards: &[(String, Board)]) -> Result
     };
     let mut best: Option<(i128, Vec<Place>)> = None;
     let mut why = String::new();
-    for at in [
-        lay(&one, 0, 0),
-        lay(&two, reach(true) + c.room, 0),
-        lay(&two, 0, reach(false) + c.room),
-        lay(&two, 0, 0),
-    ] {
-        if let Some(w) = trouble(&at) {
-            why = w;
-            continue;
-        }
+    for way in 0..4 {
+        // Arms may need the things on the back higher up, or farther apart.
+        let (mut lift, mut more) = (0, 0);
+        let at = loop {
+            let (one, two) = rows(more);
+            let at = match way {
+                0 => lay(&one, 0, lift),
+                1 => lay(&two, reach(true) + c.room, lift),
+                2 => lay(&two, 0, reach(false) + c.room + lift),
+                _ => lay(&two, 0, lift),
+            };
+            let bad = trouble(&at).map(Bad::Never).or_else(|| turning(&at));
+            let (what, by) = match bad {
+                None => break Some(at),
+                Some(Bad::Never(w)) => {
+                    why = w;
+                    break None;
+                }
+                Some(Bad::Low(w)) => (w, &mut lift),
+                Some(Bad::Near(w)) => (w, &mut more),
+            };
+            *by += 1_000_000;
+            if *by > 1_000_000_000 {
+                why = what;
+                break None;
+            }
+        };
+        let Some(at) = at else { continue };
         let a = size(&at);
         let v = (0..3)
             .map(|k| i128::from(a[1][k] - a[0][k]) / 1000)
@@ -411,6 +559,41 @@ pub fn make(c: &Bracket, things: &[Thing], boards: &[(String, Board)]) -> Result
     let outer = around(&mesh.iter().flatten().map(|p| [*p, *p]).collect::<Vec<_>>());
     let size = [0, 1, 2].map(|k| outer[1][k] - outer[0][k]);
     let holds: Vec<_> = items.iter().map(|i| i.name).collect();
+    let mut files = BTreeMap::new();
+    let mut arms = vec![];
+    for u in &turns {
+        let (l, w) = (u.arm.length, u.arm.width);
+        let bar = Solid::new(vec![
+            Op::Add(
+                [[-w / 2, -w / 2, 0], [l, w / 2, u.arm.thick]],
+                "the arm".into(),
+            ),
+            // Printed holes come out smaller, so this holds on to the shaft.
+            Op::Bore(2, [0, 0], u.shaft + 100_000, [0, u.arm.thick]),
+        ])
+        .with_context(|| format!("arm {}", u.arm.name))?
+        .mesh()?;
+        let s = swing(u, &at);
+        let back = items[u.item].back;
+        let [x, y] = s.at;
+        let shown = bar.iter().map(|k| {
+            k.map(|[a, b, h]| {
+                if back {
+                    [x - b, -u.out[0] - h, y + a]
+                } else {
+                    [x + b, y + a, t - u.out[0] - h]
+                }
+            })
+        });
+        arms.push(crate::case::Moving {
+            name: &u.arm.name,
+            mesh: shown.collect(),
+            at: if back { [x, 0, y] } else { [x, y, 0] },
+            axis: if back { 1 } else { 2 },
+            range: u.arm.range,
+        });
+        files.insert(format!("{}.stl", u.arm.name), stl(&bar));
+    }
     let html = page(&Scene {
         name: &c.name,
         about: format!(
@@ -420,22 +603,27 @@ pub fn make(c: &Bracket, things: &[Thing], boards: &[(String, Board)]) -> Result
             mm(size[1]),
             mm(size[2])
         ),
-        print: format!("Print <a href=\"{}.stl\">the bracket</a>.", c.name),
+        print: format!(
+            "Print <a href=\"{0}.stl\">{0}</a>{1}.",
+            c.name,
+            c.arms
+                .iter()
+                .map(|a| format!(" and <a href=\"{0}.stl\">{0}</a>", a.name))
+                .collect::<String>()
+        ),
         tray: &mesh,
         lid: &vec![],
         view: around(&parts.iter().map(|p| p.1).chain([outer]).collect::<Vec<_>>()),
         parts: &parts,
+        arms: &arms,
         boards: &boards.iter().map(|b| b.0.as_str()).collect::<Vec<_>>(),
     });
     let along = ["x", "y", "z"];
     let facts = json!({"name": c.name, "size_nm": size, "parts_nm": boxes(&parts),
+        "arms": c.arms.iter().map(|a| json!({"name": a.name, "on": a.on, "from_to_degrees": a.range})).collect::<Vec<_>>(),
         "holes": through.iter().map(|(n, k, m, d, z)| json!({"for": n, "along": along[*k],
             "at_nm": m, "diameter_nm": d, "from_to_nm": z})).collect::<Vec<_>>()});
-    Ok(Made {
-        files: BTreeMap::from([
-            (format!("{}.stl", c.name), stl(&mesh)),
-            (format!("{}.html", c.name), html.into_bytes()),
-        ]),
-        facts,
-    })
+    files.insert(format!("{}.stl", c.name), stl(&mesh));
+    files.insert(format!("{}.html", c.name), html.into_bytes());
+    Ok(Made { files, facts })
 }

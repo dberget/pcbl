@@ -455,6 +455,7 @@ pub fn make(c: &Case, b: &Board, cabled: &BTreeSet<String>) -> Result<Made> {
             .chain(boxes_of.iter().copied())
             .collect::<Vec<_>>(),
         boards: &[&c.board],
+        arms: &[],
     });
     Ok(Made {
         files: BTreeMap::from([
@@ -481,6 +482,15 @@ pub struct Scene<'a> {
     pub view: Box3,
     pub parts: &'a [(&'a str, Box3)],
     pub boards: &'a [&'a str],
+    pub arms: &'a [Moving<'a>],
+}
+/// Something that turns around a line along x, y or z.
+pub struct Moving<'a> {
+    pub name: &'a str,
+    pub mesh: Mesh,
+    pub at: [i64; 3],
+    pub axis: usize,
+    pub range: [i64; 2],
 }
 pub fn page(s: &Scene) -> String {
     let small = |v: i64| (v / 1000) as f64 / 1e3;
@@ -491,8 +501,8 @@ pub fn page(s: &Scene) -> String {
         .iter()
         .map(|(n, b)| json!([n, solid(*b), s.boards.contains(n)]))
         .collect();
-    let data =
-        json!({"tray": flat(s.tray), "lid": flat(s.lid), "view": solid(s.view), "parts": parts});
+    let data = json!({"tray": flat(s.tray), "lid": flat(s.lid), "view": solid(s.view), "parts": parts,
+ "arms": s.arms.iter().map(|a| json!([a.name, flat(&a.mesh), a.at.map(small), a.axis, a.range])).collect::<Vec<_>>()});
     include_str!("case.html")
         .replace("@name@", s.name)
         .replace("@about@", &s.about)
