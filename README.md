@@ -81,9 +81,14 @@ The first four were designed by AI agents. Red is the front copper, blue is the 
 - **Pin choice:** a net can ask for any pin of a group, and the compiler takes the one
   that is easiest to route.
 - **KiCad parts:** `pcbl part` writes a part from a KiCad symbol and footprint.
-- **Electrical checks:** voltage ranges, logic levels and ratings.
+- **Electrical checks:** voltage ranges, logic levels, ratings, and current and heat
+  in the [worst case](LANGUAGE.md#current-and-heat). Reversed LEDs and nets that go nowhere
+  do not compile.
 - **Custom rules:** for example, a capacitor within 3 mm of every supply pin.
 - **Modules:** reusable circuits with their own wiring, rules and layout.
+- **Products:** boards joined by cables and checked as one circuit, with a printed case
+  or [bracket](LANGUAGE.md#bracket-motors-and-boards-on-one-print). It checks that the
+  motors are strong enough for their arms, by rules of thumb not yet tested on a print.
 - **Firmware:** a C header with the pins of each AVR chip, and a
   [simulator](sim/README.md) that runs the compiled firmware on the board. It knows
   one chip so far, the ATtiny1614.
@@ -98,7 +103,8 @@ The first four were designed by AI agents. Red is the front copper, blue is the 
 
 Every board is checked by a separate program written in
 [Rattle](https://github.com/anthropics/rattle), a language with machine-checked
-proofs. These properties of an accepted board are [proved](compiler/PROOFS.md):
+proofs. The program is 200 KB and [included](prebuilt/README.md). These properties of an
+accepted board are [proved](compiler/PROOFS.md):
 
 - Copper of different nets is at least the clearance apart.
 - Track widths, drills and annular rings are within limits.
@@ -120,6 +126,8 @@ make native
 compiler/target/release/pcbl build compiler/examples/hello.pcbl --out hello
 ```
 
+`make native` takes about half a minute on a 12-core machine.
+
 `hello/board.html` shows the board and the source line of each track.
 `hello/board.kicad_pcb` opens in KiCad with the board's own limits set. KiCad can
 export manufacturing files.
@@ -140,8 +148,9 @@ make checker
 ## Status
 
 PCBL is an experiment. No PCBL board has been manufactured yet, so review a board
-before ordering it. Current, heat and signal speed are not checked. Board text,
-mounting holes and slotted pads are not supported. Parts from KiCad's libraries need their voltages added by hand.
+before ordering it. Signal speed, start-up and short circuits are not checked.
+Board text and slotted pads are not supported. Parts from KiCad's libraries need their
+voltages added by hand.
 
 ## Documentation
 
@@ -152,6 +161,7 @@ mounting holes and slotted pads are not supported. Parts from KiCad's libraries 
 | [compiler/INTENT.md](compiler/INTENT.md) | Placing and routing by intent |
 | [compiler/README.md](compiler/README.md) | How the compiler works |
 | [compiler/PROOFS.md](compiler/PROOFS.md) | The proofs and their limits |
+| [prebuilt/](prebuilt/README.md) | The checker, already built |
 | [sim/](sim/README.md) | Running firmware on a board |
 | [conformance/](conformance/README.md) | The tests |
 

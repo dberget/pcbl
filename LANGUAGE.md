@@ -539,4 +539,4 @@ was measured.
 - Pours over part of a layer.
 - Boards that are not rectangles.
 - Text on the board.
-- Current, impedance, differential pairs and matched lengths.
+- Impedance, differential pairs and matched lengths.
