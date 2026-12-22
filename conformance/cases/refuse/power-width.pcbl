@@ -1,0 +1,27 @@
+// expect: fail needs 0.304416 mm | at least 304416 nm
+fab P {
+    min_trace_width: 0.15 mm;
+    min_clearance: 0.2 mm;
+    min_via_drill: 0.3 mm;
+    min_annular_ring: 0.15 mm;
+    copper_layers: 2;
+    min_hole_spacing: 0.25 mm;
+    min_part_spacing: 0.3 mm;
+}
+part R { kind: resistor; body 1 x 1 mm; pin 1: Passive; pin 2: Passive; pad 1 at (-1,0) mm rect 1 x 1 mm; pad 2 at (1,0) mm rect 1 x 1 mm; rated 100 mW; }
+part L { kind: led; body 1 x 1 mm; drops 1.8 to 2.4 V; rated 20 mA; pin 1 K: Passive; pin 2 A: Passive; pad 1 at (-1,0) mm rect 1 x 1 mm; pad 2 at (1,0) mm rect 1 x 1 mm; }
+part Reg { kind: ic; body 1 x 1 mm; rated 4 W; pin 1 VIN: Power accepts 4 to 6 V draws 0.1 mA; pin 2 GND: Power; pin 3 VOUT: Power drives 3.3 V +- 2% from VIN up to 2 A; pad 1 at (-2,0) mm rect 1 x 1 mm; pad 2 at (0,0) mm rect 1 x 1 mm; pad 3 at (2,0) mm rect 1 x 1 mm; }
+part Chip { kind: ic; body 1 x 1 mm; pin 1 VCC: Power accepts 1.8 to 5.5 V draws 990 mA; pin 2 GND: Power; pin 3 OUT: Output drives 0 V to VCC up to 20 mA; pad 1 at (-2,0) mm rect 1 x 1 mm; pad 2 at (0,0) mm rect 1 x 1 mm; pad 3 at (2,0) mm rect 1 x 1 mm; }
+part J { kind: connector; body 1 x 1 mm; pin 1: Passive; pin 2: Passive; pad 1 at (-1,0) mm rect 1 x 1 mm; pad 2 at (1,0) mm rect 1 x 1 mm; }
+circuit A {
+    size <= 40 x 40 mm;
+    use J1: J; use U1: Reg; use U2: Chip; use R1: R "100 1%"; use D1: L "red"; use R2: R "1k"; use R3: R "1k";
+    net VIN at 5 V +- 10% up to 2 A { J1.1, U1.VIN }
+    net GND at 0 V { J1.2, U1.GND, U2.GND, D1.K, R3.2 }
+    net V3 { U1.VOUT, U2.VCC, R2.1 }
+    net OUT { U2.OUT, R1.1 }
+    net MID { R1.2, D1.A }
+    net HALF { R2.2, R3.1 }
+}
+// --- layout ---
+layout A 30 x 30 mm { place J1 auto; place U1 near J1 within 15 mm; place U2 auto; place R1 auto; place D1 auto; place R2 auto; place R3 auto; route V3 { width: 0.2 mm; } route all {} }

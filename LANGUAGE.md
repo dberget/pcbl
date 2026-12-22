@@ -218,8 +218,16 @@ board where something gets more than it is good for, and writes what it found to
 - Nothing limits a net behind a coil, or behind a capacitor on a net that switches, until
   the net says its voltage.
 
-Not counted: start-up, short circuits, diodes that break through, input leakage, heat in transistors, and
-the copper on the board. A cable with a `gauge: 28 AWG;` loses voltage on the way there
+These currents also set how wide tracks have to be. A net gets at least the width that
+keeps a track within 10 °C of the board, by the formula of IPC-2221 for copper of 35 µm:
+0.12 mm for 0.5 A, 0.3 mm for 1 A, 0.79 mm for 2 A, and 2.61 times that on boards with
+inner layers. `route all { width: ...; }` gives way to it, and a narrower track drawn by
+hand does not compile. The compiler works out the width, and Rattle checks that every
+track has it. Vias are not checked for current. What goes on through a plug is known only
+in a `product`, or if the pin of the plug `draws` it.
+
+Not counted: start-up, short circuits, diodes that break through, input leakage and heat in
+transistors. A cable with a `gauge: 28 AWG;` loses voltage on the way there
 and back, and a chip behind it has to get along with what is left.
 If no pin drives a net of a cable, the board that writes `up to` on it has the supply.
 The shift of the ground between the two boards is not compared with logic levels.

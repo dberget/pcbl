@@ -37,6 +37,46 @@ pub struct Report {
     pub table: String,
     /// Nanoamperes out of each net, or why that is not known.
     pub loads: Vec<Result<i128, String>>,
+    /// The most that one track of each net may have to carry, if it is known.
+    pub tracks: Vec<Option<i128>>,
+}
+
+/// How wide a track has to be to get at most 10 °C warmer, for copper of 35 um on an
+/// outer layer: IPC-2221, I = 0.048 dT^0.44 A^0.725. In nanoamperes and nanometres.
+const WIDTHS: [(i128, i128); 16] = [
+    (0, 0),
+    (100_000_000, 13_000),
+    (250_000_000, 45_000),
+    (500_000_000, 116_000),
+    (1_000_000_000, 301_000),
+    (1_500_000_000, 526_000),
+    (2_000_000_000, 782_000),
+    (3_000_000_000, 1_368_000),
+    (4_000_000_000, 2_033_000),
+    (6_000_000_000, 3_557_000),
+    (8_000_000_000, 5_289_000),
+    (10_000_000_000, 7_195_000),
+    (15_000_000_000, 12_586_000),
+    (20_000_000_000, 18_716_000),
+    (25_000_000_000, 25_462_000),
+    (30_000_000_000, 32_741_000),
+];
+/// Straight lines between the points of the table are never below the curve. Inner
+/// layers cool half as well, so a board that has them needs 2.61 times the width.
+pub fn width(amps: i128, layers: usize) -> Option<i64> {
+    let k = WIDTHS.iter().position(|w| w.0 >= amps)?;
+    let (b, y) = WIDTHS[k];
+    let w = if k == 0 {
+        0
+    } else {
+        let (a, x) = WIDTHS[k - 1];
+        x + up((amps - a) * (y - x), b - a)
+    };
+    let w = if layers > 2 { up(w * 261, 100) } else { w };
+    i64::try_from(w).ok()
+}
+pub fn milliamps(v: i128) -> String {
+    told(v, "mA")
 }
 
 /// 4k7, 4.7k, 470, 0R1 and 4.7 kOhm in milliohms, with the tolerance around them.
@@ -751,8 +791,44 @@ pub fn check(b: &Board, rails: &[Option<Range>], fall: &[i128]) -> Result<Option
         }
     }
     errors.finish()?;
-    let loads = (0..b.names.len()).map(|n| loads.of(n)).collect();
-    Ok(Some(Report { table, loads }))
+    let nets = 0..b.names.len();
+    let all: Vec<_> = nets.clone().map(|n| loads.of(n)).collect();
+    // All that chips draw comes back through ground, and what flows into their outputs.
+    let supply = |n: usize| loads.on[n].iter().any(|&q| b.pins[q].pin.dir == "Power");
+    let mut back = Some(0);
+    for t in b.pins.iter().filter(|t| t.reason == 0) {
+        back = match t.pin.draws {
+            Some(i) => back.map(|v| v + i128::from(i)),
+            None if t.pin.dir == "Power" && t.pin.accepts.is_some() => None,
+            None => back,
+        }
+    }
+    for n in nets.clone().filter(|&n| !supply(n)) {
+        let chip = |&q: &usize| matches!(b.pins[q].pin.dir.as_str(), "Output" | "Bidirectional");
+        if loads.on[n].iter().any(chip) {
+            back = back.map(|v| v + s.flow(n, false))
+        }
+    }
+    let tracks: Vec<_> = nets
+        .map(|n| {
+            let into = s.flow(n, false);
+            let v = if rails[n] == Some((0, 0)) {
+                back? + into
+            } else {
+                into.max(*all[n].as_ref().ok()?)
+            };
+            (v < NONE).then_some(v)
+        })
+        .collect();
+    for (n, v) in tracks.iter().enumerate().take(b.d.top.nets.len()) {
+        let v = v.map_or("not known".into(), |v| told(v, "mA"));
+        writeln!(table, "tracks of net {},{v},", b.names[n]).unwrap()
+    }
+    Ok(Some(Report {
+        table,
+        loads: all,
+        tracks,
+    }))
 }
 
 #[test]

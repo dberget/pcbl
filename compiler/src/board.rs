@@ -92,6 +92,8 @@ pub struct Board<'a> {
     pub features: Vec<Feature>,
     pub names: Vec<String>,
     pub limits: Vec<Pt>,
+    /// The current that made the least width of a net larger, in nanoamperes.
+    pub warm: Map<usize, i128>,
     pub layers: usize,
     lookup: Map<String, usize>,
     pub pours: Vec<(usize, usize, bool, Site)>,
@@ -118,6 +120,25 @@ impl Board<'_> {
             );
             (part.kind == "mount").then_some((p.name.as_str(), area))
         })
+    }
+    pub fn why(&self, net: usize) -> String {
+        self.warm.get(&net).map_or(String::new(), |&i| {
+            format!(" for {}", crate::power::milliamps(i))
+        })
+    }
+    /// How wide to draw a net. What is said for all nets gives way to what one needs.
+    pub fn width(&self, net: usize, spec: &crate::lang::RouteSpec) -> i64 {
+        let least = self.limits[net].0 + self.limits[net].0 % 2;
+        match spec.width {
+            None => least,
+            Some(w)
+                if self.warm.contains_key(&net)
+                    && !self.d.top.routes.contains_key(&self.names[net]) =>
+            {
+                w.max(least)
+            }
+            Some(w) => w,
+        }
     }
     pub fn gap(&self) -> i64 {
         self.d.fab["min_clearance"]
@@ -317,6 +338,7 @@ pub fn elaborate(d: &Design) -> Result<Board<'_>> {
         features: vec![],
         names: vec![],
         limits: vec![],
+        warm: Map::new(),
         layers,
         lookup: Map::new(),
         pours: vec![],
@@ -499,7 +521,27 @@ pub fn elaborate(d: &Design) -> Result<Board<'_>> {
             block: String::new(),
         })
     }
-    errors.record(b.check_electrical().map(|_| ()));
+    match b.check_electrical() {
+        Err(e) => errors.add(format!("{e:#}")),
+        Ok((_, None)) => {}
+        Ok((_, Some(report))) => {
+            for (net, amps) in report.tracks.iter().enumerate() {
+                let Some(amps) = *amps else { continue };
+                match crate::power::width(amps, layers) {
+                    Some(w) if w > b.limits[net].0 => {
+                        b.limits[net].0 = w;
+                        b.warm.insert(net, amps);
+                    }
+                    Some(_) => {}
+                    None => errors.add(format!(
+                        "net {} may carry {}, and tracks are only worked out up to 30 A",
+                        b.names[net],
+                        crate::power::milliamps(amps)
+                    )),
+                }
+            }
+        }
+    }
     for (prefix, origin, s, nets) in &scopes {
         errors.record(b.rules(prefix, s, nets));
         let face = |f: &str| {
@@ -519,9 +561,10 @@ pub fn elaborate(d: &Design) -> Result<Board<'_>> {
                     Copper::Route(_, w, f, pts) => {
                         ensure!(
                             *w >= b.limits[net].0,
-                            "route {key} is {} mm wide, but this net needs {} mm · trace too narrow",
+                            "route {key} is {} mm wide, but this net needs {} mm{} · trace too narrow",
                             crate::explain::mm(*w),
-                            crate::explain::mm(b.limits[net].0)
+                            crate::explain::mm(b.limits[net].0),
+                            b.why(net)
                         );
                         let pts = pts
                             .iter()
@@ -581,6 +624,7 @@ pub fn join<'a>(
         lands: vec![],
         features: vec![],
         limits: vec![(0, 0); names.len()],
+        warm: Map::new(),
         names,
         layers,
         lookup: Map::new(),

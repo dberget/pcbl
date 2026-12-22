@@ -91,8 +91,7 @@ pub fn evidence(b: &Board, order: &[usize], start: usize, route: &str) -> Result
         let Some((_, q)) = s.routes.get(&n.name).or_else(|| s.routes.get("all")) else {
             continue;
         };
-        let min = b.limits[net].0;
-        let width = q.width.unwrap_or(min + min % 2);
+        let width = b.width(net, q);
         let cap = u32::try_from(q.max_vias.unwrap_or(4)).context("via limit exceeds u32")?;
         let face = (1..=b.layers)
             .find(|&f| layer_name(f, b.layers) == q.prefer.as_deref().unwrap_or("F.Cu"))

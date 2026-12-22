@@ -507,6 +507,25 @@ pub fn link(p: &Product, mut boards: Vec<(String, Board)>) -> Result<BTreeMap<St
             .collect();
         report = crate::power::check(&whole, &rails, &fall)?
     }
+    // On its own a board does not know what goes on through its plugs.
+    let mut errors = Diagnostics::default();
+    let mut told = BTreeSet::new();
+    for f in &whole.features {
+        let Some(amps) = report.as_ref().and_then(|r| r.tracks[f.net]) else {
+            continue;
+        };
+        let need = crate::power::width(amps, whole.layers).unwrap_or(i64::MAX);
+        if matches!(f.shape, Shape::Trace(_)) && f.span() < need && told.insert(f.net) {
+            errors.add(format!(
+                "a track of net {} is {} mm wide, but with all boards it may carry {}, which needs {} mm. Set trace_width in the netclass of that net",
+                whole.names[f.net],
+                mm(f.span()),
+                crate::power::milliamps(amps),
+                mm(need)
+            ))
+        }
+    }
+    errors.finish()?;
     let svg = drawing(&whole, &outlines, &lines);
     let page = page(p, &outlines, &table, &svg);
     let mut files = BTreeMap::from([

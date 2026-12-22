@@ -512,7 +512,13 @@ impl Parser {
             Some("u") => 1000,
             _ => bail!("expected {unit}, m{unit} or u{unit}, not {u}"),
         };
-        let v = scaled(&n, by)?;
+        // Lengths have a tighter range, so take whole and broken parts by themselves.
+        let (whole, part) = n.split_once('.').unwrap_or((&n, "0"));
+        let whole: i64 = whole
+            .parse()
+            .with_context(|| format!("expected a number, not {n}"))?;
+        ensure!(whole <= 1_000_000, "{n} {u} is out of range");
+        let v = whole * by + scaled(&format!("0.{part}"), by)?;
         ensure!(v > 0, "expected more than 0 {unit}");
         Ok(v)
     }

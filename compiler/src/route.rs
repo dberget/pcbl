@@ -416,10 +416,11 @@ fn via(b: &Board) -> untangle::Via {
 /// What a net asks for, in numbers.
 fn wish(b: &Board, net: usize, spec: &RouteSpec) -> Result<untangle::Job> {
     let min = b.limits[net].0;
-    let width = spec.width.unwrap_or(min + min % 2);
+    let width = b.width(net, spec);
     ensure!(
         width >= min && width % 2 == 0,
-        "width must be even nm and at least {min} nm"
+        "width must be even nm and at least {min} nm{}",
+        b.why(net)
     );
     let pref = spec.prefer.as_deref().unwrap_or("F.Cu");
     let prefer = (1..=b.layers)
@@ -655,8 +656,7 @@ pub fn plan(b: &Board, start: usize) -> Option<serde_json::Value> {
                 vias.push(f.at)
             }
         }
-        let min = b.limits[net].0;
-        routes.push(json!({"net":n.name,"input":site.file,"line":site.line,"features":ids,"width_nm":spec.width.unwrap_or(min+min%2),"length_nm":length,"vias_nm":vias,"max_vias":spec.max_vias.unwrap_or(4),"layers":layers,"prefer":spec.prefer.as_deref().unwrap_or("F.Cu"),"avoid":spec.avoid}));
+        routes.push(json!({"net":n.name,"input":site.file,"line":site.line,"features":ids,"width_nm":b.width(net, spec),"length_nm":length,"vias_nm":vias,"max_vias":spec.max_vias.unwrap_or(4),"layers":layers,"prefer":spec.prefer.as_deref().unwrap_or("F.Cu"),"avoid":spec.avoid}));
     }
     Some(
         json!({"schema":"pcbl.plan.v1","placements":placements,"routes":routes,"keepouts_nm":s.keepouts,"pins":b.d.chosen.iter().map(|(k,q)|(k.clone(),q.alias.clone())).collect::<std::collections::BTreeMap<_,_>>()}),
