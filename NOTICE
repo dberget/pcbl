@@ -8,5 +8,6 @@ sim/examples come
 from KiCad's symbol and footprint libraries, https://gitlab.com/kicad/libraries,
 which are under CC-BY-SA 4.0 with an exception for their use in designs.
 
-The checker is built with Rattle, https://github.com/anthropics/rattle, which is
-not part of this repository.
+The checker is built with Rattle, https://github.com/anthropics/rattle.
+prebuilt/copper_check contains compiled parts of its library. Their notices are in
+prebuilt/NOTICE.

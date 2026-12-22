@@ -10,9 +10,8 @@ board, checks it and writes a KiCad file. If a check fails, it reports the error
 
 It is designed for use by AI agents, and can be written by hand.
 
-> **Note:** PCBL needs [Rattle](https://github.com/anthropics/rattle), which has to be
-> built from source first. That takes four to six hours on a 12-core x86-64 Linux
-> machine with 32 GB of memory.
+> **Note:** PCBL runs on x86-64 Linux. Its checker is included as a
+> [built program](prebuilt/README.md), so you do not need Rattle to use it.
 
 ## Hello, LED
 
@@ -113,14 +112,9 @@ exact value and 1 nm past it, plus random tests. KiCad is used as a second check
 
 ## Build
 
-Requires x86-64 Linux, [Bazel](https://bazel.build) and [Rust](https://rustup.rs).
-Clone Rattle next to this repository and
-[build it first](https://github.com/anthropics/rattle/blob/main/rattle/README.md#building-from-source).
+Requires x86-64 Linux and [Rust](https://rustup.rs).
 
 ```sh
-git clone https://github.com/anthropics/rattle
-(cd rattle/rattle && ./bootstrap.sh)      # four to six hours, once
-
 git clone https://github.com/dberget/pcbl && cd pcbl
 make native
 compiler/target/release/pcbl build compiler/examples/hello.pcbl --out hello
@@ -129,6 +123,19 @@ compiler/target/release/pcbl build compiler/examples/hello.pcbl --out hello
 `hello/board.html` shows the board and the source line of each track.
 `hello/board.kicad_pcb` opens in KiCad with the board's own limits set. KiCad can
 export manufacturing files.
+
+### Build the checker yourself
+
+This checks the proofs again. It needs [Bazel](https://bazel.build), and Rattle next to
+this repository,
+[built from source](https://github.com/anthropics/rattle/blob/main/rattle/README.md#building-from-source).
+That takes four to six hours on a 12-core machine with 32 GB of memory.
+
+```sh
+git clone https://github.com/anthropics/rattle ../rattle
+(cd ../rattle/rattle && ./bootstrap.sh)
+make checker
+```
 
 ## Status
 

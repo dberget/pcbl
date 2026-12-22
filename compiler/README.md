@@ -30,8 +30,8 @@ check. It does not authenticate the source or binaries.
 
 ## Build from the repository
 
-On x86-64 Linux, put Rattle beside the repository as ../rattle. Install
-Bazel, Rust and Cargo. Run these commands from the repository root.
+On x86-64 Linux, install Rust and Cargo. The checker is already built, in
+[prebuilt/](../prebuilt/README.md). Run these commands from the repository root.
 
 ```sh
 make native
