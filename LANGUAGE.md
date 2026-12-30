@@ -14,7 +14,8 @@ It returns 0 on success. On an error it returns 1 and writes no files. Start wit
 [blinker.pcbl](compiler/examples/blinker.pcbl).
 
 See also [functions, loops and units](compiler/PROGRAMMING.md) and
-[placement and routing requests](compiler/INTENT.md).
+[placement and routing requests](compiler/INTENT.md), and
+[bringing in a KiCad board](#from-kicad-and-back).
 
 ## Principles
 
@@ -514,6 +515,47 @@ Operators are `!`, `&&`, `||`, `==`, `!=`, `<`, `<=`, `>`, `>=` and brackets. A 
 holds one condition. If it fails, the message names each case and the distance that
 was measured.
 
+## From KiCad and back
+
+```sh
+pcbl import board.kicad_pcb > board.pcbl
+```
+
+This writes a finished KiCad board as one PCBL file, with every part, net, track and via
+where it is. It then turns that file back into a KiCad board and compares: pads, holes,
+tracks, vias, nets and the board's edge have to be the same to the nanometre, or there is
+no output. Build the file as usual to check the board.
+
+If something on the board cannot be said in PCBL, the import is refused, with all reasons
+at once and where to find them:
+
+```text
+a part is on the back of the board · C36, R7, C32 and 50 more
+a track is curved · (152.494224, 93.454224), (152.996446, 99.103554) and 177 more
+a zone covers only a part of the board · GND on F.Cu
+```
+
+- Names change where they have to: `/SDA` becomes `SDA`, with the old name behind it.
+- KiCad's clearances come from the `.kicad_pro` file next to the board. Without one, 0.2 mm
+  is used. The other limits in `fab` are the least on the board, so put your factory's there.
+- A zone over the whole board becomes a `pour`. PCBL fills it in its own way, so only its
+  net and layer are the same.
+- Solder mask, paste, text and drawings are not taken over or compared.
+- KiCad has no voltages. Without them the electrical checks have little to go by.
+
+`pcbl freeze` writes down what the compiler chose:
+
+```sh
+pcbl freeze contract.pcbl --layout layout.pcbl > frozen.pcbl
+```
+
+It prints the file that has the layout, with coordinates in place of `near`, `auto` and
+`route all`. The board stays the same, also when a later version of the compiler would
+place or route it in another way, and single tracks can be changed by hand. It needs a
+`layout` block, not a `board` block. If pins were chosen from pools, name them in the nets
+first. Wishes such as `within 3 mm` are gone from a frozen layout and are not checked
+anymore. Rules of the circuit still are.
+
 ## Checks
 
 | Check | Decided by |
@@ -539,4 +581,5 @@ was measured.
 - Pours over part of a layer.
 - Boards that are not rectangles.
 - Text on the board.
+- Parts on the back of the board, or at other angles than quarter turns.
 - Impedance, differential pairs and matched lengths.

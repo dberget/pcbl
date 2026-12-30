@@ -13,44 +13,44 @@ use std::{
 // --- S-expressions ---
 
 #[derive(Debug, Clone)]
-enum Node {
+pub enum Node {
     Word(String),
     List(Vec<Node>),
 }
 use Node::*;
 impl Node {
-    fn items(&self) -> &[Node] {
+    pub fn items(&self) -> &[Node] {
         match self {
             List(v) => v,
             Word(_) => &[],
         }
     }
-    fn word(&self) -> Option<&str> {
+    pub fn word(&self) -> Option<&str> {
         match self {
             Word(s) => Some(s),
             List(_) => None,
         }
     }
-    fn tag(&self) -> &str {
+    pub fn tag(&self) -> &str {
         self.items().first().and_then(Node::word).unwrap_or("")
     }
-    fn all<'a>(&'a self, tag: &'a str) -> impl Iterator<Item = &'a Node> + 'a {
+    pub fn all<'a>(&'a self, tag: &'a str) -> impl Iterator<Item = &'a Node> + 'a {
         self.items().iter().skip(1).filter(move |n| n.tag() == tag)
     }
     /// The words after the tag of the only child with that tag.
-    fn one<'a>(&'a self, tag: &'a str) -> Result<Vec<&'a str>> {
+    pub fn one<'a>(&'a self, tag: &'a str) -> Result<Vec<&'a str>> {
         let mut found = self.all(tag);
         let (Some(n), None) = (found.next(), found.next()) else {
             bail!("{} needs exactly one {tag}", self.tag())
         };
         Ok(n.items()[1..].iter().filter_map(Node::word).collect())
     }
-    fn at(&self, i: usize) -> &str {
+    pub fn at(&self, i: usize) -> &str {
         self.items().get(i).and_then(Node::word).unwrap_or("")
     }
 }
 /// The expression that begins at a byte, which is an opening bracket.
-fn expression(text: &str, start: usize) -> Result<Node> {
+pub fn expression(text: &str, start: usize) -> Result<Node> {
     let s = text.as_bytes();
     let mut stack: Vec<Vec<Node>> = vec![];
     let mut i = start;
@@ -112,7 +112,7 @@ fn expression(text: &str, start: usize) -> Result<Node> {
 }
 
 /// A decimal number as a whole number of parts of a power of ten.
-fn scaled(s: &str, digits: usize) -> Result<i128> {
+pub fn scaled(s: &str, digits: usize) -> Result<i128> {
     let bad = || anyhow!("{s:?} is not a number");
     let (neg, t) = match s.strip_prefix('-') {
         Some(t) => (true, t),
@@ -132,19 +132,19 @@ fn scaled(s: &str, digits: usize) -> Result<i128> {
     let n: i128 = format!("{a}{b:0<digits$}").parse().map_err(|_| bad())?;
     Ok(if neg { -n } else { n })
 }
-fn length(s: &str) -> Result<i64> {
+pub fn length(s: &str) -> Result<i64> {
     let n = scaled(s, 6)?;
     ensure!(n.abs() <= i128::from(i32::MAX), "{s} mm is too far away");
     Ok(n as i64)
 }
-fn mm(n: i64) -> String {
+pub fn mm(n: i64) -> String {
     let sign = if n < 0 { "-" } else { "" };
     let n = n.abs();
     let t = format!("{sign}{}.{:06}", n / 1_000_000, n % 1_000_000);
     t.trim_end_matches('0').trim_end_matches('.').into()
 }
 /// Pin 2 comes before pin 10.
-fn natural(s: &str) -> Vec<(bool, u64, String)> {
+pub fn natural(s: &str) -> Vec<(bool, u64, String)> {
     let mut out: Vec<(bool, u64, String)> = vec![];
     for c in s.chars() {
         let digit = c.is_ascii_digit();
@@ -347,7 +347,7 @@ fn footprint(root: &Path, name: &str) -> Result<(String, Node)> {
 // --- Translation ---
 
 /// A pin's name as the language can write it, or nothing.
-fn word(text: &str) -> String {
+pub fn word(text: &str) -> String {
     let mut t = String::new();
     let mut rest = text;
     // KiCad writes a line above RESET as ~{RESET}.
@@ -388,8 +388,9 @@ fn word(text: &str) -> String {
     }
     out.into()
 }
-/// Lines for the pads and holes, and the numbers that have copper.
-fn pads(node: &Node) -> Result<(Vec<String>, Vec<String>)> {
+/// Lines for the pads and holes, and the numbers that have copper. On a board, the
+/// angle of a pad has that of its part in it, which is `turn`.
+pub fn pads(node: &Node, turn: i128) -> Result<(Vec<String>, Vec<String>)> {
     let (mut lines, mut seen) = (vec![], vec![]);
     for g in &node.items()[1..] {
         let copper = g.tag().starts_with("fp_")
@@ -418,7 +419,7 @@ fn pads(node: &Node) -> Result<(Vec<String>, Vec<String>)> {
         }
         let at = pad.one("at")?;
         ensure!(at.len() == 2 || at.len() == 3, "{name} has no place");
-        let angle = at.get(2).map_or(Ok(0), |a| scaled(a, 12))?;
+        let angle = at.get(2).map_or(Ok(0), |a| scaled(a, 12))? - turn;
         const TURN: i128 = 90_000_000_000_000;
         ensure!(angle % TURN == 0, "{name} is at an odd angle");
         let size = pad.one("size")?;
@@ -478,7 +479,7 @@ fn pads(node: &Node) -> Result<(Vec<String>, Vec<String>)> {
     Ok((lines, seen))
 }
 /// The part's outline from the fabrication drawing, as a rectangle.
-fn body(node: &Node) -> Result<String> {
+pub fn body(node: &Node) -> Result<String> {
     let (mut xs, mut ys): (Vec<i64>, Vec<i64>) = (vec![], vec![]);
     let pair = |v: Vec<&str>| -> Result<(i64, i64)> {
         ensure!(v.len() == 2, "a drawing has a point without two numbers");
@@ -545,6 +546,36 @@ fn check(text: &str) -> Result<()> {
         .map(|_| ())
         .map_err(|e| anyhow!("the part cannot be written in the language: {e:#}"))
 }
+/// Lines for pins, from their number, name and kind in KiCad.
+pub fn pin_lines(pins: &[(String, String, String)]) -> String {
+    let mut o = String::new();
+    for (n, l, k) in pins {
+        let mut l = word(l);
+        // A name that is the number of another pin would mean both.
+        if l != *n && pins.iter().any(|p| p.0 == l) {
+            l += "_SIGNAL"
+        }
+        let l = if l.is_empty() || l == *n {
+            String::new()
+        } else {
+            format!(" {l}")
+        };
+        let way = match k.as_str() {
+            "input" => "Input",
+            "output" | "open_collector" | "open_emitter" => "Output",
+            "bidirectional" | "tri_state" => "Bidirectional",
+            "power_in" | "power_out" => "Power",
+            _ => "Passive",
+        };
+        let remark = if k == "no_connect" {
+            "   // not connected inside, says the library"
+        } else {
+            ""
+        };
+        writeln!(o, "    pin {n}{l}: {way};{remark}").unwrap()
+    }
+    o
+}
 pub struct Asked {
     /// A symbol, or nothing for a footprint alone.
     pub name: Option<String>,
@@ -592,7 +623,7 @@ pub fn part(a: &Asked) -> Result<String> {
         bail!("{short} fits several packages. Add --footprint Library:Name.{hint}")
     }
     let (package, node) = footprint(&folder(&a.footprints, "footprints")?, &package)?;
-    let made = pads(&node).and_then(|p| Ok((p, body(&node)?)));
+    let made = pads(&node, 0).and_then(|p| Ok((p, body(&node)?)));
     let ((lines, copper), body) =
         made.with_context(|| format!("{short} cannot be used with footprint {package}"))?;
     let alias = a.alias.clone().unwrap_or_else(|| word(short));
@@ -660,31 +691,7 @@ pub fn part(a: &Asked) -> Result<String> {
         _ => "other",
     };
     writeln!(o, "part {alias} {{\n    kind: {kind};\n    {body}")?;
-    for (n, l, k) in &pins {
-        let mut l = word(l);
-        // A name that is the number of another pin would mean both.
-        if l != *n && pins.iter().any(|p| p.0 == l) {
-            l += "_SIGNAL"
-        }
-        let l = if l.is_empty() || l == *n {
-            String::new()
-        } else {
-            format!(" {l}")
-        };
-        let way = match k.as_str() {
-            "input" => "Input",
-            "output" | "open_collector" | "open_emitter" => "Output",
-            "bidirectional" | "tri_state" => "Bidirectional",
-            "power_in" | "power_out" => "Power",
-            _ => "Passive",
-        };
-        let remark = if k == "no_connect" {
-            "   // not connected inside, says the library"
-        } else {
-            ""
-        };
-        writeln!(o, "    pin {n}{l}: {way};{remark}")?
-    }
+    o += &pin_lines(&pins);
     for l in lines {
         writeln!(o, "    {l}")?
     }
