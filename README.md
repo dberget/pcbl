@@ -86,6 +86,9 @@ The first four were designed by AI agents. Red is the front copper, blue is the 
 - **Pin choice:** a net can ask for any pin of a group, and the compiler takes the one
   that is easiest to route.
 - **KiCad parts:** `pcbl part` writes a part from a KiCad symbol and footprint.
+- **KiCad boards:** `pcbl import` writes a simple KiCad board as PCBL and checks that its
+  copper [comes out the same](LANGUAGE.md#from-kicad-and-back). It says what it cannot take over.
+- **Fixed layouts:** `pcbl freeze` writes down every place and track that the compiler chose.
 - **Electrical checks:** voltage ranges, logic levels, ratings, and current and heat
   in the [worst case](LANGUAGE.md#current-and-heat). Reversed LEDs and nets that go nowhere
   do not compile.

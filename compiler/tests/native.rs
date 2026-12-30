@@ -385,6 +385,193 @@ fn part_from_kicad() {
     }
 }
 
+/// Runs a command that prints a file, and gives what it printed and what it said.
+fn prints(args: &[&str]) -> (bool, String, String) {
+    let r = Command::new(env!("CARGO_BIN_EXE_pcbl"))
+        .args(args)
+        .output()
+        .unwrap();
+    let text = |b: &[u8]| String::from_utf8_lossy(b).to_string();
+    assert!(!text(&r.stderr).contains("panicked"), "{}", text(&r.stderr));
+    (r.status.success(), text(&r.stdout), text(&r.stderr))
+}
+/// Pads, tracks, vias and holes of a KiCad file, without ids and names of nets.
+fn copper(kicad: &str) -> Vec<String> {
+    let mut v: Vec<_> = kicad
+        .lines()
+        .map(str::trim)
+        .filter(|l| {
+            ["(segment", "(via", "(pad"]
+                .iter()
+                .any(|t| l.starts_with(t))
+        })
+        .map(|l| {
+            l.split(" (net ")
+                .next()
+                .unwrap()
+                .split(" (uuid ")
+                .next()
+                .unwrap()
+        })
+        .map(String::from)
+        .collect();
+    v.sort();
+    v
+}
+/// A frozen layout has no wishes left in it, and gives the same board.
+#[test]
+fn freeze() {
+    for name in ["simon", "logger", "hello"] {
+        let c = Case::new(&format!("freeze-{name}"));
+        let file = |k: &str| format!("../sim/examples/{name}/{name}.{k}.pcbl");
+        let (src, layout) = if name == "hello" {
+            ("examples/hello.pcbl".to_string(), None)
+        } else {
+            (file("contract"), Some(file("layout")))
+        };
+        let read = || fs::read_to_string(c.0.join("out/board.kicad_pcb")).unwrap();
+        c.run("build", &src, layout.as_deref(), "");
+        let first = read();
+        fs::remove_dir_all(c.0.join("out")).unwrap();
+        let mut args = vec!["freeze", &src];
+        if let Some(l) = &layout {
+            args.extend(["--layout", l])
+        }
+        let (ok, text, said) = prints(&args);
+        assert!(ok, "{said}");
+        for wish in [" near ", "route all", "max_vias"] {
+            assert!(!text.contains(wish), "{name}: {wish}")
+        }
+        let frozen = c.0.join("frozen.pcbl");
+        fs::write(&frozen, text).unwrap();
+        let frozen = frozen.to_str().unwrap();
+        match layout {
+            Some(_) => c.run("build", &src, Some(frozen), ""),
+            None => c.run("build", frozen, None, ""),
+        }
+        assert_eq!(copper(&first), copper(&read()), "{name}");
+    }
+    let (ok, _, said) = prints(&["freeze", BOARD]);
+    assert!(!ok && said.contains("as a circuit and a layout"), "{said}");
+}
+/// Boards go to KiCad's format and back, and come out the same.
+#[test]
+fn import() {
+    for name in ["simon", "logger", "weather"] {
+        let c = Case::new(&format!("import-{name}"));
+        let file = |k: &str| format!("../sim/examples/{name}/{name}.{k}.pcbl");
+        c.run("build", &file("contract"), Some(&file("layout")), "");
+        let first = c.0.join("first");
+        fs::rename(c.0.join("out"), &first).unwrap();
+        let pcb = first.join("board.kicad_pcb");
+        let (ok, text, said) = prints(&["import", pcb.to_str().unwrap(), "--as", "Again"]);
+        assert!(
+            ok && said.contains("the same after going through PCBL"),
+            "{said}"
+        );
+        let src = c.0.join("again.pcbl");
+        fs::write(&src, text).unwrap();
+        c.run("build", src.to_str().unwrap(), None, "");
+        let read = |p: PathBuf| copper(&fs::read_to_string(p).unwrap());
+        assert_eq!(read(pcb), read(c.0.join("out/board.kicad_pcb")), "{name}");
+    }
+}
+/// A board as KiCad 9 writes it: away from the corner of the page, with a turned part
+/// whose pads have its angle, and nets with names that PCBL cannot have.
+#[test]
+fn import_from_kicad() {
+    const EDGE: &str = "(gr_rect (start 100 50) (end 120 62) (layer \"Edge.Cuts\"))";
+    let part = |r: &str, at: &str, turn: &str, a: &str, b: &str| {
+        format!(
+            r#"(footprint "Resistor_SMD:R_0805" (layer "F.Cu") (at {at} {turn})
+	(property "Reference" "{r}" (at 0 0) (layer "F.SilkS"))
+	(property "Value" "10k" (at 0 0) (layer "F.Fab"))
+	(pad "1" smd roundrect (at -1 0 {turn}) (size 1 1.4) (layers "F.Cu" "F.Mask" "F.Paste") (roundrect_rratio 0.25) {a})
+	(pad "2" smd roundrect (at 1 0 {turn}) (size 1 1.4) (layers "F.Cu" "F.Mask" "F.Paste") (roundrect_rratio 0.25) {b}))
+"#
+        )
+    };
+    let good = format!(
+        r#"(kicad_pcb (version 20241229) (generator "pcbnew")
+(layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+(net 0 "") (net 1 "/SDA") (net 2 "Net-(R1-Pad2)") (net 3 "unconnected-(R2-Pad2)")
+{}{}{EDGE}
+(gr_text "Version 1" (at 105 60) (layer "F.SilkS"))
+(segment (start 106 55) (end 106 57) (width 0.25) (layer "F.Cu") (net 1))
+(segment (start 106 57) (end 113 57) (width 0.25) (layer "F.Cu") (net 1))
+)"#,
+        part("R1", "107 55", "0", "(net 1 \"/SDA\")", ""),
+        part(
+            "R2",
+            "113 56",
+            "-90",
+            "(net 3 \"unconnected-(R2-Pad2)\")",
+            "(net 1 \"/SDA\")"
+        ),
+    );
+    let c = Case::new("kicad");
+    let pcb = c.0.join("My-board.kicad_pcb");
+    let run = |text: &str| {
+        fs::write(&pcb, text).unwrap();
+        prints(&["import", pcb.to_str().unwrap()])
+    };
+    let (ok, text, said) = run(&good);
+    assert!(ok, "{said}");
+    for line in [
+        "circuit My_board {",
+        "net SDA { R1.1, R2.2 }   // /SDA",
+        "unused R1.2: \"Not connected in KiCad\";",
+        "unused R2.1: \"Not connected in KiCad\";",
+        "place R1 at (7, 5) mm rotate 0;",
+        "place R2 at (13, 6) mm rotate 270;",
+        "pad 1 at (-1, 0) mm roundrect 1 x 1.4 mm radius 0.25 mm;",
+        "route SDA 0.25 mm on F.Cu: (6, 5) mm -> (6, 7) mm -> (13, 7) mm;",
+    ] {
+        assert!(text.contains(line), "{line}\n{text}")
+    }
+    assert_eq!(text.matches("part R_0805").count(), 1);
+    assert!(said.contains("Left out: 1 drawings"), "{said}");
+    let src = c.0.join("a.pcbl");
+    fs::write(&src, &text).unwrap();
+    c.run("build", src.to_str().unwrap(), None, "");
+
+    let zone = |x: &str| {
+        format!(
+            r#"(zone (net 1) (net_name "/SDA") (layer "B.Cu") (connect_pads (clearance 0.2)) (fill yes)
+(polygon (pts (xy 100 50) (xy {x} 50) (xy {x} 62) (xy 100 62))))
+{EDGE}"#
+        )
+    };
+    let (ok, text, said) = run(&good.replace(EDGE, &zone("120")));
+    assert!(ok && text.contains("pour SDA on B.Cu;"), "{said}");
+    for (from, to, says) in [
+        (EDGE, zone("110"), "a zone covers only a part of the board · /SDA on B.Cu"),
+        (EDGE, zone("120").replace("fill yes", "fill"), "Fill all zones"),
+        (EDGE, String::new(), "no edge"),
+        (EDGE, EDGE.replace("gr_rect", "gr_circle"), "only rectangles"),
+        (EDGE, EDGE.replace("gr_rect", "gr_line"), "not a plain rectangle"),
+        (EDGE, "(gr_line (start 100 50) (end 120 50) (layer \"Edge.Cuts\")) (gr_line (start 120 50) (end 120 62) (layer \"Edge.Cuts\"))".into(), "gap"),
+        ("(segment (start 106 55)", "(arc (start 106 55)".into(), "a track is curved · (106, 55)"),
+        ("113 56 -90", "113 56 -45".into(), "odd angle · R2"),
+        ("(layer \"F.Cu\") (at 107", "(layer \"B.Cu\") (at 107".into(), "on the back of the board · R1"),
+        ("(gr_text \"Version 1\" (at 105 60) (layer \"F.SilkS\"))", "(gr_text \"1\" (at 105 60) (layer \"F.Cu\"))".into(), "copper layer · (105, 60)"),
+        (EDGE, format!("(via blind (at 106 57) (size 0.6) (drill 0.3) (layers \"F.Cu\" \"B.Cu\") (net 1)){EDGE}"), "through the whole board"),
+        ("smd roundrect (at -1 0 0)", "smd trapezoid (at -1 0 0)".into(), "trapezoid"),
+        ("(size 1 1.4)", "(size 1.000001 1.4)".into(), "odd size"),
+    ] {
+        assert!(good.contains(from), "{from}");
+        let (ok, text, said) = run(&good.replacen(from, &to, 1));
+        assert!(!ok && text.is_empty() && said.contains(says), "{says}: {said}")
+    }
+    // All reasons are given at once.
+    let bad = good.replace("113 56 -90", "113 56 -45").replace(EDGE, "");
+    let (_, _, said) = run(&bad);
+    assert!(
+        said.contains("odd angle") && said.contains("no edge"),
+        "{said}"
+    );
+}
+
 /// Two boards and a cable: right, and wrong in the ways that cables are.
 #[test]
 fn product() {

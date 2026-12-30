@@ -412,7 +412,7 @@ fn emit(b: &mut Board, site: Site, net: usize, width: i64, g: untangle::Via, pat
                 layer: 0,
                 block: String::new(),
             });
-        } else {
+        } else if p != q {
             if points.len() >= 2 {
                 let a = points[points.len() - 2];
                 if (a.0 == p.0 && p.0 == q.0) || (a.1 == p.1 && p.1 == q.1) {
