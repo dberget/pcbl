@@ -124,14 +124,16 @@ with `./copper_check blink/board.tpi`. Exit 0 means accepted. Use replay
 to bind the evidence to the original source and the other artifacts.
 
 The Rattle function `intent_contract` in copper_check/src/main.rt proves
-the following implications of acceptance on one shared set of TPR2 records.
+the following implications of acceptance on one shared set of TPR3 records.
 The predicates live in copper_check/specs/Lib.antt. Loop invariants in
 copper_check/proofs/Invariants.antt quantify over all processed rows.
 
 - Every component satisfies its normalized goal and requested rotation.
   Every pad agrees with its owner's origin and rotation and lies inside
   the supplied envelope. Free components fit inside the board inset
-  and maintain envelope spacing against every other component.
+  and maintain envelope spacing against every other component, except
+  between one that is only on the front and one only on the back. Those
+  sides agree with the turn and with the layers of the pads.
 - Near uses squared distance to the anchor. Between requires zero distance
   to the closed segment and inequality with both endpoints. Each bypass
   witness identifies distinct same-net physical pads within the limit.
@@ -141,24 +143,25 @@ copper_check/proofs/Invariants.antt quantify over all processed rows.
   below its net's cap across all layers.
 - Each copper record respects the board inset, layer range and its class
   clearance against other nets on that layer. Each trace meets its class
-  minimum width. The same board also passes the TPR2 connectivity checks.
+  minimum width. The same board also passes the TPR3 connectivity checks.
 
 Preference is a soft cost. The checker validates the named layer exists.
 It makes no claim about optimality, minimum length or preferred-layer use.
 
 ### Numeric format
 
-TPI1 starts with board.tpr with its magic changed to TPI1. The remaining
+TPI2 starts with board.tpr with its magic changed to TPI2. The remaining
 fields are unsigned decimal integers in nm or zero-based indices except
 where noted. Whitespace separates fields.
 
 1. Board width, height, placement inset, envelope gap and component count.
-2. Per component, x, y, quarter turns, requested turns (4 for free), envelope
-   left, top, right, bottom, goal and two arguments. Goals 0 through 8 are
+2. Per component, x, y, quarter turns (4 to 7 on the back), requested turns
+   (8 for free), envelope left, top, right, bottom, goal, two arguments and
+   the sides it is on (1 front, 2 back, 3 both). Goals 0 through 8 are
    fixed (x,y), auto, center, left, right, top, bottom, near (anchor,radius)
    and between (anchor,anchor). Anchors index component origins followed
-   by physical pad centers in TPA1 order.
-3. One component index per pad and one via slot per TPR2 vertex.
+   by physical pad centers in TPA2 order.
+3. One component index per pad and one via slot per TPR3 vertex.
 4. Bypass count and request count. Each bypass lists two pad indices,
    maximum distance and one-based supply net.
 5. Each request lists net, width, via cap, one-based preferred layer and

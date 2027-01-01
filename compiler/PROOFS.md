@@ -50,9 +50,11 @@ gives a reason, and never both.
 
 ## Pad positions and nets: board.tpa
 
-The same claims, then two lists of pads.
+The same claims, the number of pads in each list and the mask of the back layer, then two
+lists of pads.
 
-1. As the parts declare them: pin, the part's x, y and quarter turns, the pad's own x
+1. As the parts declare them: pin, the part's x, y and quarter turns, with 4 more if it is
+   on the back, the pad's own x
    and y with 2^31 added, width, height, shape, corner radius, drill and a mask of
    layers.
 2. As they are on the board: pin, net, x, y, width, height, shape, corner radius, drill
@@ -61,7 +63,8 @@ The same claims, then two lists of pads.
 Last comes one pad for each pin, to show that it has one.
 
 Proved: acceptance means that both lists have the same pads, each one where its part's
-place and turn put it, with the same shape, drill and layers, on the net of its pin.
+place and turn put it, with the same shape, drill and layers, on the net of its pin. For a
+part on the back they are mirrored, and pads without a hole are on the opposite layer.
 
 ## Connectivity and isolation: board.tpr
 

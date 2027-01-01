@@ -57,11 +57,11 @@ pad_at-returns k = grind (get_elem?-eq-get_or k.args.ps.now
 pub witness_at-returns {𝓁} : needs.witness_at-returns-goal {𝓁}
 witness_at-returns k = grind (get_elem?-eq-get_or k.args.ws.now 0 k.requires)
 
-pub pad_sound : (cs : List Claim) (pins nets : ℕ) (ds : List Land) (ps : List Pad) (ws : List ℕ) →
+pub pad_sound : (cs : List Claim) (pins nets under : ℕ) (ds : List Land) (ps : List Pad) (ws : List ℕ) →
     canonical_claims cs pins nets → length ws ≡ pins → length ds ≡ length ps →
-    pad_prefix cs ds ps (length ps) → witnessed ps ws (length ws) →
-    pad_contract cs pins nets ds ps
-pad_sound cs pins nets ds ps ws owners size same paired covers =
+    pad_prefix cs under ds ps (length ps) → witnessed ps ws (length ws) →
+    pad_contract cs pins nets under ds ps
+pad_sound cs pins nets under ds ps ws owners size same paired covers =
   (unique_owner cs pins nets owners, same, paired,
    λ i valid.
      let row = paired i valid in
@@ -75,7 +75,7 @@ pad_sound cs pins nets ds ps ws owners size same paired covers =
 
 pub validate_pads-returns-clause-sound {𝓁} : needs.validate_pads-returns-clause-sound-goal {𝓁}
 validate_pads-returns-clause-sound k pass =
-  pad_sound k.args.cs.now k.args.pins k.args.nets k.args.ds.now k.args.ps.now k.args.ws.now
+  pad_sound k.args.cs.now k.args.pins k.args.nets k.args.under k.args.ds.now k.args.ps.now k.args.ws.now
     (grind) (grind) (grind) (grind) (grind)
 
 pub node-returns {𝓁} : needs.node-returns-goal {𝓁}

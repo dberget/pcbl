@@ -650,6 +650,7 @@ struct Part {
     value: String,
     at: Pt,
     turn: i128,
+    back: bool,
 }
 fn kind(reference: &str, about: &str, pins: bool) -> &'static str {
     if !pins {
@@ -769,10 +770,7 @@ pub fn import(path: &Path, name: Option<String>) -> Result<(String, Vec<String>)
             }
             continue;
         }
-        if layers(f) != ["F.Cu"] {
-            no.add("a part is on the back of the board", shown);
-            continue;
-        }
+        let back = layers(f) == ["B.Cu"];
         if turn % (90 * DEGREE) != 0 {
             no.add("a part is at an odd angle", shown);
             continue;
@@ -829,7 +827,7 @@ pub fn import(path: &Path, name: Option<String>) -> Result<(String, Vec<String>)
             no.add(w, shown);
             continue;
         }
-        let (lines, copper) = match pads(f, turn) {
+        let (lines, copper) = match pads(f, turn, back) {
             Ok(v) => v,
             Err(e) => {
                 no.add(format!("{e:#}"), shown);
@@ -857,10 +855,10 @@ pub fn import(path: &Path, name: Option<String>) -> Result<(String, Vec<String>)
                 t,
                 "    body {0} x {0} mm at {1} mm;   // only the hole, not the head of the screw",
                 mm(d),
-                spot(p)
+                spot(if back { (p.0, -p.1) } else { p })
             )?
         } else {
-            let b = body(f)?;
+            let b = body(f, back)?;
             if !b.starts_with("//") {
                 writeln!(t, "    {b}")?
             }
@@ -896,7 +894,9 @@ pub fn import(path: &Path, name: Option<String>) -> Result<(String, Vec<String>)
             kind,
             value,
             at: (at.0 - lo.0, at.1 - lo.1),
-            turn: (turn / (90 * DEGREE)).rem_euclid(4) * 90,
+            // KiCad mirrors from top to bottom and PCBL from left to right.
+            turn: (turn / (90 * DEGREE) + if back { 2 } else { 0 }).rem_euclid(4) * 90,
+            back,
         })
     }
     no.finish()?;
@@ -1060,10 +1060,11 @@ pub fn import(path: &Path, name: Option<String>) -> Result<(String, Vec<String>)
     for p in &parts {
         writeln!(
             o,
-            "    place {} at {} mm rotate {};",
+            "    place {} at {} mm rotate {}{};",
             p.name,
             spot(p.at),
-            p.turn
+            p.turn,
+            if p.back { " back" } else { "" }
         )?
     }
     let here = |p: Pt| format!("{} mm", spot((p.0 - lo.0, p.1 - lo.1)));

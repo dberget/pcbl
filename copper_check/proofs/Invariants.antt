@@ -46,7 +46,7 @@ validate_pins = record {
 abbrev pub correspondence {𝓁} : correspondence-given {𝓁, _}
 correspondence = record {
   loop-i = λ now. (now.i ≤ length now.ps.now) × (length now.ds.now ≡ length now.ps.now) ×
-    ((now.ok ≡ true) ↔ pad_prefix now.cs.now now.ds.now now.ps.now now.i);
+    ((now.ok ≡ true) ↔ pad_prefix now.cs.now now.under now.ds.now now.ps.now now.i);
   loop-i-measure = λ now. length now.ps - now.i;
 }
 
@@ -129,7 +129,7 @@ jobs = record {
 
 abbrev pub spaced {𝓁} : spaced-given {𝓁, _}
 spaced = record {
-  loop-j = λ s. (s.j ≤ length s.es.now) × intent.spaced s.es.now s.i s.e s.gap s.j;
+  loop-j = λ s. (s.j ≤ length s.es.now) × intent.spaced s.es.now s.gs.now s.i s.e s.g s.gap s.j;
   loop-j-measure = λ s. length s.es - s.j;
 }
 
@@ -141,7 +141,7 @@ poses = record {
 
 abbrev pub bindings {𝓁} : bindings-given {𝓁, _}
 bindings = record {
-  loop-i = λ s. (s.i ≤ length s.ps.now) × intent.bindings s.pts.now s.es.now s.ids.now s.ds.now s.ps.now s.i;
+  loop-i = λ s. (s.i ≤ length s.ps.now) × intent.bindings s.pts.now s.es.now s.gs.now s.under s.ids.now s.ds.now s.ps.now s.i;
   loop-i-measure = λ s. length s.ps - s.i;
 }
 

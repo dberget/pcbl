@@ -7,13 +7,20 @@ use std::collections::BTreeMap as Map;
 pub fn add(a: Pt, b: Pt) -> Pt {
     (a.0 + b.0, a.1 + b.1)
 }
+/// Quarter turns of a place in a part. Turns 4 to 7 are for the back: seen from the
+/// front, such a part is mirrored from left to right and then turned by 4 less.
 pub fn rotate(p: Pt, r: usize) -> Pt {
-    match r {
+    let p = if r < 4 { p } else { (-p.0, p.1) };
+    match r % 4 {
         1 => (p.1, -p.0),
         2 => (-p.0, -p.1),
         3 => (-p.1, p.0),
         _ => p,
     }
+}
+/// The turn of a part in a block that is turned itself.
+pub fn turned(r: usize, by: usize) -> usize {
+    r / 4 * 4 + (r + by) % 4
 }
 pub fn size(p: Pt, r: usize) -> Pt {
     if r % 2 == 1 {
@@ -42,6 +49,11 @@ pub struct Instance {
     pub value: String,
     pub at: Pt,
     pub rot: usize,
+}
+impl Instance {
+    pub fn back(&self) -> bool {
+        self.rot > 3
+    }
 }
 pub struct Terminal {
     pub part: usize,
@@ -384,12 +396,16 @@ pub fn elaborate(d: &Design) -> Result<Board<'_>> {
     let mut scopes = vec![(String::new(), (0, 0), &d.top, netids)];
     for (name, ty, _) in &d.top.uses {
         if let Some(m) = d.modules.get(ty) {
-            let (org, _) = d
+            let (org, turn) = d
                 .top
                 .places
                 .get(name)
                 .copied()
                 .with_context(|| format!("block {name} is not placed"))?;
+            ensure!(
+                turn < 4,
+                "block {name} cannot be on the back. Write back at the parts in its layout"
+            );
             let mut map = Map::new();
             for n in &m.nets {
                 let key = format!("{name}.{}", n.name);
@@ -437,7 +453,7 @@ pub fn elaborate(d: &Design) -> Result<Board<'_>> {
                 .with_context(|| format!("unknown or nested part {ty}"))?;
             let turn = b.turn(prefix);
             let at = add(rotate(pos, turn), *origin);
-            let rot = (rot + turn) % 4;
+            let rot = turned(rot, turn);
             let value = if let Some(param) = s.values.get(name) {
                 &d.top.args[prefix.trim_end_matches('.')][param]
             } else {
@@ -529,7 +545,7 @@ pub fn elaborate(d: &Design) -> Result<Board<'_>> {
             drill: a.drill,
             layer: if a.drill > 0 {
                 0
-            } else if a.back {
+            } else if a.back != inst.back() {
                 layers
             } else {
                 1

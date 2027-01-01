@@ -407,10 +407,10 @@ fn main() -> Result<()> {
         replay(&dir, &files, &notes)?
     }
     if files.contains_key("board.tpi") {
-        println!("Rattle TPI1 PASS");
+        println!("Rattle TPI2 PASS");
     }
     println!(
-        "{summary} · Rattle TPP1 TPA1 TPD1 TPC1 TPR2 PASS\n{}",
+        "{summary} · Rattle TPP1 TPA2 TPD1 TPC1 TPR3 PASS\n{}",
         dir.join("board.html").display()
     );
     Ok(())

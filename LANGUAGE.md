@@ -265,6 +265,18 @@ counter-clockwise as seen on screen, about their own origin:
 | 180 | (-x, -y) | right |
 | 270 | (-y, x) | above |
 
+With `back` at the end, a part is on the back of the board. Seen from the front it is
+mirrored from left to right, so a pad at (x, y) is first at (-x, y), and then turned as
+in the table. Its pads are on `B.Cu`, and those with a hole stay on all layers.
+
+```pcbl
+place C1 at (5, 8) mm rotate 90 back;
+place C2 near U1.VCC within 2 mm back;
+```
+
+Parts on opposite sides can be right behind each other, unless one of them has holes. A
+block cannot be on the back, but parts in its layout can.
+
 Pins are named by number or name. A point can take its coordinates from a pin, as in
 `(U1.VCC.x, C2.1.y + 1 mm)`, so that routes follow a part when it moves. In such a
 point every plain number needs its own unit.
@@ -544,7 +556,7 @@ If something on the board cannot be said in PCBL, the import is refused, with al
 at once and where to find them:
 
 ```text
-a part is on the back of the board · C36, R7, C32 and 50 more
+pad 1 has a slot or an offset hole · J101, USB701
 a track is curved · (152.494224, 93.454224), (152.996446, 99.103554) and 177 more
 an area keeps zones out · F.Cu B.Cu
 ```
@@ -596,5 +608,5 @@ anymore. Rules of the circuit still are.
 - Areas that pours have to stay out of, and pours with curved outlines or holes in them.
 - Boards that are not rectangles.
 - Text on the board.
-- Parts on the back of the board, or at other angles than quarter turns.
+- Blocks on the back of the board, and parts at other angles than quarter turns.
 - Impedance, differential pairs and matched lengths.

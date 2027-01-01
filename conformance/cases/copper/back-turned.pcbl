@@ -1,0 +1,32 @@
+// expect: pass
+// check: at U1.1 9 8
+// check: at U1.2 10 12
+// It is mirrored first and then turned, as it looks from the front.
+
+fab F { min_trace_width: 0.15 mm; min_clearance: 0.15 mm; min_via_drill: 0.3 mm; min_annular_ring: 0.15 mm; copper_layers: 2; }
+
+part Chip {
+    kind: ic; body 5 x 5 mm;
+    pin 1 VCC: Passive; pin 2 GND: Passive;
+    pad 1 at (-2, -1) mm rect 1 x 0.6 mm;
+    pad 2 at (2, 0) mm rect 1 x 0.6 mm;
+}
+part Cap {
+    kind: capacitor; body 1 x 0.5 mm;
+    pin 1: Passive; pin 2: Passive;
+    pad 1 at (-0.48, 0) mm rect 0.56 x 0.62 mm;
+    pad 2 at (0.48, 0) mm rect 0.56 x 0.62 mm;
+}
+
+circuit B {
+    size <= 20 x 20 mm;
+    use U1: Chip; use C1: Cap;
+    net VCC { U1.VCC, C1.1 }
+    net GND { U1.GND, C1.2 }
+}
+
+layout B 20 x 20 mm {
+    place U1 at (10, 10) mm rotate 90 back;
+    place C1 at (15, 15) mm back;
+    route all { }
+}

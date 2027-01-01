@@ -40,10 +40,11 @@ pub fn netlist(b: &Board) -> String {
                         "levels": limits(&q.pin.levels)})
                 })
                 .collect();
-            json!({"reference": p.name, "part": p.ty, "kind": b.d.parts[&p.ty].kind,
-                "value": p.value, "at_nm": p.at, "rotation": p.rot * 90,
+            let part = json!({"reference": p.name, "part": p.ty, "kind": b.d.parts[&p.ty].kind,
+                "value": p.value, "at_nm": p.at,
                 "body_nm": b.d.parts[&p.ty].body, "body_at_nm": b.d.parts[&p.ty].offset,
-                "pins": pins})
+                "pins": pins});
+            crate::proof::pose(part, p.rot)
         })
         .collect();
     let v = json!({"schema": "pcbl.net.v1", "board": b.d.name, "nets": nets, "parts": parts});

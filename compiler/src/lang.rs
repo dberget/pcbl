@@ -108,7 +108,9 @@ pub enum Goal {
 pub struct Placement {
     pub site: Site,
     pub goal: Goal,
+    /// Its turn as in `places`, if it was given.
     pub rot: Option<usize>,
+    pub back: bool,
 }
 #[derive(Clone, Default, Debug)]
 pub struct RouteSpec {
@@ -132,6 +134,7 @@ pub struct Scope {
     pub routes: Map<String, (Site, RouteSpec)>,
     pub keepouts: Map<String, (Pt, Pt)>,
     pub uses: Vec<(String, String, String)>,
+    /// Where it is, and its quarter turns. 4 to 7 are on the back, see `board::rotate`.
     pub places: Map<String, (Pt, usize)>,
     pub nets: Vec<Net>,
     pub unused: Vec<(String, String)>,
@@ -268,13 +271,16 @@ pub fn scaled(s: &str, scale: i64) -> Result<i64> {
     Ok((value / den) as i64)
 }
 impl Parser {
-    fn rotation(&mut self) -> Result<Option<usize>> {
-        if !self.eat("rotate") {
-            return Ok(None);
+    /// The quarter turns, with 4 more on the back, and whether it is there.
+    fn rotation(&mut self) -> Result<(Option<usize>, bool)> {
+        let mut turn = None;
+        if self.eat("rotate") {
+            let r = self.take()?.parse::<usize>()?;
+            ensure!(matches!(r, 0 | 90 | 180 | 270), "unsupported rotation {r}");
+            turn = Some(r / 90)
         }
-        let r = self.take()?.parse::<usize>()?;
-        ensure!(matches!(r, 0 | 90 | 180 | 270), "unsupported rotation {r}");
-        Ok(Some(r / 90))
+        let back = self.eat("back");
+        Ok((turn.map(|r| r + 4 * usize::from(back)), back))
     }
     fn placement(&mut self, s: &mut Scope, id: String, site: Site, module: bool) -> Result<()> {
         ensure!(
@@ -286,8 +292,9 @@ impl Parser {
                 Goal::Center
             } else {
                 let at = self.pair()?;
-                let rot = self.rotation()?.unwrap_or(0);
-                s.places.insert(id, (at, rot));
+                let (rot, back) = self.rotation()?;
+                s.places
+                    .insert(id, (at, rot.unwrap_or(4 * usize::from(back))));
                 return Ok(());
             }
         } else if self.eat("near") {
@@ -311,12 +318,14 @@ impl Parser {
             Goal::Auto
         };
         ensure!(!module, "semantic placement requires board coordinates");
+        let (rot, back) = self.rotation()?;
         s.intents.insert(
             id,
             Placement {
                 site,
                 goal,
-                rot: self.rotation()?,
+                rot,
+                back,
             },
         );
         Ok(())

@@ -60,10 +60,10 @@ Open the optional HTML file in a browser. It is self-contained.
 | --- | --- |
 | board.ir.json | Source lines, part origins, nets, integer geometry and witness indices |
 | board.plan.json | Solved placement and routing requests when present |
-| board.tpp, board.tpa | TPP1 pin ownership and TPA1 pad correspondence |
+| board.tpp, board.tpa | TPP1 pin ownership and TPA2 pad correspondence |
 | board.tpd, board.tpc | TPD1 dimensions and TPC1 copper clearance |
-| board.tpr | TPR2 internal and end-to-end connectivity and isolation |
-| board.tpi | [TPI1](INTENT.md#verified-layout-acceptance) placement, proximity, class and routing obligations on the same TPR2 records |
+| board.tpr | TPR3 internal and end-to-end connectivity and isolation |
+| board.tpi | [TPI2](INTENT.md#verified-layout-acceptance) placement, proximity, class and routing obligations on the same TPR3 records |
 | board.kicad_pcb | KiCad layout with the generated geometry |
 | board.kicad_pro | KiCad settings: the board's limits and net classes. KiCad rewrites it, so replay does not compare it |
 | board-F_Cu.gtl and others | Gerber X2 layers and Excellon drills for a factory |

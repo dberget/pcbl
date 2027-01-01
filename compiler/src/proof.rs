@@ -30,8 +30,9 @@ fn pads(b: &Board, out: &mut Files) -> String {
         writeln!(s, "{i} {} {}", id(i), p.reason).unwrap()
     }
     out.insert("board.tpp".into(), s.clone());
-    s = s.replacen("TPP1", "TPA1", 1);
-    writeln!(s, "{} {}", b.lands.len(), b.lands.len()).unwrap();
+    s = s.replacen("TPP1", "TPA2", 1);
+    let under = 1u64 << (b.layers - 1);
+    writeln!(s, "{0} {0} {under}", b.lands.len()).unwrap();
     let mut actual = String::new();
     let mut witness = vec![b.lands.len(); b.pins.len()];
     for (i, l) in b.lands.iter().enumerate() {
@@ -39,29 +40,30 @@ fn pads(b: &Board, out: &mut Files) -> String {
         let inst = &b.instances[b.pins[p].part];
         let a = &l.pad;
         let f = &b.features[i];
-        let mask = if a.drill > 0 {
-            (1u64 << b.layers) - 1
-        } else if a.back {
-            1u64 << (b.layers - 1)
-        } else {
-            1
+        // As the part declares it, and as it is on the board.
+        let mask = |back: bool| match a.drill {
+            0 if back => under,
+            0 => 1,
+            _ => (1u64 << b.layers) - 1,
         };
-        let attrs = format!("{} {} {} {mask}", a.shape, a.corner, a.drill);
+        let attrs = format!("{} {} {}", a.shape, a.corner, a.drill);
+        let there = mask(f.layer == b.layers);
         writeln!(
             s,
-            "{p} {} {} {} {} {} {} {} {attrs}",
+            "{p} {} {} {} {} {} {} {} {attrs} {}",
             inst.at.0,
             inst.at.1,
             inst.rot,
             2147483648 + a.at.0,
             2147483648 + a.at.1,
             a.size.0,
-            a.size.1
+            a.size.1,
+            mask(a.back)
         )
         .unwrap();
         writeln!(
             actual,
-            "{p} {} {} {} {} {} {attrs}",
+            "{p} {} {} {} {} {} {attrs} {there}",
             id(p),
             f.at.0,
             f.at.1,
@@ -74,7 +76,7 @@ fn pads(b: &Board, out: &mut Files) -> String {
     s += &actual;
     s += &line(&witness);
     out.insert("board.tpa".into(), s.clone());
-    s.replacen("TPA1", "TPR2", 1)
+    s.replacen("TPA2", "TPR3", 1)
 }
 /// The features of a net in groups that are joined.
 pub fn pieces(b: &Board, net: usize) -> Result<Vec<Vec<usize>>> {
@@ -133,6 +135,14 @@ fn joint(a: &Group, b: &Group) -> Option<(usize, usize)> {
         }
     }
     None
+}
+/// Adds how a part is turned, and whether it is on the back.
+pub fn pose(mut part: serde_json::Value, rot: usize) -> serde_json::Value {
+    part["rotation"] = (rot % 4 * 90).into();
+    if rot > 3 {
+        part["back"] = true.into()
+    }
+    part
 }
 pub fn prepare(
     b: &Board,
@@ -285,7 +295,7 @@ pub fn prepare(
  "first_record":offsets[i],"records":groups[i].rows.len()}}));
     }
     let mut ir = json!({"schema":"pcbl.board.v1","board":b.d.name,"size_nm":b.d.size,"fab":b.d.fab,
- "component_origins":b.instances.iter().map(|p|json!({"reference":p.name,"part":p.ty,"value":p.value,"at_nm":p.at,"rotation":p.rot*90})).collect::<Vec<_>>(),
+ "component_origins":b.instances.iter().map(|p|pose(json!({"reference":p.name,"part":p.ty,"value":p.value,"at_nm":p.at}),p.rot)).collect::<Vec<_>>(),
  "constants":b.d.evaluations()?,"nets":b.names,"features":features});
     if let Some(plan) = plan {
         out.insert(
@@ -347,7 +357,7 @@ pub fn prepare(
     route += &headers;
     route += &links;
     out.insert("board.tpc".into(), copper);
-    // TPC1 and TPD1 only hold the limits of the fab. What is stricter is in TPI1.
+    // TPC1 and TPD1 only hold the limits of the fab. What is stricter is in TPI2.
     let stricter = b
         .limits
         .iter()
@@ -370,11 +380,11 @@ pub fn verify(dir: &Path, files: &Files, notes: &Notes) -> Result<()> {
     let checker = std::env::current_exe()?.with_file_name("copper_check");
     for (ext, tag) in [
         ("tpp", "TPP1"),
-        ("tpa", "TPA1"),
+        ("tpa", "TPA2"),
         ("tpd", "TPD1"),
         ("tpc", "TPC1"),
-        ("tpr", "TPR2"),
-        ("tpi", "TPI1"),
+        ("tpr", "TPR3"),
+        ("tpi", "TPI2"),
     ] {
         if ext == "tpi" && !files.contains_key("board.tpi") {
             continue;

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Bounded deterministic search over footprint origins and quarter turns.
 use crate::{
-    board::{add, dist, rotate},
+    board::{add, dist, rotate, turned},
     lang::*,
 };
 use anyhow::{bail, ensure, Context, Result};
@@ -10,6 +10,8 @@ use std::collections::BTreeMap as Map;
 type Pose = (Pt, usize);
 type Placed = Map<String, Pose>;
 type Parts<'a> = Map<String, &'a Part>;
+/// Where a part is, and on which sides.
+type Taken = (Rect, u8);
 #[derive(Clone, Copy)]
 struct Rect {
     lo: Pt,
@@ -22,18 +24,28 @@ impl Rect {
             hi: add(self.hi, p),
         }
     }
-    fn fits(self, d: &Design, occupied: &[Rect], gap: i64) -> bool {
+    fn fits(self, d: &Design, occupied: &[Taken], gap: i64, sides: u8) -> bool {
         let e = d.edge.unwrap_or(d.fab["min_clearance"]);
         self.lo.0 >= e
             && self.lo.1 >= e
             && self.hi.0 <= d.size.0 - e
             && self.hi.1 <= d.size.1 - e
-            && occupied.iter().all(|r| {
-                self.hi.0 + gap <= r.lo.0
+            && occupied.iter().all(|(r, on)| {
+                on & sides == 0
+                    || self.hi.0 + gap <= r.lo.0
                     || self.lo.0 >= r.hi.0 + gap
                     || self.hi.1 + gap <= r.lo.1
                     || self.lo.1 >= r.hi.1 + gap
             })
+    }
+}
+/// The sides that a part needs for itself: 1 for the front, 2 for the back, 3 for both.
+pub fn sides(p: &Part, rot: usize) -> u8 {
+    let through = !p.holes.is_empty() || p.pads.iter().any(|a| a.drill > 0 || a.back);
+    match rot {
+        _ if through => 3,
+        0..=3 => 1,
+        _ => 2,
     }
 }
 fn envelope(p: &Part, rot: usize) -> Rect {
@@ -130,7 +142,7 @@ struct Search<'a> {
     apart: Vec<(String, String, i64)>,
 }
 impl Search<'_> {
-    fn candidates(&self, id: &str, placed: &Placed, occupied: &[Rect]) -> Result<Vec<Pose>> {
+    fn candidates(&self, id: &str, placed: &Placed, occupied: &[Taken]) -> Result<Vec<Pose>> {
         let spec = &self.d.top.intents[id];
         let (w, h) = self.d.size;
         let center = (w / 2, h / 2);
@@ -168,7 +180,9 @@ impl Search<'_> {
         }
         let mut choices = vec![];
         let mut taken = vec![];
-        for r in 0..4 {
+        let first = 4 * usize::from(spec.back);
+        let on = sides(self.parts[id], first);
+        for r in first..first + 4 {
             if spec.rot.is_some_and(|v| v != r) {
                 continue;
             }
@@ -180,7 +194,7 @@ impl Search<'_> {
                 (sx, sy, own) = (sx + x, sy + y, own + x * x + y * y)
             }
             let mut propose = |at: Pt, ideal: Pt| {
-                if !rect.shifted(at).fits(self.d, occupied, self.gap) {
+                if !rect.shifted(at).fits(self.d, occupied, self.gap, on) {
                     return;
                 }
                 let near = |&(q, far): &(Pt, i128)| {
@@ -253,8 +267,12 @@ impl Search<'_> {
                         taken.extend(
                             occupied
                                 .iter()
-                                .filter(|o| bottom + self.gap > o.lo.1 && top < o.hi.1 + self.gap)
-                                .map(|o| {
+                                .filter(|(o, there)| {
+                                    there & on != 0
+                                        && bottom + self.gap > o.lo.1
+                                        && top < o.hi.1 + self.gap
+                                })
+                                .map(|(o, _)| {
                                     let (l, r) = (o.lo.0 - self.gap, o.hi.0 + self.gap);
                                     (l - rect.hi.0 - origin.0, r - rect.lo.0 - origin.0)
                                 }),
@@ -303,7 +321,7 @@ impl Search<'_> {
             .map(|(_, r, p)| (p, r))
             .collect())
     }
-    fn visit(&mut self, k: usize, placed: &mut Placed, occupied: &mut Vec<Rect>) -> Result<bool> {
+    fn visit(&mut self, k: usize, placed: &mut Placed, occupied: &mut Vec<Taken>) -> Result<bool> {
         if k == self.order.len() {
             return Ok(true);
         }
@@ -315,7 +333,8 @@ impl Search<'_> {
         let id = self.order[k].clone();
         for (at, r) in self.candidates(&id, placed, occupied)? {
             placed.insert(id.clone(), (at, r));
-            occupied.push(envelope(self.parts[&id], r).shifted(at));
+            let part = self.parts[&id];
+            occupied.push((envelope(part, r).shifted(at), sides(part, r)));
             if self.visit(k + 1, placed, occupied)? {
                 return Ok(true);
             }
@@ -383,7 +402,7 @@ pub fn solve(d: &mut Design, variant: usize) -> Result<()> {
         if let Some(part) = d.parts.get(ty) {
             parts.insert(id.clone(), part);
             if let Some(&(at, r)) = placed.get(id) {
-                occupied.push(envelope(part, r).shifted(at))
+                occupied.push((envelope(part, r).shifted(at), sides(part, r)))
             }
         } else if let Some(m) = d.modules.get(ty) {
             let (org, turn) = s.places.get(id).context("module requires a fixed origin")?;
@@ -392,10 +411,10 @@ pub fn solve(d: &mut Design, variant: usize) -> Result<()> {
                 let &(off, r) = m.places.get(local).context("missing module placement")?;
                 let name = format!("{id}.{local}");
                 let at = add(*org, rotate(off, *turn));
-                let r = (r + turn) % 4;
+                let r = turned(r, *turn);
                 parts.insert(name.clone(), part);
                 placed.insert(name, (at, r));
-                occupied.push(envelope(part, r).shifted(at))
+                occupied.push((envelope(part, r).shifted(at), sides(part, r)))
             }
         } else {
             bail!("unknown part {ty}")
@@ -411,14 +430,19 @@ pub fn solve(d: &mut Design, variant: usize) -> Result<()> {
     let gap = spacing(d);
     // Each part keeps half of the gap around it for itself. None of that overlaps.
     let area = |(w, h): Pt| i128::from(w) * i128::from(h);
-    let taken: i128 = s
-        .intents
-        .keys()
-        .map(|id| {
+    let taken = |side: u8| -> i128 {
+        let on = |p: &Placement| if p.back { 4 } else { 0 };
+        let here = s
+            .intents
+            .iter()
+            .filter(|(id, p)| sides(parts[*id], on(p)) & side != 0);
+        here.map(|(id, _)| {
             let r = envelope(parts[id], 0);
             area((r.hi.0 - r.lo.0 + gap, r.hi.1 - r.lo.1 + gap))
         })
-        .sum();
+        .sum()
+    };
+    let taken = taken(1).max(taken(2));
     let e = gap - 2 * d.edge.unwrap_or(d.fab["min_clearance"]);
     let there = area(((d.size.0 + e).max(0), (d.size.1 + e).max(0)));
     ensure!(

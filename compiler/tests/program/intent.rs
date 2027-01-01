@@ -9,7 +9,7 @@ fn ir(c: &Case) -> Value {
 #[test]
 fn crossover_keeps_full_width_out_and_spends_two_vias() {
     let c = Case::new("cross");
-    assert!(c.ok("build", CROSS, "board").contains("TPR2 PASS"));
+    assert!(c.ok("build", CROSS, "board").contains("TPR3 PASS"));
     let data = ir(&c);
     let routes = &data["plan"]["routes"];
     assert_eq!(routes[1]["vias_nm"].as_array().unwrap().len(), 2);
@@ -149,7 +149,7 @@ fn reject_changes(c: &Case, edits: &[(usize, usize, u32)]) {
     let checker = PathBuf::from(env!("CARGO_BIN_EXE_pcbl")).with_file_name("copper_check");
     let route = fs::read_to_string(c.dir.join("board/board.tpr"))
         .unwrap()
-        .replacen("TPR2", "TPI1", 1);
+        .replacen("TPR3", "TPI2", 1);
     let evidence = fs::read_to_string(c.dir.join("board/board.tpi")).unwrap();
     let rows: Vec<Vec<u32>> = evidence
         .strip_prefix(&route)
@@ -186,7 +186,7 @@ fn reject_changes(c: &Case, edits: &[(usize, usize, u32)]) {
 #[test]
 fn independent_routing_and_placement_checker() {
     let c = Case::new("intent-witness");
-    assert!(c.ok("build", CROSS, "board").contains("TPI1 PASS"));
+    assert!(c.ok("build", CROSS, "board").contains("TPI2 PASS"));
     reject_changes(
         &c,
         &[

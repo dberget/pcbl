@@ -166,6 +166,7 @@ pub fn physical(b: &Board) -> Result<()> {
                 i,
                 add(p.at, rotate(b.d.parts[&p.ty].offset, p.rot)),
                 size(wh, p.rot),
+                1 + usize::from(p.back()),
             ))
         }
     }
@@ -189,7 +190,13 @@ pub fn physical(b: &Board) -> Result<()> {
             })
         }
         if let Shape::Pad(k) = f.shape {
-            boxes.push((b.pins[b.lands[k].pin].part, f.at, f.size))
+            // 1 for the front, 2 for the back and 3 for both, as above.
+            let on = match f.layer {
+                0 => 3,
+                1 => 1,
+                _ => 2,
+            };
+            boxes.push((b.pins[b.lands[k].pin].part, f.at, f.size, on))
         }
         if f.drill > 0 {
             for o in b.features[..i].iter().filter(|o| o.drill > 0) {
@@ -225,9 +232,9 @@ pub fn physical(b: &Board) -> Result<()> {
     }
     let gap = b.d.fab.get("min_part_spacing").copied().unwrap_or(0) * 2;
     let mut close = std::collections::BTreeMap::new();
-    for (i, &(id, p, wh)) in boxes.iter().enumerate() {
-        for &(j, q, size) in &boxes[..i] {
-            if id != j {
+    for (i, &(id, p, wh, on)) in boxes.iter().enumerate() {
+        for &(j, q, size, there) in &boxes[..i] {
+            if id != j && on & there != 0 {
                 let (x, y) = separation(p, wh, q, size);
                 let d = dist((x.max(0), y.max(0)), (0, 0));
                 if x < 0 && y < 0 || d < i128::from(gap).pow(2) {

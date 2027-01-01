@@ -87,16 +87,19 @@ pub fn print(b: &Board) -> Vec<(Pt, Option<Pt>)> {
     let inside = |r: Box4| {
         r.0 >= edge && r.1 >= edge && r.2 <= b.d.size.0 - edge && r.3 <= b.d.size.1 - edge
     };
-    let mut taken: Vec<Box4> = b
-        .features
-        .iter()
-        .filter(|f| matches!(f.shape, Shape::Pad(_) | Shape::Via))
-        .map(|f| {
-            let ((l, t), (r, u)) = bounds(f);
-            (l - 100_000, t - 100_000, r + 100_000, u + 100_000)
-        })
-        .chain(b.holes().map(|(p, d)| around(p, d + 200_000, d + 200_000)))
-        .collect();
+    // What is in the way, on the front and on the back.
+    let mut taken = [1, b.layers].map(|face| -> Vec<Box4> {
+        b.features
+            .iter()
+            .filter(|f| matches!(f.shape, Shape::Pad(_) | Shape::Via))
+            .filter(|f| f.faces(b.layers).contains(&face))
+            .map(|f| {
+                let ((l, t), (r, u)) = bounds(f);
+                (l - 100_000, t - 100_000, r + 100_000, u + 100_000)
+            })
+            .chain(b.holes().map(|(p, d)| around(p, d + 200_000, d + 200_000)))
+            .collect()
+    });
     let bodies: Vec<Option<Box4>> = b
         .instances
         .iter()
@@ -106,10 +109,11 @@ pub fn print(b: &Board) -> Vec<(Pt, Option<Pt>)> {
             Some(around(add(p.at, rotate(part.offset, p.rot)), w, h))
         })
         .collect();
-    let free = |r: Box4, taken: &[Box4]| {
+    let free = |r: Box4, back: bool, taken: &[Vec<Box4>; 2]| {
+        let mut there = b.instances.iter().zip(&bodies);
         inside(r)
-            && taken.iter().all(|&o| apart(r, o))
-            && bodies.iter().flatten().all(|&o| apart(r, o))
+            && taken[usize::from(back)].iter().all(|&o| apart(r, o))
+            && there.all(|(p, o)| p.back() != back || o.is_none_or(|o| apart(r, o)))
     };
     // The dots first, since they have to be at their pin.
     let mut dots = vec![];
@@ -141,10 +145,10 @@ pub fn print(b: &Board) -> Vec<(Pt, Option<Pt>)> {
             let top = |s: i64| if s < 0 { (x, pt - d) } else { (x, pu + d) };
             [side(h), end(v), far(h), top(v)]
                 .into_iter()
-                .find(|&c| free(around(c, 2 * DOT, 2 * DOT), &taken))
+                .find(|&c| free(around(c, 2 * DOT, 2 * DOT), p.back(), &taken))
         });
         if let Some(c) = dot {
-            taken.push(around(c, 2 * DOT + 200_000, 2 * DOT + 200_000))
+            taken[usize::from(p.back())].push(around(c, 2 * DOT + 200_000, 2 * DOT + 200_000))
         }
         dots.push(dot)
     }
@@ -165,9 +169,11 @@ pub fn print(b: &Board) -> Vec<(Pt, Option<Pt>)> {
                 ])
             }
         }
-        let spot = spots.into_iter().find(|&c| free(around(c, w, h), &taken));
+        let spot = spots
+            .into_iter()
+            .find(|&c| free(around(c, w, h), p.back(), &taken));
         if let Some(c) = spot {
-            taken.push(around(c, w, h))
+            taken[usize::from(p.back())].push(around(c, w, h))
         }
         out.push((spot.unwrap_or(p.at), dots[i]))
     }
@@ -192,41 +198,53 @@ pub fn kicad(b: &Board) -> String {
         };
         write!(s, " ({id} \"{layer}\" signal)").unwrap();
     }
-    s+=" (1 \"F.Mask\" user) (3 \"B.Mask\" user) (5 \"F.SilkS\" user \"F.Silkscreen\") (7 \"B.SilkS\" user \"B.Silkscreen\") (13 \"F.Paste\" user) (15 \"B.Paste\" user) (25 \"Edge.Cuts\" user) (35 \"F.Fab\" user))\n(setup (pad_to_mask_clearance 0)) (net 0 \"\")\n";
+    s+=" (1 \"F.Mask\" user) (3 \"B.Mask\" user) (5 \"F.SilkS\" user \"F.Silkscreen\") (7 \"B.SilkS\" user \"B.Silkscreen\") (13 \"F.Paste\" user) (15 \"B.Paste\" user) (25 \"Edge.Cuts\" user)";
+    if b.instances.iter().any(|p| p.back()) {
+        s += " (33 \"B.Fab\" user)"
+    }
+    s += " (35 \"F.Fab\" user))\n(setup (pad_to_mask_clearance 0)) (net 0 \"\")\n";
     for (i, n) in b.d.top.nets.iter().enumerate() {
         writeln!(s, "(net {} \"{}\")", i + 1, n.name).unwrap()
     }
     writeln!(s,"(gr_rect (start 0 0) (end {}) (stroke (width 0.05) (type default)) (fill none) (layer \"Edge.Cuts\") {})",xy(b.d.size),uid()).unwrap();
     for (i, inst) in b.instances.iter().enumerate() {
-        let rot = inst.rot * 90;
+        // KiCad mirrors a part on the back from top to bottom, which is another half turn.
+        let back = inst.back();
+        let (side, turn) = if back {
+            ("B", (inst.rot + 2) % 4)
+        } else {
+            ("F", inst.rot)
+        };
+        let rot = turn * 90;
+        let flip = |p: Pt| if back { (p.0, -p.1) } else { p };
         writeln!(
             s,
-            "(footprint \"PCBL:{}\" (layer \"F.Cu\") {} (at {} {rot})",
+            "(footprint \"PCBL:{}\" (layer \"{side}.Cu\") {} (at {} {rot})",
             inst.ty,
             uid(),
             xy(inst.at)
         )
         .unwrap();
         // Positions inside a footprint turn with it, angles do not.
-        let local = |p: Pt| rotate((p.0 - inst.at.0, p.1 - inst.at.1), (4 - inst.rot) % 4);
+        let local = |p: Pt| rotate((p.0 - inst.at.0, p.1 - inst.at.1), (4 - turn) % 4);
         let (name, dot) = printed[i];
         for (k, v, l, at) in [
-            ("Reference", &inst.name, "F.SilkS", local(name)),
-            ("Value", &inst.value, "F.Fab", (0, 1)),
+            ("Reference", &inst.name, "SilkS", local(name)),
+            ("Value", &inst.value, "Fab", (0, 1)),
         ] {
-            writeln!(s," (property \"{k}\" {v:?} (at {} 0) (layer \"{l}\") {} (effects (font (size {} {}) (thickness {}))))",xy(at),uid(),mm(TEXT),mm(TEXT),mm(LINE)).unwrap()
+            writeln!(s," (property \"{k}\" {v:?} (at {} 0) (layer \"{side}.{l}\") {} (effects (font (size {} {}) (thickness {})){}))",xy(at),uid(),mm(TEXT),mm(TEXT),mm(LINE),if back {" (justify mirror)"} else {""}).unwrap()
         }
         if let Some(c) = dot {
             let c = local(c);
-            writeln!(s," (fp_circle (center {}) (end {}) (stroke (width 0.1) (type solid)) (fill solid) (layer \"F.SilkS\") {})",xy(c),xy((c.0 + DOT - 50_000, c.1)),uid()).unwrap()
+            writeln!(s," (fp_circle (center {}) (end {}) (stroke (width 0.1) (type solid)) (fill solid) (layer \"{side}.SilkS\") {})",xy(c),xy((c.0 + DOT - 50_000, c.1)),uid()).unwrap()
         }
         let part = &b.d.parts[&inst.ty];
         if let Some((w, h)) = part.body {
-            let (x, y) = part.offset;
-            writeln!(s," (fp_rect (start {}) (end {}) (stroke (width 0.1) (type default)) (fill none) (layer \"F.Fab\") {})",xy((x - w / 2, y - h / 2)),xy((x + w / 2, y + h / 2)),uid()).unwrap()
+            let (x, y) = flip(part.offset);
+            writeln!(s," (fp_rect (start {}) (end {}) (stroke (width 0.1) (type default)) (fill none) (layer \"{side}.Fab\") {})",xy((x - w / 2, y - h / 2)),xy((x + w / 2, y + h / 2)),uid()).unwrap()
         }
         for &(at, d) in &part.holes {
-            writeln!(s," (pad \"\" np_thru_hole circle (at {} {rot}) (size {} {}) (drill {}) (layers \"*.Cu\" \"*.Mask\") {})",xy(at),mm(d),mm(d),mm(d),uid()).unwrap();
+            writeln!(s," (pad \"\" np_thru_hole circle (at {} {rot}) (size {} {}) (drill {}) (layers \"*.Cu\" \"*.Mask\") {})",xy(flip(at)),mm(d),mm(d),mm(d),uid()).unwrap();
         }
         for land in &b.lands {
             let p = &b.pins[land.pin];
@@ -238,7 +256,7 @@ pub fn kicad(b: &Board) -> String {
             let kind = if a.drill == 0 { "smd" } else { "thru_hole" };
             let layers = if a.drill > 0 {
                 "\"*.Cu\" \"*.Mask\""
-            } else if a.back {
+            } else if a.back != back {
                 "\"B.Cu\" \"B.Mask\" \"B.Paste\""
             } else {
                 "\"F.Cu\" \"F.Mask\" \"F.Paste\""
@@ -247,7 +265,7 @@ pub fn kicad(b: &Board) -> String {
                 s,
                 " (pad \"{}\" {kind} {shape} (at {} {rot}) (size {}) (layers {layers})",
                 a.num,
-                xy(a.at),
+                xy(flip(a.at)),
                 xy(a.size)
             )
             .unwrap();
@@ -426,7 +444,7 @@ pub fn svg(b: &Board) -> String {
         if let Some(body) = b.d.parts[&inst.ty].body {
             let (a, c) = size(body, inst.rot);
             let (x, y) = add(inst.at, rotate(b.d.parts[&inst.ty].offset, inst.rot));
-            write!(s,r##"<rect x="{}" y="{}" width="{}" height="{}" stroke="#e2e7ec" stroke-width=".05" fill="none"/>"##,mm(x-a/2),mm(y-c/2),mm(a),mm(c)).unwrap()
+            write!(s,r##"<rect x="{}" y="{}" width="{}" height="{}" stroke="#e2e7ec" stroke-width=".05" fill="none"{}/>"##,mm(x-a/2),mm(y-c/2),mm(a),mm(c),if inst.back() { " stroke-dasharray=\".3 .2\"" } else { "" }).unwrap()
         }
         let (dx, dy) = if inst.rot % 2 == 0 {
             (0, -970000)
@@ -466,7 +484,7 @@ pub fn preview(b: &Board, svg: &str, ir: &str, intent: bool, order: &str) -> Str
         b.d.top.nets.len()
     );
     include_str!("preview.html")
-        .replace("@intent@", if intent { "TPI1 PASS · " } else { "" })
+        .replace("@intent@", if intent { "TPI2 PASS · " } else { "" })
         .replace("@board@", &b.d.name)
         .replace("@layers@", &buttons)
         .replace("@nets@", &nets)

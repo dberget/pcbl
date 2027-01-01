@@ -389,8 +389,9 @@ pub fn word(text: &str) -> String {
     out.into()
 }
 /// Lines for the pads and holes, and the numbers that have copper. On a board, the
-/// angle of a pad has that of its part in it, which is `turn`.
-pub fn pads(node: &Node, turn: i128) -> Result<(Vec<String>, Vec<String>)> {
+/// angle of a pad has that of its part in it, which is `turn`. A part on the back is
+/// mirrored there, from top to bottom, and has its layers swapped.
+pub fn pads(node: &Node, turn: i128, back: bool) -> Result<(Vec<String>, Vec<String>)> {
     let (mut lines, mut seen) = (vec![], vec![]);
     for g in &node.items()[1..] {
         let copper = g.tag().starts_with("fp_")
@@ -434,7 +435,9 @@ pub fn pads(node: &Node, turn: i128) -> Result<(Vec<String>, Vec<String>)> {
             ensure!(plain, "{name} has a slot or an offset hole");
             hole = length(d.at(1))?
         }
-        let spot = format!("({}, {}) mm", mm(length(at[0])?), mm(length(at[1])?));
+        let y = length(at[1])?;
+        let y = if back { -y } else { y };
+        let spot = format!("({}, {}) mm", mm(length(at[0])?), mm(y));
         if hole_only {
             ensure!(shape == "circle" && w == h, "A locating hole is not round");
             lines.push(format!("hole at {spot} diameter {} mm;", mm(hole)));
@@ -465,11 +468,16 @@ pub fn pads(node: &Node, turn: i128) -> Result<(Vec<String>, Vec<String>)> {
         };
         if kind == "thru_hole" {
             write!(form, " drill {} mm", mm(hole))?
-        } else if copper.iter().eq(["B.Cu"].iter()) {
+        } else if copper
+            .iter()
+            .eq([if back { "F.Cu" } else { "B.Cu" }].iter())
+        {
             form += " back"
         } else {
             ensure!(
-                copper.iter().eq(["F.Cu"].iter()),
+                copper
+                    .iter()
+                    .eq([if back { "B.Cu" } else { "F.Cu" }].iter()),
                 "{name} is on unexpected layers"
             )
         }
@@ -479,14 +487,15 @@ pub fn pads(node: &Node, turn: i128) -> Result<(Vec<String>, Vec<String>)> {
     Ok((lines, seen))
 }
 /// The part's outline from the fabrication drawing, as a rectangle.
-pub fn body(node: &Node) -> Result<String> {
+pub fn body(node: &Node, back: bool) -> Result<String> {
+    let fab = if back { "B.Fab" } else { "F.Fab" };
     let (mut xs, mut ys): (Vec<i64>, Vec<i64>) = (vec![], vec![]);
     let pair = |v: Vec<&str>| -> Result<(i64, i64)> {
         ensure!(v.len() == 2, "a drawing has a point without two numbers");
         Ok((length(v[0])?, length(v[1])?))
     };
     for g in &node.items()[1..] {
-        if !g.all("layer").next().is_some_and(|l| l.at(1) == "F.Fab") {
+        if !g.all("layer").next().is_some_and(|l| l.at(1) == fab) {
             continue;
         }
         let mut add = |(x, y): (i64, i64)| {
@@ -522,6 +531,7 @@ pub fn body(node: &Node) -> Result<String> {
     if l == r || t == b {
         return Ok(NO_BODY.into());
     }
+    let (t, b) = if back { (-b, -t) } else { (t, b) };
     // An odd sum would put the center on half a nanometre, so grow by one.
     let (r, b) = (r + (l + r).rem_euclid(2), b + (t + b).rem_euclid(2));
     let (x, y) = ((l + r) / 2, (t + b) / 2);
@@ -623,7 +633,7 @@ pub fn part(a: &Asked) -> Result<String> {
         bail!("{short} fits several packages. Add --footprint Library:Name.{hint}")
     }
     let (package, node) = footprint(&folder(&a.footprints, "footprints")?, &package)?;
-    let made = pads(&node, 0).and_then(|p| Ok((p, body(&node)?)));
+    let made = pads(&node, 0, false).and_then(|p| Ok((p, body(&node, false)?)));
     let ((lines, copper), body) =
         made.with_context(|| format!("{short} cannot be used with footprint {package}"))?;
     let alias = a.alias.clone().unwrap_or_else(|| word(short));
