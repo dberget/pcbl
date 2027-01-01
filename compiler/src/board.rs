@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Expand blocks, resolve pin aliases and elaborate the physical board.
 use crate::lang::*;
-use anyhow::{ensure, Context, Result};
+use anyhow::{bail, ensure, Context, Result};
 use std::collections::BTreeMap as Map;
 
 pub fn add(a: Pt, b: Pt) -> Pt {
@@ -58,7 +58,18 @@ pub enum Shape {
     Pad(usize),
     Trace(Vec<Pt>),
     Via,
-    Fill,
+    /// A piece of a pour, by its place in `pours`.
+    Fill(usize),
+}
+#[derive(Clone)]
+pub struct Pour {
+    pub net: usize,
+    pub layer: usize,
+    /// Pads are joined fully, without spokes.
+    pub solid: bool,
+    /// Its corners, or none for the whole layer.
+    pub area: Vec<Pt>,
+    pub site: Site,
 }
 pub struct Feature {
     pub site: Site,
@@ -96,7 +107,8 @@ pub struct Board<'a> {
     pub warm: Map<usize, i128>,
     pub layers: usize,
     lookup: Map<String, usize>,
-    pub pours: Vec<(usize, usize, bool, Site)>,
+    /// Where two meet, the first takes the place.
+    pub pours: Vec<Pour>,
     pub bypasses: Vec<(usize, usize, i64, usize)>,
 }
 impl Board<'_> {
@@ -162,6 +174,18 @@ impl Board<'_> {
             .map_or(0, |p| p.1)
     }
     fn point(&self, q: &Point, prefix: &str, origin: Pt, net: usize) -> Result<Pt> {
+        let pt = self.corner(q, prefix, origin, net)?;
+        ensure!(
+            pt.0 >= 0 && pt.1 >= 0 && pt.0 <= self.d.size.0 && pt.1 <= self.d.size.1,
+            "point {} is outside the board, which is {} x {} mm",
+            crate::explain::spot(pt),
+            crate::explain::mm(self.d.size.0),
+            crate::explain::mm(self.d.size.1)
+        );
+        Ok(pt)
+    }
+    /// A point that may also be outside of the board.
+    fn corner(&self, q: &Point, prefix: &str, origin: Pt, net: usize) -> Result<Pt> {
         let turn = self.turn(prefix);
         let axis = |a: &Axis| -> Result<i64> {
             match a {
@@ -173,7 +197,7 @@ impl Board<'_> {
                 }
             }
         };
-        let pt = match q {
+        Ok(match q {
             Point::Pin(p) => {
                 let key = format!("{prefix}{p}");
                 ensure!(
@@ -183,15 +207,7 @@ impl Board<'_> {
                 self.center(&key)?
             }
             Point::XY(a, b) => add(origin, rotate((axis(a)?, axis(b)?), turn)),
-        };
-        ensure!(
-            pt.0 >= 0 && pt.1 >= 0 && pt.0 <= self.d.size.0 && pt.1 <= self.d.size.1,
-            "point {} is outside the board, which is {} x {} mm",
-            crate::explain::spot(pt),
-            crate::explain::mm(self.d.size.0),
-            crate::explain::mm(self.d.size.1)
-        );
-        Ok(pt)
+        })
     }
     fn assign(&mut self, k: &str, n: usize, reason: usize) -> Result<()> {
         let i = self.lookup(k)?;
@@ -579,10 +595,32 @@ pub fn elaborate(d: &Design) -> Result<Board<'_>> {
                     Copper::Via(_, q, w, h) => {
                         (Shape::Via, b.point(q, prefix, *origin, net)?, *w, *h, 0)
                     }
-                    Copper::Pour(_, f, solid) => {
-                        let j = face(f)?;
-                        ensure!(!b.pours.iter().any(|p| p.1 == j), "{f} already has a pour");
-                        b.pours.push((net, j, *solid, *site));
+                    Copper::Pour(_, f, solid, area) => {
+                        let layer = face(f)?;
+                        if let Some(p) = b
+                            .pours
+                            .iter()
+                            .find(|p| p.layer == layer && p.area.is_empty())
+                        {
+                            bail!(
+                                "the pour of {} already has all of {f}. Write this one before it, as the first takes the place",
+                                b.names[p.net]
+                            )
+                        }
+                        let area = area
+                            .iter()
+                            .map(|q| b.corner(q, prefix, *origin, net))
+                            .collect::<Result<Vec<_>>>()?;
+                        if !area.is_empty() {
+                            crate::area::check(&area)?
+                        }
+                        b.pours.push(Pour {
+                            net,
+                            layer,
+                            solid: *solid,
+                            area,
+                            site: *site,
+                        });
                         return Ok(());
                     }
                 };

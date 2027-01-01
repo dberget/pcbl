@@ -147,7 +147,7 @@ pub fn kicad(cli: &Path, folder: &Path, pcb: &Path, source: &str) -> Result<Vec<
     ];
     let rules: Vec<String> = rules.iter().map(|(k, v)| format!("\"{k}\":{v}")).collect();
     let project = format!(
-        "{{\"board\":{{\"design_settings\":{{\"rules\":{{{}}}}}}},\"net_settings\":{{\"classes\":[{{\"name\":\"Default\",\"clearance\":{gap},\"track_width\":0.2,\"via_diameter\":0.6,\"via_drill\":0.3}}]}},\"meta\":{{\"filename\":\"board.kicad_pro\",\"version\":3}}}}",
+        "{{\"board\":{{\"design_settings\":{{\"rules\":{{{}}}}}}},\"net_settings\":{{\"classes\":[{{\"name\":\"Default\",\"priority\":2147483647,\"clearance\":{gap},\"track_width\":0.2,\"via_diameter\":0.6,\"via_drill\":0.3}}],\"meta\":{{\"version\":4}}}},\"meta\":{{\"filename\":\"board.kicad_pro\",\"version\":3}}}}",
         rules.join(",")
     );
     fs::write(pcb.with_extension("kicad_pro"), project).map_err(|e| e.to_string())?;

@@ -275,8 +275,22 @@ and vias of one net can meet anywhere. The center line of a track, or the center
 via or pad, has to reach the other copper. Contact at the rim only is an error.
 
 A `pour` fills the rest of a layer with one net. Pads are joined to it by four
-spokes, or fully with `pour GND on B.Cu solid;`. A layer can have one. The KiCad
-file has the copper that was checked, so do not refill it there.
+spokes, or fully with `pour GND on B.Cu solid;`. The KiCad file has the copper that was
+checked, so do not refill it there.
+
+A pour can also fill a part of a layer, as a rectangle or with any outline that does not
+cross itself. Its corners can follow pins, as in routes:
+
+```pcbl
+pour V5 on F.Cu from (2, 3) mm to (10, 8) mm;
+pour VIN on F.Cu in (12, 3) mm -> (18, 3) mm -> (18, 9) mm solid;
+pour SW on B.Cu from (L1.1.x - 2 mm, L1.1.y - 1 mm) to (U1.SW.x + 1 mm, U1.SW.y + 1 mm);
+pour GND on F.Cu;
+```
+
+Where pours meet, the one written first takes the place and the next keeps its clearance,
+also if both are of one net. So write the one for the whole layer last. Slanted sides are
+filled in steps of at most 0.2 mm that stay inside the outline.
 
 The compiler can also choose coordinates. See [INTENT.md](compiler/INTENT.md).
 
@@ -532,14 +546,15 @@ at once and where to find them:
 ```text
 a part is on the back of the board · C36, R7, C32 and 50 more
 a track is curved · (152.494224, 93.454224), (152.996446, 99.103554) and 177 more
-a zone covers only a part of the board · GND on F.Cu
+an area keeps zones out · F.Cu B.Cu
 ```
 
 - Names change where they have to: `/SDA` becomes `SDA`, with the old name behind it.
 - KiCad's clearances come from the `.kicad_pro` file next to the board. Without one, 0.2 mm
   is used. The other limits in `fab` are the least on the board, so put your factory's there.
-- A zone over the whole board becomes a `pour`. PCBL fills it in its own way, so only its
-  net and layer are the same.
+- Zones become pours, in the order of their priorities. PCBL fills them in its own way, so
+  only the net, layer and outline are the same.
+- Tracks that end at the rim of a pad are taken over, but `build` refuses them.
 - Solder mask, paste, text and drawings are not taken over or compared.
 - KiCad has no voltages. Without them the electrical checks have little to go by.
 
@@ -578,7 +593,7 @@ anymore. Rules of the circuit still are.
 ## Not supported yet
 
 - Curved tracks, slots and custom pad shapes.
-- Pours over part of a layer.
+- Areas that pours have to stay out of, and pours with curved outlines or holes in them.
 - Boards that are not rectangles.
 - Text on the board.
 - Parts on the back of the board, or at other angles than quarter turns.

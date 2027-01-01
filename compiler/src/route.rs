@@ -2,6 +2,7 @@
 //! Deterministic rectilinear A* on pad coordinates and a bounded routing grid.
 //! All emitted features go through the same downstream checks as manual copper.
 use crate::{
+    area,
     board::*,
     geometry::{bounds, meets, Seg},
     lang::{Pt, RouteSpec, Site},
@@ -546,10 +547,30 @@ fn together(b: &mut Board, jobs: &[(usize, Site, &RouteSpec)]) -> Result<bool> {
 /// a via.
 fn stitch(b: &mut Board, net: usize, site: Site, spec: &RouteSpec) -> Result<()> {
     let job = wish(b, net, spec)?;
-    let planes: BTreeSet<_> = b.pours.iter().filter(|p| p.0 == net).map(|p| p.1).collect();
+    let radius = via(b).radius;
+    // Whether a pour of this net is there, with room for copper of this radius.
+    let poured = |b: &Board, p: Pt, face: usize, r: i64| {
+        let first = b.pours.iter().filter(|q| q.layer == face).find(|q| {
+            let m = if q.net == net {
+                r
+            } else {
+                r + b.limits[net].1.max(b.limits[q.net].1)
+            };
+            let around = [(0, 0), (-m, 0), (m, 0), (0, -m), (0, m)];
+            let mut inside = around
+                .iter()
+                .map(|&d| q.area.is_empty() || area::covers(&q.area, add(p, d)));
+            if q.net == net {
+                inside.all(|i| i)
+            } else {
+                inside.any(|i| i)
+            }
+        });
+        first.is_some_and(|q| q.net == net)
+    };
     for i in 0..b.lands.len() {
         let pad = &b.features[i];
-        if pad.net != net || pad.faces(b.layers).any(|f| planes.contains(&f)) {
+        if pad.net != net || pad.faces(b.layers).any(|f| poured(b, pad.at, f, 0)) {
             continue;
         }
         let grid = Grid::new(b, net, job.width, job.prefer, &job.avoid);
@@ -564,7 +585,7 @@ fn stitch(b: &mut Board, net: usize, site: Site, spec: &RouteSpec) -> Result<()>
             .seek(
                 &starts,
                 |_| 0,
-                |p, u| planes.contains(&u.face) || known.contains(&p),
+                |p, u| poured(b, p, u.face, radius) || known.contains(&p),
                 1,
                 STITCH,
             )
@@ -627,7 +648,7 @@ pub fn solve(b: &mut Board) -> Result<()> {
         return Ok(());
     }
     let manual: BTreeSet<_> = b.features[b.lands.len()..].iter().map(|f| f.net).collect();
-    let poured: BTreeSet<_> = b.pours.iter().map(|p| p.0).collect();
+    let poured: BTreeSet<_> = b.pours.iter().map(|p| p.net).collect();
     ensure!(
         !specs.contains_key("all") || !b.d.top.nets.iter().any(|n| n.name == "all"),
         "ambiguous route all: rename net all"
@@ -752,7 +773,7 @@ pub fn plan(b: &Board, start: usize) -> Option<serde_json::Value> {
         if b.features[b.lands.len()..start]
             .iter()
             .any(|f| f.net == net)
-            || b.pours.iter().any(|p| p.0 == net)
+            || b.pours.iter().any(|p| p.net == net)
         {
             continue;
         }

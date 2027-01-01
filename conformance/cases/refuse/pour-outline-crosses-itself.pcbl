@@ -1,0 +1,25 @@
+// expect: fail touches itself
+
+fab Example_2L {
+    min_trace_width:  0.3 mm;
+    min_clearance:    0.3 mm;
+    min_via_drill:    0.3 mm;
+    min_annular_ring: 0.15 mm;
+    copper_layers:    2;
+}
+
+part Pad {
+    kind: connector;
+    pin 1: Passive;
+    pad 1 at (0, 0) mm rect 1 x 1 mm;
+}
+
+circuit Pour {
+    size <= 20 x 20 mm;
+    use A: Pad; use B: Pad;
+    net V5 { A.1, B.1 }
+}
+layout Pour 20 x 20 mm {
+    place A at (3, 3) mm; place B at (8, 8) mm;
+    pour V5 on F.Cu in (1, 1) mm -> (9, 9) mm -> (9, 1) mm -> (1, 9) mm;
+}

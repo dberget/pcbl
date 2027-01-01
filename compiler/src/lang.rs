@@ -92,7 +92,9 @@ pub enum Point {
 pub enum Copper {
     Route(String, i64, String, Vec<Point>),
     Via(String, Point, i64, i64),
-    Pour(String, String, bool),
+    /// The net, the layer, whether pads are joined fully, and the corners of its
+    /// area. Without corners it is the whole layer.
+    Pour(String, String, bool, Vec<Point>),
 }
 #[derive(Clone, Debug)]
 pub enum Goal {
@@ -483,6 +485,40 @@ impl Parser {
         let y = self.axis()?;
         self.need(")")?;
         Ok(Point::XY(x, y))
+    }
+    /// The corners of a part of a layer, or none for all of it.
+    fn area(&mut self) -> Result<Vec<Point>> {
+        // A pin stands for its place only, so it can be of any net.
+        let corner = |s: &mut Self| -> Result<(Axis, Axis)> {
+            Ok(match s.point()? {
+                Point::Pin(p) => (Axis::Pin(p.clone(), 0, 0), Axis::Pin(p, 1, 0)),
+                Point::XY(x, y) => (x, y),
+            })
+        };
+        let corners = if self.eat("from") {
+            let (l, t) = corner(self)?;
+            self.need("to")?;
+            let (r, b) = corner(self)?;
+            vec![
+                (l.clone(), t.clone()),
+                (r.clone(), t),
+                (r, b.clone()),
+                (l, b),
+            ]
+        } else if self.eat("in") {
+            let mut v = vec![corner(self)?];
+            while self.eat("->") {
+                v.push(corner(self)?)
+            }
+            ensure!(
+                v.len() > 2,
+                "the area of a pour needs at least three corners"
+            );
+            v
+        } else {
+            vec![]
+        };
+        Ok(corners.into_iter().map(|(x, y)| Point::XY(x, y)).collect())
     }
     fn volts(&mut self) -> Result<Range> {
         let a = Self::signed(&self.num()?, 1000000)?;
@@ -1069,8 +1105,9 @@ impl Parser {
                         let n = self.id()?;
                         self.need("on")?;
                         let face = self.path()?;
+                        let area = self.area()?;
                         let solid = self.eat("solid");
-                        s.copper.push((site, Copper::Pour(n, face, solid)))
+                        s.copper.push((site, Copper::Pour(n, face, solid, area)))
                     }
                     "rule" if logical => {
                         let r = self.id()?;

@@ -296,17 +296,29 @@ pub fn kicad(b: &Board) -> String {
                 uid()
             )
             .unwrap(),
-            Shape::Fill => {}
+            Shape::Fill(_) => {}
         }
     }
     // The scan bands are cached copper of one zone per layer.
-    for &(net, face, solid, _) in &b.pours {
-        let layer = layer_name(face, b.layers);
+    for (i, p) in b.pours.iter().enumerate() {
+        let (net, solid) = (p.net, p.solid);
+        let layer = layer_name(p.layer, b.layers);
         let (width, gap) = b.limits[net];
         let e = b.d.edge.unwrap_or(300000);
-        let outline = rect((e, e), (b.d.size.0 - e, b.d.size.1 - e));
-        writeln!(s,"(zone (net {}) (net_name \"{}\") (layer \"{layer}\") {} (hatch edge 0.5) (connect_pads{} (clearance {})) (min_thickness {}) (filled_areas_thickness no) (fill yes (thermal_gap 0.25) (thermal_bridge_width {})) (polygon {outline})",net+1,b.names[net],uid(),if solid {" yes"} else {""},mm(gap),mm(width),mm(width)).unwrap();
-        for path in contours(b, net, face, width) {
+        let outline = if p.area.is_empty() {
+            rect((e, e), (b.d.size.0 - e, b.d.size.1 - e))
+        } else {
+            let v: Vec<_> = p.area.iter().map(|&q| format!("(xy {})", xy(q))).collect();
+            format!("(pts {})", v.join(" "))
+        };
+        // KiCad fills the highest first.
+        let later = b.pours[i + 1..].iter().filter(|q| q.layer == p.layer);
+        let priority = match later.count() {
+            0 => String::new(),
+            n => format!(" (priority {n})"),
+        };
+        writeln!(s,"(zone (net {}) (net_name \"{}\") (layer \"{layer}\") {} (hatch edge 0.5){priority} (connect_pads{} (clearance {})) (min_thickness {}) (filled_areas_thickness no) (fill yes (thermal_gap 0.25) (thermal_bridge_width {})) (polygon {outline})",net+1,b.names[net],uid(),if solid {" yes"} else {""},mm(gap),mm(width),mm(width)).unwrap();
+        for path in contours(b, i, width) {
             write!(s, " (filled_polygon (layer \"{layer}\") (pts").unwrap();
             for p in path {
                 write!(s, " (xy {})", xy(p)).unwrap()
@@ -378,7 +390,7 @@ pub fn svg(b: &Board) -> String {
                 }
                 _ => {
                     let (a, _) = bounds(f);
-                    let opacity = if matches!(f.shape, Shape::Fill) {
+                    let opacity = if matches!(f.shape, Shape::Fill(_)) {
                         ".32"
                     } else {
                         "1"
@@ -467,11 +479,11 @@ pub fn preview(b: &Board, svg: &str, ir: &str, intent: bool, order: &str) -> Str
 // KiCad treats separate filled polygons as separate islands. Join the
 // clockwise band boundaries at a spanning tree of full-width seams.
 // Other shared edges remain doubled cuts around holes, with zero area.
-pub fn contours(b: &Board, net: usize, face: usize, width: i64) -> Vec<Vec<Pt>> {
+pub fn contours(b: &Board, pour: usize, width: i64) -> Vec<Vec<Pt>> {
     let bands: Vec<_> = b
         .features
         .iter()
-        .filter(|f| matches!(f.shape, Shape::Fill) && f.net == net && f.layer == face)
+        .filter(|f| matches!(f.shape, Shape::Fill(i) if i == pour))
         .map(bounds)
         .collect();
     let mut links = vec![Vec::new(); bands.len()];

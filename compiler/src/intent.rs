@@ -84,7 +84,7 @@ pub fn evidence(b: &Board, order: &[usize], start: usize, route: &str) -> Result
         if b.features[b.lands.len()..start]
             .iter()
             .any(|f| f.net == net)
-            || b.pours.iter().any(|p| p.0 == net)
+            || b.pours.iter().any(|p| p.net == net)
         {
             continue;
         }

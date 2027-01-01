@@ -74,7 +74,8 @@ struct Copper {
     holes: Vec<(Pt, i64)>,
     tracks: Vec<Track>,
     vias: Vec<Via>,
-    pours: BTreeSet<(String, String)>,
+    /// Net, layer and corners.
+    pours: Vec<(String, String, Vec<Pt>)>,
 }
 struct Pad {
     part: usize,
@@ -200,25 +201,16 @@ impl Copper {
             .all("zone")
             .filter(|z| z.all("keepout").next().is_none())
         {
-            for l in layers(z) {
-                let mut faces = vec![l];
-                if l == "F&B.Cu" {
-                    faces = vec!["F.Cu", "B.Cu"]
-                }
-                let net = nets.of(z);
-                let net = if net.is_empty() {
-                    words(z, "net_name").concat()
-                } else {
-                    net
-                };
-                c.pours
-                    .extend(faces.into_iter().map(|l| (net.clone(), l.to_string())))
+            for l in spread(z, &faces(root)) {
+                let area = z.all("polygon").next().context("a zone has no outline")?;
+                c.pours.push((nets.of(z), l.into(), corners(area)?))
             }
         }
         Ok(c)
     }
     /// One line for each thing, in an order that says nothing.
-    fn lines(&self, origin: Pt, name: impl Fn(&str) -> String) -> Vec<String> {
+    fn lines(&self, edge: (Pt, Pt), inset: i64, name: impl Fn(&str) -> String) -> Vec<String> {
+        let origin = edge.0;
         let spot = |p: Pt| spot((p.0 - origin.0, p.1 - origin.1));
         let mut v = vec![];
         for p in &self.pads {
@@ -261,8 +253,14 @@ impl Copper {
                 name(&w.net)
             ))
         }
-        for (net, l) in &self.pours {
-            v.push(format!("pour of {} on {l}", name(net)))
+        for (net, l, area) in &self.pours {
+            let area = if whole(area, edge, inset) {
+                String::new()
+            } else {
+                let v: Vec<_> = area.iter().map(|&p| spot(p)).collect();
+                format!(" in {}", v.join(" -> "))
+            };
+            v.push(format!("pour of {} on {l}{area}", name(net)))
         }
         v.sort();
         v
@@ -358,28 +356,68 @@ fn corners(n: &Node) -> Result<Vec<Pt>> {
     Ok(v)
 }
 
-/// The pours, with whether they join pads fully, and what is wrong with the rest.
-fn pours(
-    root: &Node,
-    (lo, hi): (Pt, Pt),
-    nets: &Nets,
-    no: &mut Refused,
-) -> Result<BTreeMap<String, (String, bool)>> {
-    // How far a pour may stay from the edge and still be one of the whole board.
-    const INSET: i64 = 1_000_000;
-    let mut all = BTreeMap::new();
+/// The copper layers of the board, from the front to the back.
+fn faces(root: &Node) -> Vec<&str> {
+    root.all("layers").next().map_or(vec![], |l| {
+        let names = l.items()[1..].iter().map(|n| n.at(1));
+        names.filter(|n| n.ends_with(".Cu")).collect()
+    })
+}
+/// The copper layers that a zone is on.
+fn spread<'a>(zone: &'a Node, all: &[&'a str]) -> Vec<&'a str> {
+    let mut v = vec![];
+    for l in layers(zone) {
+        match l {
+            "*.Cu" => v.extend(all),
+            "F&B.Cu" => v.extend(["F.Cu", "B.Cu"]),
+            l if l.ends_with(".Cu") => v.push(l),
+            _ => {}
+        }
+    }
+    v
+}
+/// Whether an outline is a rectangle around all of the board, or up to `inset` less.
+fn whole(v: &[Pt], (lo, hi): (Pt, Pt), inset: i64) -> bool {
+    let xs: BTreeSet<_> = v.iter().map(|p| p.0).collect();
+    let ys: BTreeSet<_> = v.iter().map(|p| p.1).collect();
+    v.len() == 4
+        && xs.len() == 2
+        && ys.len() == 2
+        && (0..4).all(|i| {
+            let (a, b) = (v[i], v[(i + 1) % 4]);
+            (a.0 == b.0) != (a.1 == b.1)
+        })
+        && *xs.first().unwrap() <= lo.0 + inset
+        && *ys.first().unwrap() <= lo.1 + inset
+        && *xs.last().unwrap() >= hi.0 - inset
+        && *ys.last().unwrap() >= hi.1 - inset
+}
+/// How far a pour may stay from the edge and still be one of the whole board.
+const INSET: i64 = 1_000_000;
+
+struct Pour {
+    net: String,
+    layer: String,
+    solid: bool,
+    /// None if it is the whole layer.
+    area: Vec<Pt>,
+}
+/// The pours in the order in which KiCad fills them, and what is wrong with the rest.
+fn pours(root: &Node, edge: (Pt, Pt), nets: &Nets, no: &mut Refused) -> Result<Vec<Pour>> {
+    let all = faces(root);
+    let mut found = vec![];
     let mut areas = vec![];
     for z in root.all("zone") {
-        let faces = layers(z);
+        let on = spread(z, &all);
         let net = nets.of(z);
-        let what = format!("{net} on {}", faces.join(" "));
+        let what = format!("{net} on {}", on.join(" "));
         if let Some(k) = z.all("keepout").next() {
             if words(k, "copperpour").concat() == "not_allowed" {
-                areas.push(faces.join(" "))
+                areas.push(on.join(" "))
             }
             continue;
         }
-        if !faces.iter().any(|l| l.ends_with(".Cu")) {
+        if on.is_empty() {
             continue;
         }
         if net.is_empty() {
@@ -404,47 +442,50 @@ fn pours(
             continue;
         }
         let polygons: Vec<_> = z.all("polygon").collect();
-        let whole = match polygons[..] {
-            [p] => {
-                let v = corners(p)?;
-                let xs: BTreeSet<_> = v.iter().map(|p| p.0).collect();
-                let ys: BTreeSet<_> = v.iter().map(|p| p.1).collect();
-                v.len() == 4
-                    && xs.len() == 2
-                    && ys.len() == 2
-                    && (0..4).all(|i| {
-                        let (a, b) = (v[i], v[(i + 1) % 4]);
-                        (a.0 == b.0) != (a.1 == b.1)
-                    })
-                    && *xs.first().unwrap() <= lo.0 + INSET
-                    && *ys.first().unwrap() <= lo.1 + INSET
-                    && *xs.last().unwrap() >= hi.0 - INSET
-                    && *ys.last().unwrap() >= hi.1 - INSET
-            }
-            _ => false,
+        let [p] = polygons[..] else {
+            no.add("a zone has holes in its outline", what);
+            continue;
         };
-        if !whole {
-            no.add("a zone covers only a part of the board", what);
+        let Ok(mut area) = corners(p) else {
+            no.add("a zone has a curved outline", what);
+            continue;
+        };
+        if let Err(e) = crate::area::check(&area) {
+            no.add(format!("{e:#}"), what);
             continue;
         }
-        for l in faces {
-            let (one, two) = ([l], ["F.Cu", "B.Cu"]);
-            for l in if l == "F&B.Cu" { &two[..] } else { &one[..] } {
-                if all
-                    .insert(l.to_string(), (net.clone(), join == "yes"))
-                    .is_some()
-                {
-                    no.add("a layer has more than one zone", l.to_string())
-                }
-            }
+        if whole(&area, edge, INSET) {
+            area.clear()
+        }
+        let first = words(z, "priority");
+        let first: u32 = first.first().map_or(Ok(0), |p| p.parse())?;
+        for l in on {
+            let pour = Pour {
+                net: net.clone(),
+                layer: l.into(),
+                solid: join == "yes",
+                area: area.clone(),
+            };
+            found.push((std::cmp::Reverse(first), area.is_empty(), pour))
         }
     }
-    if !all.is_empty() {
+    found.sort_by_key(|p| (p.0, p.1));
+    let found: Vec<_> = found.into_iter().map(|p| p.2).collect();
+    for (i, p) in found.iter().enumerate() {
+        let full = |q: &Pour| q.layer == p.layer && q.area.is_empty();
+        if found[..i].iter().any(full) {
+            no.add(
+                "a zone lies under one of the whole board",
+                format!("{} on {}", p.net, p.layer),
+            )
+        }
+    }
+    if !found.is_empty() {
         for a in areas {
             no.add("an area keeps zones out", a)
         }
     }
-    Ok(all)
+    Ok(found)
 }
 
 /// The clearance of each net, from the project next to the board.
@@ -656,11 +697,7 @@ pub fn import(path: &Path, name: Option<String>) -> Result<(String, Vec<String>)
     });
     let (lo, hi) = edge;
 
-    let faces: Vec<_> = root.all("layers").next().map_or(vec![], |l| {
-        let names = l.items()[1..].iter().map(|n| n.at(1));
-        names.filter(|n| n.ends_with(".Cu")).collect()
-    });
-    let count = faces.len();
+    let count = faces(&root).len();
     if !(2..=32).contains(&count) || count % 2 != 0 {
         no.add(
             format!("the board has {count} copper layers"),
@@ -1051,12 +1088,16 @@ pub fn import(path: &Path, name: Option<String>) -> Result<(String, Vec<String>)
             mm(v.drill)
         )?
     }
-    for (l, (net, solid)) in &pours {
+    for p in &pours {
+        let area: Vec<_> = p.area.iter().map(|&q| here(q)).collect();
         writeln!(
             o,
-            "    pour {} on {l}{};",
-            called[net],
-            if *solid { " solid" } else { "" }
+            "    pour {} on {}{}{}{};",
+            called[&p.net],
+            p.layer,
+            if area.is_empty() { "" } else { " in " },
+            area.join(" -> "),
+            if p.solid { " solid" } else { "" }
         )?
     }
     o += "}\n";
@@ -1064,10 +1105,13 @@ pub fn import(path: &Path, name: Option<String>) -> Result<(String, Vec<String>)
     // Back to KiCad, and compare.
     let d = lang::parse(&o, None).context("the board cannot be written in PCBL")?;
     let b = board::elaborate(&d).context("PCBL does not accept this board")?;
+    // PCBL draws a pour of the whole layer up to the clearance of the edge.
+    let (size, inset) = (d.size, INSET.max(classes.edge));
     let again = export::kicad(&b);
     let again = expression(&again, 0)?;
-    let new = Copper::read(&again, &Nets::read(&again))?.lines((0, 0), str::to_string);
-    let old = copper.lines(lo, |n| called.get(n).cloned().unwrap_or_default());
+    let new =
+        Copper::read(&again, &Nets::read(&again))?.lines(((0, 0), size), inset, str::to_string);
+    let old = copper.lines(edge, inset, |n| called.get(n).cloned().unwrap_or_default());
     if old != new {
         let differ = |a: &[String], b: &[String]| {
             let v: Vec<_> = a

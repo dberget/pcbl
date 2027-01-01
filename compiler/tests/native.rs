@@ -544,8 +544,14 @@ fn import_from_kicad() {
     };
     let (ok, text, said) = run(&good.replace(EDGE, &zone("120")));
     assert!(ok && text.contains("pour SDA on B.Cu;"), "{said}");
+    // A part of the layer, and one over it that KiCad fills first.
+    let small = zone("110").replace("(fill yes)", "(priority 3) (fill yes)");
+    let (ok, text, said) = run(&good.replace(EDGE, &(zone("120").replace(EDGE, "") + &small)));
+    let both = "pour SDA on B.Cu in (0, 0) mm -> (10, 0) mm -> (10, 12) mm -> (0, 12) mm;\n    pour SDA on B.Cu;";
+    assert!(ok && text.contains(both), "{said}{text}");
     for (from, to, says) in [
-        (EDGE, zone("110"), "a zone covers only a part of the board · /SDA on B.Cu"),
+        (EDGE, zone("110").replace("(xy 110 62)", "(xy 90 55)"), "touches itself"),
+        (EDGE, zone("110").replace("(xy 110 62)", "(arc (start 110 50) (mid 112 56) (end 110 62))"), "a zone has a curved outline"),
         (EDGE, zone("120").replace("fill yes", "fill"), "Fill all zones"),
         (EDGE, String::new(), "no edge"),
         (EDGE, EDGE.replace("gr_rect", "gr_circle"), "only rectangles"),
