@@ -154,8 +154,8 @@ pub fn files(b: &Board) -> Vec<(String, String)> {
     let mut out = vec![];
     for i in 1..=b.layers {
         let mut l = Layer::default();
-        for &(net, face, _, _) in b.pours.iter().filter(|p| p.1 == i) {
-            for path in export::contours(b, net, face, b.limits[net].0) {
+        for (k, p) in b.pours.iter().enumerate().filter(|(_, p)| p.layer == i) {
+            for path in export::contours(b, k, b.limits[p.net].0) {
                 l.area(&path)
             }
         }
@@ -164,7 +164,7 @@ pub fn files(b: &Board) -> Vec<(String, String)> {
                 Shape::Trace(pts) => l.line(pts, f.size.0),
                 Shape::Via => l.flash(f.at, (f.span(), f.span()), f.span() / 2),
                 Shape::Pad(_) => l.flash(f.at, f.size, f.corner),
-                Shape::Fill => {}
+                Shape::Fill(_) => {}
             }
         }
         let (name, side) = match i {

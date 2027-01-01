@@ -261,7 +261,14 @@ pub fn physical(b: &Board) -> Result<()> {
 // Scan rectangular bands around conservative keep-outs. Each emitted
 // rectangle becomes a separate connected feature, also in the KiCad export.
 pub fn fill(b: &mut Board) -> Result<()> {
-    for (net, layer, solid, site) in b.pours.clone() {
+    for (which, pour) in b.pours.clone().into_iter().enumerate() {
+        let Pour {
+            net,
+            layer,
+            solid,
+            area,
+            site,
+        } = pour;
         let (width, gap) = b.limits[net];
         let edge = b.d.edge.unwrap_or(300000);
         let (right, bottom) = (b.d.size.0 - edge, b.d.size.1 - edge);
@@ -269,19 +276,25 @@ pub fn fill(b: &mut Board) -> Result<()> {
         let up = |n: i64| n + n.rem_euclid(2);
         let down = |n: i64| n - n.rem_euclid(2);
         let (edge, right, bottom) = (up(edge), down(right), down(bottom));
-        let mut blocks = vec![];
+        let mut blocks = if area.is_empty() {
+            vec![]
+        } else {
+            crate::area::outside(&area, ((edge, edge), (right, bottom)))
+        };
         for ((x, y), d) in b.holes() {
             let m = d / 2 + b.gap();
             blocks.push((x - m, y - m, x + m, y + m));
         }
         blocks.extend(b.mounts().map(|(_, (a, c))| (a.0, a.1, c.0, c.1)));
         for f in &b.features {
-            if !f.faces(b.layers).contains(&layer) || matches!(f.shape, Shape::Fill) {
+            if !f.faces(b.layers).contains(&layer) {
                 continue;
             }
             let ((x, y), (u, v)) = bounds(f);
             let g = gap.max(b.limits[f.net].1);
-            if f.net != net {
+            // Also from an earlier pour of this net, as two zones that only touch
+            // may be parted in the factory.
+            if f.net != net || matches!(f.shape, Shape::Fill(_)) {
                 if let Shape::Trace(pts) = &f.shape {
                     let m = f.corner + g;
                     for seg in pts.windows(2) {
@@ -343,7 +356,7 @@ pub fn fill(b: &mut Board) -> Result<()> {
                     );
                     b.features.push(Feature {
                         site,
-                        shape: Shape::Fill,
+                        shape: Shape::Fill(which),
                         net,
                         layer,
                         at: ((x + end) / 2, (y + v) / 2),
@@ -360,7 +373,14 @@ pub fn fill(b: &mut Board) -> Result<()> {
             }
         }
         retain_attached_fill(b, before, net, layer, width);
-        ensure!(b.features.len() > before, "empty pour");
+        ensure!(
+            b.features.len() > before,
+            "{}:{}: empty pour · {} has no pad, via or track on {} that this pour can reach",
+            site.file,
+            site.line,
+            b.names[net],
+            crate::board::layer_name(layer, b.layers)
+        );
     }
     Ok(())
 }
@@ -424,7 +444,7 @@ pub fn lower(b: &Board, f: &Feature) -> Result<Group> {
     for face in f.faces(b.layers) {
         let seg = |a, b| Seg { a, b, r, face };
         let root = g.rows.len();
-        if matches!(f.shape, Shape::Fill) {
+        if matches!(f.shape, Shape::Fill(_)) {
             g.push(seg((l, t), (u, t)), 0);
             g.push(seg((u, t), (u, v)), 0);
             g.push(seg((u, v), (l, v)), 1);
@@ -444,7 +464,7 @@ pub fn lower(b: &Board, f: &Feature) -> Result<Group> {
                     continue;
                 }
                 let ends = match &o.shape {
-                    Shape::Fill => continue,
+                    Shape::Fill(_) => continue,
                     Shape::Trace(pts) => vec![pts[0], pts[pts.len() - 1]],
                     _ => vec![o.at],
                 };
@@ -504,7 +524,7 @@ pub fn covers(f: &Feature, p: Pt) -> bool {
 pub fn strong(a: &Feature, b: &Feature) -> bool {
     match &a.shape {
         Shape::Trace(pts) => pts.windows(2).any(|p| reaches(p[0], p[1], b)),
-        Shape::Fill => false,
+        Shape::Fill(_) => false,
         _ => covers(b, a.at),
     }
 }

@@ -125,14 +125,20 @@ pub fn freeze(src: &str, layout: Option<&str>) -> Result<String> {
                 mm(f.size.0),
                 mm(f.drill)
             )?,
-            Shape::Pad(_) | Shape::Fill => {}
+            Shape::Pad(_) | Shape::Fill(_) => {}
         }
     }
-    for (_, c) in &d.top.copper {
-        if let lang::Copper::Pour(net, face, solid) = c {
-            let solid = if *solid { " solid" } else { "" };
-            writeln!(o, "    pour {net} on {face}{solid};")?
-        }
+    for p in crate::board::elaborate(&d)?.pours {
+        let corners: Vec<_> = p.area.iter().map(|&q| at(q)).collect();
+        writeln!(
+            o,
+            "    pour {} on {}{}{}{};",
+            d.top.nets[p.net].name,
+            layer_name(p.layer, layers),
+            if corners.is_empty() { "" } else { " in " },
+            corners.join(" -> "),
+            if p.solid { " solid" } else { "" }
+        )?
     }
     o += "}";
     let out = format!("{}{o}{}", &text[..place.start], &text[place.end..]);

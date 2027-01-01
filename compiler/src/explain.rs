@@ -42,7 +42,7 @@ pub fn label(b: &Board, f: &Feature) -> String {
         Shape::Pad(k) => return pin(b, b.lands[k].pin),
         Shape::Trace(_) => "route",
         Shape::Via => "via",
-        Shape::Fill => "pour",
+        Shape::Fill(_) => "pour",
     };
     let block = if f.block.is_empty() {
         String::new()

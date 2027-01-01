@@ -99,7 +99,9 @@ pub fn pieces(b: &Board, net: usize) -> Result<Vec<Vec<usize>>> {
             left.retain(|&j| {
                 let (p, q) = rects[j];
                 let apart = p.0 > c.0 || q.0 < a.0 || p.1 > c.1 || q.1 < a.1;
-                let new = !apart && joint(&groups[i], &groups[j]).is_some();
+                let new = !apart
+                    && firm(b, &b.features[of[i]], &b.features[of[j]])
+                    && joint(&groups[i], &groups[j]).is_some();
                 if new {
                     piece.push(j)
                 }
@@ -110,6 +112,17 @@ pub fn pieces(b: &Board, net: usize) -> Result<Vec<Vec<usize>>> {
         all.push(piece.into_iter().map(|i| of[i]).collect())
     }
     Ok(all)
+}
+/// Whether two features of a net would hold together if they meet: more than rim on
+/// rim, and for two pieces of a pour a seam as wide as a track.
+fn firm(b: &Board, a: &Feature, c: &Feature) -> bool {
+    if matches!(a.shape, Shape::Fill(_)) && matches!(c.shape, Shape::Fill(_)) {
+        let ((l, u), (r, v)) = (bounds(a), bounds(c));
+        let dx = u.0.min(v.0) - l.0.max(r.0);
+        let dy = u.1.min(v.1) - l.1.max(r.1);
+        return dx.max(dy) >= b.limits[a.net].0;
+    }
+    strong(a, c) || strong(c, a)
 }
 fn joint(a: &Group, b: &Group) -> Option<(usize, usize)> {
     for (i, &s) in a.rows.iter().enumerate() {
@@ -176,17 +189,7 @@ pub fn prepare(
                 }
                 continue;
             }
-            if matches!(a.shape, Shape::Fill) && matches!(c.shape, Shape::Fill) {
-                let dx = u.0.min(v.0) - l.0.max(r.0);
-                let dy = u.1.min(v.1) - l.1.max(r.1);
-                if dx.max(dy) < b.limits[a.net].0 {
-                    continue;
-                }
-            }
-            if !(matches!(a.shape, Shape::Fill) && matches!(c.shape, Shape::Fill))
-                && !strong(a, c)
-                && !strong(c, a)
-            {
+            if !firm(b, a, c) {
                 continue;
             }
             if let Some((x, y)) = joint(&groups[i], &groups[j]) {
@@ -267,7 +270,7 @@ pub fn prepare(
             Shape::Pad(k) => ("pad", Some(b.pin_name(b.lands[*k].pin)), None),
             Shape::Trace(pts) => ("trace", None, Some(pts)),
             Shape::Via => ("via", None, None),
-            Shape::Fill => ("fill", None, None),
+            Shape::Fill(_) => ("fill", None, None),
         };
         let text = lines[usize::from(site.file == "layout")][site.line - 1].trim();
         let expanded = generated
@@ -305,7 +308,7 @@ pub fn prepare(
             Shape::Pad(_) => 1,
             Shape::Via => 2,
             Shape::Trace(_) => 0,
-            Shape::Fill => 3,
+            Shape::Fill(_) => 3,
         };
         let root = offsets[i];
         let end = if kind == 3 { root + 4 } else { 0 };
