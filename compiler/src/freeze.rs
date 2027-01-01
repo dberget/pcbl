@@ -99,7 +99,13 @@ pub fn freeze(src: &str, layout: Option<&str>) -> Result<String> {
     for (name, _, _) in &d.top.uses {
         if !fixed.contains_key(name) {
             let (p, turn) = d.top.places[name];
-            writeln!(o, "    place {name} at {} rotate {};", at(p), 90 * turn)?
+            writeln!(
+                o,
+                "    place {name} at {} rotate {}{};",
+                at(p),
+                turn % 4 * 90,
+                if turn > 3 { " back" } else { "" }
+            )?
         }
     }
     let layers = d.fab["copper_layers"] as usize;

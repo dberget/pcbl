@@ -55,6 +55,12 @@ pub fn bodies<'a>(b: &'a Board, errors: &mut Diagnostics) -> Vec<(&'a str, Area,
             errors.add(format!("{} has no body. Add one to part {}", p.name, p.ty));
             continue;
         };
+        if p.back() {
+            errors.add(format!(
+                "{} is on the back, where nothing may be if it is screwed to a print",
+                p.name
+            ))
+        }
         let (x, y) = size(body, p.rot);
         let at = add(p.at, rotate(part.offset, p.rot));
         parts.push((
@@ -67,7 +73,8 @@ pub fn bodies<'a>(b: &'a Board, errors: &mut Diagnostics) -> Vec<(&'a str, Area,
         ))
     }
     for (l, f) in b.lands.iter().zip(&b.features) {
-        if l.pad.back && matches!(f.shape, Shape::Pad(_)) {
+        if l.pad.back && matches!(f.shape, Shape::Pad(_)) && !b.instances[b.pins[l.pin].part].back()
+        {
             errors.add(format!(
                 "{} is on the back, where nothing may be if it is screwed to a print",
                 b.pin_name(l.pin)

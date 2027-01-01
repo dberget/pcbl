@@ -21,7 +21,7 @@ impl Case {
         let errors = String::from_utf8_lossy(&result.stderr);
         if expected.is_empty() {
             assert!(result.status.success(), "{errors}");
-            assert!(String::from_utf8_lossy(&result.stdout).contains("TPR2 PASS"))
+            assert!(String::from_utf8_lossy(&result.stdout).contains("TPR3 PASS"))
         } else {
             assert!(
                 !result.status.success() && errors.contains(expected),
@@ -535,6 +535,23 @@ fn import_from_kicad() {
     fs::write(&src, &text).unwrap();
     c.run("build", src.to_str().unwrap(), None, "");
 
+    // The same part on the back, as KiCad turns it over: mirrored from top to bottom.
+    let r1 = part("R1", "107 55", "0", "(net 1 \"/SDA\")", "");
+    let behind = r1.replace("\"F.", "\"B.").replace("107 55 0", "107 55 180");
+    let behind = behind
+        .replace("(at -1 0 0)", "(at -1 0 180)")
+        .replace("(at 1 0 0)", "(at 1 0 180)");
+    let (ok, text, said) = run(&good.replace(&r1, &behind));
+    assert!(
+        ok && text.contains("place R1 at (7, 5) mm rotate 0 back;"),
+        "{said}{text}"
+    );
+    assert_eq!(
+        text.matches("part R_0805").count(),
+        1,
+        "one part for both sides"
+    );
+
     let zone = |x: &str| {
         format!(
             r#"(zone (net 1) (net_name "/SDA") (layer "B.Cu") (connect_pads (clearance 0.2)) (fill yes)
@@ -559,7 +576,6 @@ fn import_from_kicad() {
         (EDGE, "(gr_line (start 100 50) (end 120 50) (layer \"Edge.Cuts\")) (gr_line (start 120 50) (end 120 62) (layer \"Edge.Cuts\"))".into(), "gap"),
         ("(segment (start 106 55)", "(arc (start 106 55)".into(), "a track is curved · (106, 55)"),
         ("113 56 -90", "113 56 -45".into(), "odd angle · R2"),
-        ("(layer \"F.Cu\") (at 107", "(layer \"B.Cu\") (at 107".into(), "on the back of the board · R1"),
         ("(gr_text \"Version 1\" (at 105 60) (layer \"F.SilkS\"))", "(gr_text \"1\" (at 105 60) (layer \"F.Cu\"))".into(), "copper layer · (105, 60)"),
         (EDGE, format!("(via blind (at 106 57) (size 0.6) (drill 0.3) (layers \"F.Cu\" \"B.Cu\") (net 1)){EDGE}"), "through the whole board"),
         ("smd roundrect (at -1 0 0)", "smd trapezoid (at -1 0 0)".into(), "trapezoid"),
@@ -929,7 +945,7 @@ fn cable_and_regulator() {
         String::from_utf8_lossy(&r.stderr).to_string()
     };
     assert_eq!(
-        run("3.05", " at 90%", "5 m").replace("Rattle TPI1 PASS\n", ""),
+        run("3.05", " at 90%", "5 m").replace("Rattle TPI2 PASS\n", ""),
         ""
     );
     let said = run("3.1", " at 90%", "5 m");

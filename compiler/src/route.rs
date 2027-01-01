@@ -763,7 +763,7 @@ pub fn plan(b: &Board, start: usize) -> Option<serde_json::Value> {
  Goal::Near(anchor,radius)=>json!({"kind":"near","anchor":anchor,"within_nm":radius}),
  Goal::Between(a,c)=>json!({"kind":"between","anchors":[a,c]})
  };
- json!({"reference":id,"at_nm":at,"rotation":90*r,"goal":request,"input":p.site.file,"line":p.site.line})
+ crate::proof::pose(json!({"reference":id,"at_nm":at,"goal":request,"input":p.site.file,"line":p.site.line}),r)
  }).collect::<Vec<_>>();
     let mut routes = vec![];
     for (net, n) in s.nets.iter().enumerate() {

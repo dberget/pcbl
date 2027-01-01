@@ -89,6 +89,7 @@ The first four were designed by AI agents. Red is the front copper, blue is the 
 - **KiCad boards:** `pcbl import` writes a simple KiCad board as PCBL and checks that its
   copper [comes out the same](LANGUAGE.md#from-kicad-and-back). It says what it cannot take over.
 - **Fixed layouts:** `pcbl freeze` writes down every place and track that the compiler chose.
+- **Both sides:** parts can be on the back, such as a capacitor right behind its chip.
 - **Electrical checks:** voltage ranges, logic levels, ratings, and current and heat
   in the [worst case](LANGUAGE.md#current-and-heat). Reversed LEDs and nets that go nowhere
   do not compile.

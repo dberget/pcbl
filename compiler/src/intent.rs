@@ -16,7 +16,7 @@ fn anchor(b: &Board, key: &str) -> Result<usize> {
 }
 
 pub fn evidence(b: &Board, order: &[usize], start: usize, route: &str) -> Result<String> {
-    let mut out = route.replacen("TPR2", "TPI1", 1);
+    let mut out = route.replacen("TPR3", "TPI2", 1);
     let d = b.d;
     let s = &d.top;
     writeln!(
@@ -38,7 +38,7 @@ pub fn evidence(b: &Board, order: &[usize], start: usize, route: &str) -> Result
         } else {
             (l, t)
         };
-        let turn = spec.map_or(p.rot, |g| g.rot.unwrap_or(4));
+        let turn = spec.map_or(p.rot, |g| g.rot.unwrap_or(8));
         let (k, a, c) = match spec.map(|g| &g.goal) {
             None => (0, p.at.0 as usize, p.at.1 as usize),
             Some(Goal::Auto) => (1, 0, 0),
@@ -59,8 +59,11 @@ pub fn evidence(b: &Board, order: &[usize], start: usize, route: &str) -> Result
         };
         writeln!(
             out,
-            "{} {} {} {turn} {l} {t} {r} {u} {k} {a} {c}",
-            p.at.0, p.at.1, p.rot
+            "{} {} {} {turn} {l} {t} {r} {u} {k} {a} {c} {}",
+            p.at.0,
+            p.at.1,
+            p.rot,
+            place::sides(&d.parts[&p.ty], p.rot)
         )?;
     }
     for l in &b.lands {

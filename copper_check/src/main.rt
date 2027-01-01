@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! TPC1 copper clearance, TPD1 manufacturing dimensions, TPP1 pins, TPA1 pads and TPR2 routes.
+//! TPC1 copper clearance, TPD1 manufacturing dimensions, TPP1 pins, TPA2 pads and TPR3 routes.
 #![targets("x86_64-linux")]
 
 use geometry::board::Copper;
@@ -47,7 +47,7 @@ fn main() -> u8 {
     let mut words = text.split_ascii_whitespace();
     let Some(format) = words.next() else { return 2 };
     let mut field = || words.next().and_then(|s| s.parse::<u32>().ok());
-    if format == "TPP1" || format == "TPA1" || format == "TPR2" || format == "TPI1" {
+    if format == "TPP1" || format == "TPA2" || format == "TPR3" || format == "TPI2" {
         let Some(pins) = field() else { return 2 };
         let Some(nets) = field() else { return 2 };
         let Some(count) = field() else { return 2 };
@@ -61,6 +61,7 @@ fn main() -> u8 {
         if format != "TPP1" {
             let Some(declared) = field() else { return 2 };
             let Some(actual) = field() else { return 2 };
+            let Some(under) = field() else { return 2 };
             let mut ds = Vec::new();
             let mut ps = Vec::new();
             let mut ws = Vec::new();
@@ -96,7 +97,7 @@ fn main() -> u8 {
                 let Some(index) = field() else { return 2 };
                 ws.push(index);
             }
-            if format == "TPR2" || format == "TPI1" {
+            if format == "TPR3" || format == "TPI2" {
                 let Some(gap) = field() else { return 2 };
                 let Some(nodes) = field() else { return 2 };
                 let Some(count) = field() else { return 2 };
@@ -154,7 +155,7 @@ fn main() -> u8 {
                     let Some(end) = field() else { return 2 };
                     ls.push((parent, depth, end, 0));
                 }
-                if format == "TPI1" {
+                if format == "TPI2" {
                     let Some(w) = field() else { return 2 };
                     let Some(h) = field() else { return 2 };
                     let Some(edge) = field() else { return 2 };
@@ -177,7 +178,8 @@ fn main() -> u8 {
                         let Some(c) = field() else { return 2 };
                         pts.push((x,y,rot,turn));
                         es.push((l,t,r,b));
-                        gs.push((kind,a,c,0));
+                        let Some(side) = field() else { return 2 };
+                        gs.push((kind,a,c,side));
                     }
                     let mut owners = Vec::new();
                     while owners.len() < ps.len() {
@@ -224,16 +226,16 @@ fn main() -> u8 {
                         limits.push((width,clearance,0,0));
                     }
                     if words.next().is_some() { return 2; }
-                    return if intent_contract(&cs,pins,nets,&ds,&ps,&ws,&xs,&os,&ns,gap,&ids,&back,
+                    return if intent_contract(&cs,pins,nets,under,&ds,&ps,&ws,&xs,&os,&ns,gap,&ids,&back,
                         &holes,&ls,&hs,layers,&pts,&es,&owners,&gs,(w,h,edge,gap_nm),
                         &bs,&ranks,&qs,&zs,&limits,inset) { 0 } else { 1 };
                 }
                 if words.next().is_some() { return 2; }
-                return if route_contract(&cs, pins, nets, &ds, &ps, &ws,
+                return if route_contract(&cs, pins, nets, under, &ds, &ps, &ws,
                     &xs, &os, &ns, gap, &ids, &back, &holes, &ls, &hs, layers as usize) { 0 } else { 1 };
             }
             if words.next().is_some() { return 2; }
-            return if validate_pads(&cs, pins, nets, &ds, &ps, &ws) { 0 } else { 1 };
+            return if validate_pads(&cs, pins, nets, under, &ds, &ps, &ws) { 0 } else { 1 };
         }
         if words.next().is_some() { return 2; }
         return if validate_pins(&cs, pins, nets) { 0 } else { 1 };
@@ -413,8 +415,17 @@ fn witness_at(ws: &[u32], i: usize) -> usize
 }
 
 #[total]
-fn placed(d: Land, a: Pad) -> bool
-    ensures { (result ≡ true) ↔ specs.placed d a }
+fn flipped(under: u32, d: Quad, a: Quad) -> bool
+    ensures { (result ≡ true) ↔ specs.flipped under d a }
+{
+    d.0 == a.0 && d.1 == a.1 && d.2 == a.2 &&
+        ((d.2 > 0 && d.3 == a.3) || (d.2 == 0 && d.3 == 1 && a.3 == under) ||
+            (d.2 == 0 && d.3 == under && a.3 == 1))
+}
+
+#[total]
+fn placed(under: u32, d: Land, a: Pad) -> bool
+    ensures { (result ≡ true) ↔ specs.placed under d a }
 {
     let x = d.0.1 as u64;
     let y = d.0.2 as u64;
@@ -427,33 +438,38 @@ fn placed(d: Land, a: Pad) -> bool
     let center = (t == 0 && l + b == x + u && m + b == y + v)
         || (t == 1 && l + b == x + v && m + u == y + b)
         || (t == 2 && l + u == x + b && m + v == y + b)
-        || (t == 3 && l + v == x + b && m + b == y + u);
-    let size = ((t == 0 || t == 2) && a.1.0 == d.1.2 && a.1.1 == d.1.3)
-        || ((t == 1 || t == 3) && a.1.0 == d.1.3 && a.1.1 == d.1.2);
-    let attrs = d.2.0 == a.2.0 && d.2.1 == a.2.1 && d.2.2 == a.2.2 && d.2.3 == a.2.3;
+        || (t == 3 && l + v == x + b && m + b == y + u)
+        || (t == 4 && l + u == x + b && m + b == y + v)
+        || (t == 5 && l + b == x + v && m + b == y + u)
+        || (t == 6 && l + b == x + u && m + v == y + b)
+        || (t == 7 && l + v == x + b && m + u == y + b);
+    let size = ((t == 0 || t == 2 || t == 4 || t == 6) && a.1.0 == d.1.2 && a.1.1 == d.1.3)
+        || ((t == 1 || t == 3 || t == 5 || t == 7) && a.1.0 == d.1.3 && a.1.1 == d.1.2);
+    let same = d.2.0 == a.2.0 && d.2.1 == a.2.1 && d.2.2 == a.2.2 && d.2.3 == a.2.3;
+    let attrs = (t < 4 && same) || (t >= 4 && flipped(under, d.2, a.2));
     center && size && attrs
 }
 
 #[total]
-fn matches(cs: &[Claim], d: Land, a: Pad) -> bool
-    ensures { (result ≡ true) ↔ specs.matches cs.now d a }
+fn matches(cs: &[Claim], under: u32, d: Land, a: Pad) -> bool
+    ensures { (result ≡ true) ↔ specs.matches cs.now under d a }
 {
     let p = a.0.0 as usize;
-    d.0.0 == a.0.0 && p < cs.len() && claim_at(cs, p).1 == a.0.1 && placed(d, a)
+    d.0.0 == a.0.0 && p < cs.len() && claim_at(cs, p).1 == a.0.1 && placed(under, d, a)
 }
 
 #[total]
-fn correspondence(cs: &[Claim], ds: &[Land], ps: &[Pad]) -> bool
+fn correspondence(cs: &[Claim], under: u32, ds: &[Land], ps: &[Pad]) -> bool
     ensures {
         (result ≡ true) ↔ ((length ds.now ≡ length ps.now) ×
-        specs.pad_prefix cs.now ds.now ps.now (length ps.now))
+        specs.pad_prefix cs.now under ds.now ps.now (length ps.now))
     }
 {
     if ds.len() != ps.len() { return false; }
     let mut i = 0;
     let mut ok = true;
     while i < ps.len() {
-        ok = ok && matches(cs, land_at(ds, i), pad_at(ps, i));
+        ok = ok && matches(cs, under, land_at(ds, i), pad_at(ps, i));
         i += 1;
     }
     ok
@@ -474,17 +490,17 @@ fn coverage(ps: &[Pad], ws: &[u32]) -> bool
 }
 
 #[total]
-fn validate_pads(cs: &[Claim], pins: u32, nets: u32, ds: &[Land], ps: &[Pad], ws: &[u32]) -> bool
-    ensures sound { result ≡ true → specs.pad_contract cs.now pins nets ds.now ps.now }
+fn validate_pads(cs: &[Claim], pins: u32, nets: u32, under: u32, ds: &[Land], ps: &[Pad], ws: &[u32]) -> bool
+    ensures sound { result ≡ true → specs.pad_contract cs.now pins nets under ds.now ps.now }
     ensures decision {
         (result ≡ true) ↔ (specs.canonical_claims cs.now pins nets ×
         (length ws.now ≡ pins) × (length ds.now ≡ length ps.now) ×
-        specs.pad_prefix cs.now ds.now ps.now (length ps.now) ×
+        specs.pad_prefix cs.now under ds.now ps.now (length ps.now) ×
         specs.witnessed ps.now ws.now (length ws.now))
     }
 {
     let owners = validate_pins(cs, pins, nets);
-    let paired = correspondence(cs, ds, ps);
+    let paired = correspondence(cs, under, ds, ps);
     let covered = coverage(ps, ws);
     owners && paired && covered && ws.len() == pins as usize
 }
@@ -592,7 +608,7 @@ fn terminals(ps: &[Pad], ns: &[Quad], ids: &[u32], back: &[u32], nets: u32) -> b
 }
 
 #[total]
-fn route_contract(cs: &[Claim], pins: u32, nets: u32, ds: &[Land], ps: &[Pad], ws: &[u32],
+fn route_contract(cs: &[Claim], pins: u32, nets: u32, under: u32, ds: &[Land], ps: &[Pad], ws: &[u32],
                   xs: &[Copper], os: &[u32], ns: &[Quad], gap: u32, ids: &[u32], back: &[u32],
                   holes: &[Quad], ls: &[Quad], hs: &[Quad], layers: usize) -> bool
     ensures plated {
@@ -601,13 +617,13 @@ fn route_contract(cs: &[Claim], pins: u32, nets: u32, ds: &[Land], ps: &[Pad], w
     }
     ensures end_to_end { result ≡ true → wires.connected xs.now os.now hs.now holes.now }
     ensures continuity { result ≡ true → wires.internal xs.now os.now hs.now holes.now }
-    ensures pads { result ≡ true → specs.pad_contract cs.now pins nets ds.now ps.now }
+    ensures pads { result ≡ true → specs.pad_contract cs.now pins nets under ds.now ps.now }
     ensures owners { result ≡ true → specs.assigned ps.now ns.now ids.now back.now nets }
     ensures isolation { result ≡ true → wires.routed xs.now os.now ns.now gap }
     ensures anchored { result ≡ true → specs.anchored xs.now os.now ps.now ns.now ids.now }
     ensures complete { result ≡ true → specs.complete xs.now os.now ps.now ids.now }
 {
-    let pads = validate_pads(cs, pins, nets, ds, ps, ws);
+    let pads = validate_pads(cs, pins, nets, under, ds, ps, ws);
     let tied = terminals(ps, ns, ids, back, nets);
     let paths = routed(xs, os, ns, gap);
     let connected = internal(xs, os, hs, holes, ls);
@@ -777,7 +793,7 @@ fn fabrication(xs: &[Copper], os: &[u32], ps: &[Pad], back: &[u32], hs: &[Quad],
     true
 }
 
-// TPI1. Check full swept width, including both endpoints and via annuli.
+// TPI2. Check full swept width, including both endpoints and via annuli.
 #[total]
 fn axis_free(a:u32,b:u32,r:u32,lo:u32,hi:u32) -> bool
     ensures { result ≡ true → specs.axis_free a b r lo hi }
@@ -922,31 +938,55 @@ fn apart(a:Quad,b:Quad,g:u32) -> bool
 }
 
 #[total]
-fn spaced(es:&[Quad],i:usize,e:Quad,gap:u32) -> bool
-    ensures { result ≡ true → specs.spaced es.now i e gap (length es.now) }
+fn side_of(g:Quad,turn:u32) -> bool
+    ensures { result ≡ true → specs.side_of g turn }
+{
+    (turn < 4 && (g.3 == 1 || g.3 == 3)) || (turn >= 4 && (g.3 == 2 || g.3 == 3))
+}
+
+#[total]
+fn covers_pad(g:Quad,under:u32,mask:u32) -> bool
+    ensures { result ≡ true → specs.covers_pad g under mask }
+{
+    g.3 == 3 || (g.3 == 1 && mask == 1) || (g.3 == 2 && mask == under)
+}
+
+#[total]
+fn opposite(a:Quad,b:Quad) -> bool
+    ensures { result ≡ true → specs.opposite a b }
+{
+    (a.3 == 1 && b.3 == 2) || (a.3 == 2 && b.3 == 1)
+}
+
+#[total]
+fn spaced(es:&[Quad],gs:&[Quad],i:usize,e:Quad,g:Quad,gap:u32) -> bool
+    requires { length gs.now ≡ length es.now }
+    ensures { result ≡ true → specs.spaced es.now gs.now i e g gap (length es.now) }
 {
     let mut j = 0;
     while j < es.len() {
-        if j != i && !apart(e,node(es,j),gap) { return false; }
+        if j != i && !apart(e,node(es,j),gap) && !opposite(g,node(gs,j)) { return false; }
         j += 1;
     }
     true
 }
 
 #[total]
-fn pose_rule(pts:&[Quad],es:&[Quad],g:Quad,board:Quad,i:usize) -> bool
+fn pose_rule(pts:&[Quad],es:&[Quad],gs:&[Quad],board:Quad,i:usize) -> bool
+    requires { length gs.now ≡ length es.now }
     requires { i < length pts.now }
     requires { i < length es.now }
-    ensures { result ≡ true → specs.pose_rule pts.now es.now g board i }
+    ensures { result ≡ true → specs.pose_rule pts.now es.now gs.now board i }
 {
+    let g = node(gs,i);
     let p = node(pts,i);
     let e = node(es,i);
-    if p.2 >= 4 || (p.3 != 4 && p.2 != p.3) || e.0 > p.0 || p.0 > e.2 ||
+    if !side_of(g,p.2) || p.2 >= 8 || (p.3 != 8 && p.2 != p.3) || e.0 > p.0 || p.0 > e.2 ||
         e.1 > p.1 || p.1 > e.3 || !goal(pts,p,e,g,board) { return false; }
     g.0 == 0 || (board.2 <= e.0 && board.2 <= e.1 &&
         e.2 as u64 + board.2 as u64 <= board.0 as u64 &&
         e.3 as u64 + board.2 as u64 <= board.1 as u64 &&
-        spaced(es,i,e,board.3))
+        spaced(es,gs,i,e,g,board.3))
 }
 
 #[total]
@@ -956,7 +996,7 @@ fn poses(pts:&[Quad],es:&[Quad],gs:&[Quad],board:Quad) -> bool
     if es.len() != gs.len() || es.len() > pts.len() { return false; }
     let mut i = 0;
     while i < es.len() {
-        if !pose_rule(pts,es,node(gs,i),board,i) { return false; }
+        if !pose_rule(pts,es,gs,board,i) { return false; }
         i += 1;
     }
     true
@@ -976,18 +1016,19 @@ fn binds(p:Quad,e:Quad,a:Quad,d:Land,b:Pad) -> bool
 }
 
 #[total]
-fn bindings(pts:&[Quad],es:&[Quad],ids:&[u32],ds:&[Land],ps:&[Pad]) -> bool
+fn bindings(pts:&[Quad],es:&[Quad],gs:&[Quad],under:u32,ids:&[u32],ds:&[Land],ps:&[Pad]) -> bool
     ensures {
         result ≡ true → (length pts.now ≡ length es.now + length ps.now) ×
-        specs.bindings pts.now es.now ids.now ds.now ps.now (length ps.now)
+        specs.bindings pts.now es.now gs.now under ids.now ds.now ps.now (length ps.now)
     }
 {
-    if pts.len() < es.len() || pts.len() - es.len() != ps.len() ||
+    if gs.len() != es.len() || pts.len() < es.len() || pts.len() - es.len() != ps.len() ||
         ids.len() != ps.len() || ds.len() != ps.len() { return false; }
     let mut i = 0;
     while i < ps.len() {
         let v = witness_at(ids,i);
-        if v >= es.len() || !binds(node(pts,v),node(es,v),node(pts,es.len()+i),land_at(ds,i),pad_at(ps,i)) { return false; }
+        if v >= es.len() || !covers_pad(node(gs,v),under,pad_at(ps,i).2.3) ||
+            !binds(node(pts,v),node(es,v),node(pts,es.len()+i),land_at(ds,i),pad_at(ps,i)) { return false; }
         i += 1;
     }
     true
@@ -1067,7 +1108,7 @@ fn classes(xs:&[Copper],os:&[u32],hs:&[Quad],limits:&[Quad],board:Quad) -> bool
 // One acceptance theorem binds layout obligations and connectivity to
 // the same immutable board. Only decoding and dispatch are unconfined.
 #[total]
-fn intent_contract(cs:&[Claim],pins:u32,nets:u32,ds:&[Land],ps:&[Pad],ws:&[u32],
+fn intent_contract(cs:&[Claim],pins:u32,nets:u32,under:u32,ds:&[Land],ps:&[Pad],ws:&[u32],
     xs:&[Copper],os:&[u32],ns:&[Quad],gap:u32,ids:&[u32],back:&[u32],
     holes:&[Quad],ls:&[Quad],hs:&[Quad],layers:u32,pts:&[Quad],es:&[Quad],
     owners:&[u32],gs:&[Quad],board:Quad,bs:&[Quad],ranks:&[u32],qs:&[Quad],
@@ -1076,7 +1117,7 @@ fn intent_contract(cs:&[Claim],pins:u32,nets:u32,ds:&[Land],ps:&[Pad],ws:&[u32],
         result ≡ true → (length gs.now ≡ length es.now) ×
         (length pts.now ≡ length es.now + length ps.now) ×
         specs.poses pts.now es.now gs.now board (length es.now) ×
-        specs.bindings pts.now es.now owners.now ds.now ps.now (length ps.now)
+        specs.bindings pts.now es.now gs.now under owners.now ds.now ps.now (length ps.now)
     }
     ensures proximity { result ≡ true → specs.bypass ps.now bs.now (length bs.now) }
     ensures routing {
@@ -1088,7 +1129,7 @@ fn intent_contract(cs:&[Claim],pins:u32,nets:u32,ds:&[Land],ps:&[Pad],ws:&[u32],
           (board.0,board.1,inset,layers) (length xs.now)
     }
     ensures end_to_end { result ≡ true → wires.connected xs.now os.now hs.now holes.now }
-    ensures pads { result ≡ true → specs.pad_contract cs.now pins nets ds.now ps.now }
+    ensures pads { result ≡ true → specs.pad_contract cs.now pins nets under ds.now ps.now }
     ensures owners_ok { result ≡ true → specs.assigned ps.now ns.now ids.now back.now nets }
     ensures isolation { result ≡ true → wires.routed xs.now os.now ns.now gap }
     ensures plated {
@@ -1096,11 +1137,11 @@ fn intent_contract(cs:&[Claim],pins:u32,nets:u32,ds:&[Land],ps:&[Pad],ws:&[u32],
     }
 {
     if gs.len() != es.len() || qs.len() != zs.len() { return false; }
-    let tied = bindings(pts,es,owners,ds,ps);
+    let tied = bindings(pts,es,gs,under,owners,ds,ps);
     let placed_ok = poses(pts,es,gs,board);
     let near = bypass(ps,bs);
     let routed_ok = jobs(xs,os,ns,hs,ranks,qs,zs,nets,layers);
     let physical = classes(xs,os,hs,limits,(board.0,board.1,inset,layers));
-    let linked = route_contract(cs,pins,nets,ds,ps,ws,xs,os,ns,gap,ids,back,holes,ls,hs,layers as usize);
+    let linked = route_contract(cs,pins,nets,under,ds,ps,ws,xs,os,ns,gap,ids,back,holes,ls,hs,layers as usize);
     tied && placed_ok && near && routed_ok && physical && linked
 }

@@ -14,7 +14,7 @@ button:hover,button.active{color:#8ddac0;border-color:#8ddac0}svg>g:last-of-type
 @media(max-width:850px){main{display:block}svg{height:auto}aside{max-height:none}}
 details{margin-top:20px;color:#9ac8dc}summary{font-size:12px;cursor:pointer}
 </style>
-<header><b>PCBL / @board@</b>@layers@<button id="reset" style="width:auto">Overview</button><select aria-label="Net highlight">@nets@</select><strong>@intent@TPR2 PASS</strong>@order@</header>
+<header><b>PCBL / @board@</b>@layers@<button id="reset" style="width:auto">Overview</button><select aria-label="Net highlight">@nets@</select><strong>@intent@TPR3 PASS</strong>@order@</header>
 <main>@svg@
 <aside><h2>COPPER INSPECTOR</h2><div id="info">Select a trace, pad, via or fill to see its source and proof path.</div>
 <h2>PCBL SOURCE</h2><pre id="source"></pre><h2>PATH TO TERMINAL</h2><div id="walk"></div><details id="values" hidden><summary>COMPILE-TIME VALUES</summary><pre id="constants"></pre></details></aside></main>
@@ -42,7 +42,7 @@ function show(i){
  const f=feature(i),s=f.source,p=f.proof;
  select.value=f.net_id;
  document.getElementById("info").textContent=describe(f)+" / "+f.layers.join(" + ");
- document.getElementById("source").textContent=s.input+":"+s.line+"\n"+s.text+(s.expanded?"\n\nExpanded line "+s.expanded_line+"\n"+s.expanded:"")+"\n\nTPR2 vertex "+p.vertex+"\nCopper records "+p.first_record+"–"+(p.first_record+p.records-1);
+ document.getElementById("source").textContent=s.input+":"+s.line+"\n"+s.text+(s.expanded?"\n\nExpanded line "+s.expanded_line+"\n"+s.expanded:"")+"\n\nTPR3 vertex "+p.vertex+"\nCopper records "+p.first_record+"–"+(p.first_record+p.records-1);
  const job=board.plan?.routes.find(r=>r.net===f.net);
  const pose=board.plan?.placements.find(p=>f.pin?.startsWith(p.reference+"."));
  const details=[];

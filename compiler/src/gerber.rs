@@ -129,7 +129,8 @@ fn strokes(c: char) -> &'static str {
         _ => "00 40 46 06 00",
     }
 }
-fn write_name(layer: &mut Layer, name: &str, at: Pt) {
+/// On the back it is mirrored, so that it can be read from there.
+fn write_name(layer: &mut Layer, name: &str, at: Pt, back: bool) {
     let unit = export::TEXT / 6;
     let n = name.chars().count() as i64;
     let left = at.0 - ((n - 1) * export::LETTER + 4 * unit) / 2;
@@ -139,8 +140,9 @@ fn write_name(layer: &mut Layer, name: &str, at: Pt) {
                 .split(' ')
                 .map(|p| {
                     let b = p.as_bytes();
+                    let x = left + i as i64 * export::LETTER + i64::from(b[0] - b'0') * unit;
                     (
-                        left + i as i64 * export::LETTER + i64::from(b[0] - b'0') * unit,
+                        if back { 2 * at.0 - x } else { x },
                         at.1 - export::TEXT / 2 + i64::from(b[1] - b'0') * unit,
                     )
                 })
@@ -193,14 +195,18 @@ pub fn files(b: &Board) -> Vec<(String, String)> {
         out.push((mask.into(), m.text(&format!("Soldermask,{side}"))));
         out.push((paste.into(), p.text(&format!("Paste,{side}"))));
     }
-    let mut silk = Layer::default();
+    let (mut front, mut behind) = (Layer::default(), Layer::default());
     for (p, (at, dot)) in b.instances.iter().zip(export::print(b)) {
-        write_name(&mut silk, &p.name, at);
+        let silk = if p.back() { &mut behind } else { &mut front };
+        write_name(silk, &p.name, at, p.back());
         if let Some(c) = dot {
             silk.flash(c, (2 * export::DOT, 2 * export::DOT), export::DOT)
         }
     }
-    out.push(("board-F_Silkscreen.gto".into(), silk.text("Legend,Top")));
+    out.push(("board-F_Silkscreen.gto".into(), front.text("Legend,Top")));
+    if b.instances.iter().any(|p| p.back()) {
+        out.push(("board-B_Silkscreen.gbo".into(), behind.text("Legend,Bot")))
+    }
     let (w, h) = b.d.size;
     let mut edge = Layer::default();
     edge.line(&[(0, 0), (w, 0), (w, h), (0, h), (0, 0)], 50_000);
@@ -285,11 +291,17 @@ pub fn places(b: &Board) -> String {
         }
         writeln!(
             s,
-            "{},{}mm,{}mm,Top,{}",
+            "{},{}mm,{}mm,{},{}",
             cell(&p.name),
             mm(at.0),
             mm(-at.1),
-            (p.rot * 90 + buy.turn) % 360
+            if p.back() { "Bottom" } else { "Top" },
+            // As seen from the side that it is on. From behind it turns the other way.
+            if p.back() {
+                (360 - p.rot % 4 * 90 + buy.turn) % 360
+            } else {
+                (p.rot * 90 + buy.turn) % 360
+            }
         )
         .unwrap()
     }

@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: Apache-2.0
--- TPR2. Vertices are proposed features (one pad, plated span, continuous
+-- TPR3. Vertices are proposed features (one pad, plated span, continuous
 -- polyline, or filled island). os assigns every copper primitive to its
 -- vertex. Net IDs are the indices of their chosen terminal vertices.
 from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
@@ -65,7 +65,7 @@ routed xs os ns gap =
     (Walk xs os v r) × (r < length ns) × ((node ns r).0 ≡ r)) ×
   forest xs os ns (length ns)
 
--- TPR2. Physical adjacency is independent of the proposed record tree.
+-- TPR3. Physical adjacency is independent of the proposed record tree.
 
 -- A horizontal ray to the maximum representable coordinate. Half-open
 -- y intervals count a vertex once at crossings and twice at extrema.
